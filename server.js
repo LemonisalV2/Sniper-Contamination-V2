@@ -2,7 +2,7 @@ require('dotenv').config();
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
-const { randomInt, randomUUID, randomBytes, createHash } = require('node:crypto');
+const { randomInt, randomUUID, randomBytes, createHash, createHmac } = require('node:crypto');
 const { WebSocket, WebSocketServer } = require('ws');
 const bcrypt = require('bcryptjs');
 const { Pool } = require('pg');
@@ -223,6 +223,45 @@ async function handleAccountApi(request, response) {
             return true;
         }
 
+        if (route === '/api/multiplayer-token' && request.method === 'GET') {
+            const account = await getAuthenticatedAccount(request);
+
+            if (!account) {
+                sendJson(response, 401, { error: 'Not logged in.' });
+                return true;
+            }
+
+            const secret = process.env.MULTIPLAYER_TOKEN_SECRET;
+
+            if (!secret || Buffer.byteLength(secret, 'utf8') < 32) {
+                sendJson(response, 503, {
+                    error: 'Multiplayer identity service is not configured.'
+                });
+                return true;
+            }
+
+            const payload = {
+                sub: String(account.id),
+                username: account.username,
+                exp: Math.floor(Date.now() / 1000) + 120,
+                iss: 'sniper-contamination'
+            };
+
+            const encodedPayload = Buffer
+                .from(JSON.stringify(payload))
+                .toString('base64url');
+
+            const signature = createHmac('sha256', secret)
+                .update(encodedPayload)
+                .digest('base64url');
+
+            sendJson(response, 200, {
+                success: true,
+                token: `${encodedPayload}.${signature}`,
+                expiresIn: 120
+            });
+            return true;
+        }
         if (route === '/api/logout' && request.method === 'POST') {
             const token = getCookie(request, SESSION_COOKIE_NAME);
 
