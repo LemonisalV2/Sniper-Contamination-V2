@@ -1,8 +1,17 @@
+require('dotenv').config();
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
-const { randomInt, randomUUID } = require('node:crypto');
+const { randomInt, randomUUID, randomBytes, createHash } = require('node:crypto');
 const { WebSocket, WebSocketServer } = require('ws');
+const bcrypt = require('bcryptjs');
+const { Pool } = require('pg');
+
+const pool = new Pool({
+    connectionString: process.env.DATABASE_URL,
+    max: 10,
+    connectionTimeoutMillis: 10000
+});
 
 const HOST = process.env.HOST || '0.0.0.0';
 const PORT = Number(process.env.PORT || 3000);
@@ -20,10 +29,237 @@ const contentTypes = {
     '.css': 'text/css; charset=utf-8',
     '.js': 'text/javascript; charset=utf-8',
     '.json': 'application/json; charset=utf-8',
-    '.svg': 'image/svg+xml'
+    '.svg': 'image/svg+xml',
+    '.mp3': 'audio/mpeg'
 };
 
-const server = http.createServer((request, response) => {
+const SESSION_COOKIE_NAME = 'sc_session';
+const SESSION_DURATION_MS = 30 * 24 * 60 * 60 * 1000;
+
+function hashToken(token) {
+    return createHash('sha256').update(token).digest('hex');
+}
+
+function getCookie(request, name) {
+    const cookies = request.headers.cookie || '';
+    const entry = cookies.split(';').map(value => value.trim())
+        .find(value => value.startsWith(`${name}=`));
+
+    return entry ? decodeURIComponent(entry.slice(name.length + 1)) : null;
+}
+
+function setSessionCookie(response, token) {
+    const secure = process.env.NODE_ENV === 'production';
+
+    response.setHeader('Set-Cookie',
+        `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${SESSION_DURATION_MS / 1000}${secure ? '; Secure' : ''}`
+    );
+}
+
+function clearSessionCookie(response) {
+    const secure = process.env.NODE_ENV === 'production';
+
+    response.setHeader('Set-Cookie',
+        `${SESSION_COOKIE_NAME}=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0${secure ? '; Secure' : ''}`
+    );
+}
+
+function sendJson(response, status, data) {
+    response.writeHead(status, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store'
+    });
+    response.end(JSON.stringify(data));
+}
+
+async function readJsonBody(request) {
+    let body = '';
+    for await (const chunk of request) {
+        body += chunk;
+        if (body.length > 8192) {
+            const error = new Error('Request body too large');
+            error.status = 413;
+            throw error;
+        }
+    }
+
+    try {
+        return JSON.parse(body || '{}');
+    } catch {
+        const error = new Error('Invalid JSON');
+        error.status = 400;
+        throw error;
+    }
+}
+
+async function getAuthenticatedAccount(request) {
+    const token = getCookie(request, SESSION_COOKIE_NAME);
+    if (!token || token.length > 200) return null;
+
+    const result = await pool.query(`
+        SELECT accounts.id, accounts.username
+        FROM account_sessions
+        JOIN accounts ON accounts.id = account_sessions.account_id
+        WHERE account_sessions.token_hash = $1
+          AND account_sessions.expires_at > NOW()
+        LIMIT 1
+    `, [hashToken(token)]);
+
+    return result.rows[0] || null;
+}
+async function handleAccountApi(request, response) {
+    const url = new URL(request.url, `http://${request.headers.host}`);
+    const route = url.pathname;
+
+    if (!route.startsWith('/api/')) return false;
+
+    try {
+        if (route === '/api/register' && request.method === 'POST') {
+            const body = await readJsonBody(request);
+            const username = String(body.username || '').trim();
+            const password = String(body.password || '');
+
+            if (!/^[A-Za-z0-9_]{3,20}$/.test(username)) {
+                sendJson(response, 400, {
+                    error: 'Username must be 3 to 20 characters using letters, numbers or underscores.'
+                });
+                return true;
+            }
+
+            if (password.length < 8 || Buffer.byteLength(password, 'utf8') > 72) {
+                sendJson(response, 400, {
+                    error: 'Password must be at least 8 characters and no more than 72 bytes.'
+                });
+                return true;
+            }
+
+            const passwordHash = await bcrypt.hash(password, 12);
+            const normalized = username.toLowerCase();
+
+            const result = await pool.query(`
+                INSERT INTO accounts (username, username_normalized, password_hash)
+                VALUES ($1, $2, $3)
+                ON CONFLICT (username_normalized) DO NOTHING
+                RETURNING id, username
+            `, [username, normalized, passwordHash]);
+
+            if (!result.rows.length) {
+                sendJson(response, 409, { error: 'That username is already taken.' });
+                return true;
+            }
+
+            const account = result.rows[0];
+            const token = randomBytes(32).toString('hex');
+            const expiresAt = new Date(Date.now() + SESSION_DURATION_MS);
+
+            await pool.query(`
+                INSERT INTO account_sessions (account_id, token_hash, expires_at)
+                VALUES ($1, $2, $3)
+            `, [account.id, hashToken(token), expiresAt]);
+
+            setSessionCookie(response, token);
+            sendJson(response, 201, {
+                success: true,
+                account: { id: account.id, username: account.username }
+            });
+            return true;
+        }
+
+        if (route === '/api/login' && request.method === 'POST') {
+            const body = await readJsonBody(request);
+            const username = String(body.username || '').trim();
+            const password = String(body.password || '');
+
+            if (username.length > 20 || password.length > 72) {
+                sendJson(response, 400, { error: 'Invalid username or password.' });
+                return true;
+            }
+
+            const result = await pool.query(`
+                SELECT id, username, password_hash
+                FROM accounts
+                WHERE username_normalized = $1
+                LIMIT 1
+            `, [username.toLowerCase()]);
+
+            const account = result.rows[0];
+            const passwordMatches = account
+                ? await bcrypt.compare(password, account.password_hash)
+                : false;
+
+            if (!passwordMatches) {
+                sendJson(response, 401, { error: 'Invalid username or password.' });
+                return true;
+            }
+
+            const token = randomBytes(32).toString('hex');
+            const expiresAt = new Date(Date.now() + SESSION_DURATION_MS);
+
+            await pool.query(`
+                INSERT INTO account_sessions (account_id, token_hash, expires_at)
+                VALUES ($1, $2, $3)
+            `, [account.id, hashToken(token), expiresAt]);
+
+            setSessionCookie(response, token);
+            sendJson(response, 200, {
+                success: true,
+                account: { id: account.id, username: account.username }
+            });
+            return true;
+        }
+
+        if (route === '/api/me' && request.method === 'GET') {
+            const account = await getAuthenticatedAccount(request);
+
+            if (!account) {
+                sendJson(response, 401, { error: 'Not logged in.' });
+                return true;
+            }
+
+            sendJson(response, 200, {
+                success: true,
+                account: { id: account.id, username: account.username }
+            });
+            return true;
+        }
+
+        if (route === '/api/logout' && request.method === 'POST') {
+            const token = getCookie(request, SESSION_COOKIE_NAME);
+
+            if (token && token.length <= 200) {
+                await pool.query(
+                    'DELETE FROM account_sessions WHERE token_hash = $1',
+                    [hashToken(token)]
+                );
+            }
+
+            clearSessionCookie(response);
+            sendJson(response, 200, { success: true });
+            return true;
+        }
+
+        sendJson(response, 404, { error: 'API endpoint not found.' });
+        return true;
+
+    } catch (error) {
+        console.error('Account API error:', error.message);
+
+        if (!response.headersSent) {
+            sendJson(response, error.status || 500, {
+                error: error.status === 413
+                    ? 'Request too large.'
+                    : error.status === 400
+                        ? 'Invalid request.'
+                        : 'An account service error occurred.'
+            });
+        }
+
+        return true;
+    }
+}
+const server = http.createServer(async (request, response) => {
+    const handled = await handleAccountApi(request, response);
+    if (handled) return;
     const requestPath = new URL(request.url, `http://${request.headers.host}`).pathname;
     const relativePath = requestPath === '/' ? 'index.html' : decodeURIComponent(requestPath.slice(1));
     const filePath = path.resolve(ROOT, relativePath);
@@ -53,7 +289,7 @@ server.on('upgrade', (request, socket, head) => {
         return;
     }
     socketServer.handleUpgrade(request, socket, head, client => {
-        socketServer.emit('connection', client);
+        socketServer.emit('connection', client, request);
     });
 });
 
@@ -711,11 +947,21 @@ function applyBattleHit(client, message) {
     send(targetClient, { type: 'battle-hit-confirmed', hp: targetPlayer.hp });
 }
 
-socketServer.on('connection', client => {
+socketServer.on('connection', (client, request) => {
+    client.accountPromise = getAuthenticatedAccount(request)
+        .then(account => {
+            console.log('[CHAT] WebSocket account:', account?.username || 'NOT AUTHENTICATED');
+            return account;
+        })
+        .catch(error => {
+            console.error('[CHAT] Account lookup failed:', error.message);
+            return null;
+        });
+
     client.room = null;
     client.queueKey = null;
     client.lastChatAt = 0;
-    client.on('message', rawMessage => {
+    client.on('message', async rawMessage => {
         let message;
         try {
             message = JSON.parse(rawMessage.toString());
@@ -781,10 +1027,11 @@ socketServer.on('connection', client => {
 
             client.lastChatAt = now;
 
+            const account = await client.accountPromise;
             const chatMessage = {
                 type: 'chat-message',
                 senderId: player.id,
-                senderName: `Player ${player.id.slice(0, 4)}`,
+                senderName: account?.username || `Player ${player.id.slice(0, 4)}`,
                 text
             };
 
