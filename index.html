@@ -1652,6 +1652,89 @@
             background: radial-gradient(circle at center, rgba(0, 36, 65, 0.9), rgba(0, 0, 0, 0.97) 76%);
         }
 
+        #menu #btnMenuAccount {
+            position: absolute;
+            left: max(1.25rem, env(safe-area-inset-left));
+            bottom: max(1.25rem, env(safe-area-inset-bottom));
+            z-index: 5;
+            min-width: 145px;
+            background: rgba(0, 35, 20, .94);
+            border: 1px solid #00ff66;
+            color: #9eff9e;
+            box-shadow: 0 0 12px rgba(0, 255, 102, .28), inset 0 0 12px rgba(0, 255, 102, .08);
+        }
+
+        #menu #btnMenuAccount:hover {
+            background: rgba(0, 65, 32, .96);
+            box-shadow: 0 0 18px rgba(0, 255, 102, .45);
+        }
+
+        #menu .buttonRow .btn,
+        .accountContent .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: .55rem;
+        }
+
+        .accountContent .buttonIcon {
+            width: 1.05em;
+            height: 1.05em;
+        }
+
+        .accountContent {
+            border-color: rgba(0, 255, 102, .72);
+            background: radial-gradient(ellipse at 50% 0%, rgba(0, 255, 102, .12), transparent 65%), rgba(2, 12, 18, .98);
+            box-shadow: 0 0 35px rgba(0, 255, 102, .2), inset 0 0 24px rgba(0, 255, 102, .06);
+        }
+
+        .accountContent .menuActionTitle {
+            color: #9eff9e;
+            text-shadow: 0 0 12px rgba(0, 255, 102, .6);
+        }
+
+        .accountLabel {
+            display: block;
+            margin: 1rem 0 .4rem;
+            color: #9eff9e;
+            text-align: left;
+            font-size: .8rem;
+            letter-spacing: .12rem;
+        }
+
+        .accountInput {
+            box-sizing: border-box;
+            width: 100%;
+            padding: .85rem 1rem;
+            border: 1px solid rgba(0, 255, 102, .5);
+            border-radius: 10px;
+            outline: none;
+            background: rgba(0, 8, 12, .9);
+            color: #fff;
+            font: inherit;
+        }
+
+        .accountInput:focus {
+            border-color: #00ff66;
+            box-shadow: 0 0 12px rgba(0, 255, 102, .3);
+        }
+
+        .accountButtons {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: .7rem;
+            margin: 1.2rem 0;
+        }
+
+        .accountContent #btnAccountBack {
+            margin-top: .8rem;
+        }
+
+        .accountContent .menuActionStatus {
+            overflow-wrap: anywhere;
+        }
+
         .menuActionContent {
             width: min(92vw, 40rem);
             padding: 2rem;
@@ -4021,11 +4104,16 @@
                 <h1 id="titleMain">SNIPER CONTAMINATION</h1>
                 <div class="sc-intro-status"><i></i><span>CONTAINMENT BREACH // LIVE COMBAT ZONE</span></div>
                 <div class="buttonRow">
-                    <button id="btnPlay" class="btn btnPlay">Play</button>
-                    <button id="btnRumbleTest" class="btn btnNeon hidden">Rumble Test</button>
-                    <button id="btnMenuSettings" class="btn btnSettings">Settings</button>
+                    <button id="btnPlay" class="btn btnPlay"><span class="buttonLabel">Play</span></button>
+                    <button id="btnRumbleTest" class="btn btnNeon hidden"><span class="buttonLabel">Rumble
+                            Test</span></button>
+                    <button id="btnMenuSettings" class="btn btnSettings"><span
+                            class="buttonLabel">Settings</span></button>
                 </div>
             </div>
+            <button id="btnMenuAccount" class="btn btnNeon" type="button">
+                <span class="buttonLabel">Account</span>
+            </button>
             <div id="mainQuitConfirmOverlay" class="pauseConfirmOverlay hidden" aria-hidden="true">
                 <div id="mainQuitConfirmContent" class="pauseConfirmContent" role="dialog" aria-modal="true"
                     aria-labelledby="mainQuitConfirmPrompt">
@@ -4055,6 +4143,40 @@
                         <button id="btnOnlineMode" class="btn btnBlue">Online</button>
                         <button id="btnCancelPlayMode" class="btn btnNeonGrey">Back</button>
                     </div>
+                </div>
+            </div>
+            <div id="accountOverlay" class="menuActionOverlay hidden" aria-hidden="true">
+                <div class="menuActionContent accountContent" role="dialog" aria-modal="true"
+                    aria-labelledby="accountTitle">
+                    <div id="accountTitle" class="menuActionTitle">PLAYER ACCOUNT</div>
+                    <div id="accountStatus" class="menuActionStatus" aria-live="polite">Sign in or create an account.
+                    </div>
+
+                    <div id="accountForm">
+                        <label class="accountLabel" for="accountUsername">USERNAME</label>
+                        <input id="accountUsername" class="accountInput" type="text" minlength="3" maxlength="20"
+                            autocomplete="username" placeholder="3–20 characters" />
+
+                        <label class="accountLabel" for="accountPassword">PASSWORD</label>
+                        <input id="accountPassword" class="accountInput" type="password" minlength="8" maxlength="72"
+                            autocomplete="current-password" placeholder="At least 8 characters" />
+
+                        <div class="accountButtons">
+                            <button id="btnAccountLogin" class="btn btnNeonGreen" type="button"><span
+                                    class="buttonLabel">Login</span></button>
+                            <button id="btnAccountRegister" class="btn btnNeon" type="button"><span
+                                    class="buttonLabel">Create account</span></button>
+                        </div>
+                    </div>
+
+                    <div id="accountSignedIn" class="hidden">
+                        <div id="accountWelcome" class="menuActionStatus"></div>
+                        <button id="btnAccountLogout" class="btn btnNeonRed" type="button"><span
+                                class="buttonLabel">Logout</span></button>
+                    </div>
+
+                    <button id="btnAccountBack" class="btn btnNeonGrey" type="button"><span
+                            class="buttonLabel">Back</span></button>
                 </div>
             </div>
             <div id="onlineLobbyOverlay" class="menuActionOverlay hidden" aria-hidden="true">
@@ -5811,6 +5933,7 @@
                 load: '<path d="M12 15V3m0 0L7 8m5-5 5 5"/><path d="M5 13v7h14v-7"/>',
                 restart: '<path d="M3 12a9 9 0 1 0 2.6-6.4L3 8m0-5v5h5"/>',
                 close: '<path d="m6 6 12 12M18 6 6 18"/>',
+                user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
                 pause: '<path d="M8 5v14m8-14v14"/>',
                 grenade: '<path d="M10 5h4m-3 0V3h4v3m-8 3a8 8 0 1 0 12 0l-2-2H9z"/><path d="m12 10 1 2-2 2"/>',
                 emp: '<path d="m13 2-3 8h6l-5 12 1-9H7z"/>',
@@ -5858,7 +5981,12 @@
                     btnPlay: 'play',
                     btnRumbleTest: 'emp',
                     btnMenuSettings: 'settings',
+                    btnMenuAccount: 'user',
                     btnMenuQuit: 'close',
+                    btnAccountLogin: 'join',
+                    btnAccountRegister: 'create',
+                    btnAccountLogout: 'power',
+                    btnAccountBack: 'back',
                     btnConfirmMainQuit: 'confirm',
                     btnCancelMainQuit: 'cancel',
                     btnPauseSettings: 'settings',
@@ -5999,6 +6127,18 @@
             const battleEliminatedWaiting = document.getElementById('battleEliminatedWaiting');
             const btnRumbleTest = document.getElementById('btnRumbleTest');
             const btnMenuSettings = document.getElementById('btnMenuSettings');
+            const btnMenuAccount = document.getElementById('btnMenuAccount');
+            const accountOverlay = document.getElementById('accountOverlay');
+            const accountStatus = document.getElementById('accountStatus');
+            const accountForm = document.getElementById('accountForm');
+            const accountSignedIn = document.getElementById('accountSignedIn');
+            const accountWelcome = document.getElementById('accountWelcome');
+            const accountUsername = document.getElementById('accountUsername');
+            const accountPassword = document.getElementById('accountPassword');
+            const btnAccountLogin = document.getElementById('btnAccountLogin');
+            const btnAccountRegister = document.getElementById('btnAccountRegister');
+            const btnAccountLogout = document.getElementById('btnAccountLogout');
+            const btnAccountBack = document.getElementById('btnAccountBack');
             const btnSettingsBack = document.getElementById('btnSettingsBack');
             const languageButtons = document.getElementById('languageButtons');
             renderLanguageButtons();
@@ -7184,10 +7324,10 @@
                 btnRestart.textContent = t.restart;
                 btnDeathSettings.textContent = t.settings;
                 btnMainMenu.textContent = t.mainMenu;
-                btnPlay.textContent = t.play;
-                btnMenuSettings.textContent = t.menuSettings;
+                btnPlay.querySelector('.buttonLabel').textContent = t.play;
+                btnMenuSettings.querySelector('.buttonLabel').textContent = t.menuSettings;
                 btnSettingsBack.textContent = t.back;
-                btnRumbleTest.textContent = t.rumbleTest;
+                btnRumbleTest.querySelector('.buttonLabel').textContent = t.rumbleTest;
                 const performanceLabels = PERFORMANCE_LABELS[language] || PERFORMANCE_LABELS.en;
                 performanceButtons.querySelector('[data-perf="power"]').textContent = performanceLabels[0];
                 performanceButtons.querySelector('[data-perf="performance"]').textContent = performanceLabels[1];
@@ -7727,6 +7867,10 @@
 `;
             document.body.appendChild(onlineChatBubble);
 
+            const onlineChatNotificationSound = new Audio('/Chat%20Notification.mp3');
+            onlineChatNotificationSound.preload = 'auto';
+            onlineChatNotificationSound.volume = 0.8;
+
             function openOnlineChat() {
                 if (onlineChatOpen) return;
 
@@ -7743,6 +7887,9 @@
             }
 
             function showOnlineChatMessage(message) {
+                onlineChatNotificationSound.currentTime = 0;
+                onlineChatNotificationSound.play().catch(() => { });
+
                 const sender = document.getElementById('scOnlineChatSender');
                 const text = document.getElementById('scOnlineChatText');
 
@@ -8756,7 +8903,7 @@
                 updateNetworkStatus();
                 try {
                     const socket = new WebSocket(
-                        'wss://sniper-contamination-v2.onrender.com/multiplayer'
+                        'wss://sniper-contamination-server.lemonisalgd-86.workers.dev/multiplayer'
                     );
                     onlineSocket = socket;
                     onlineConnectionTimeout = setTimeout(() => {
@@ -9173,6 +9320,145 @@
             btnLoadSavedRun.addEventListener('click', () => startFromSavedRunChoice(true));
             btnStartNewRun.addEventListener('click', () => startFromSavedRunChoice(false));
             btnCancelSavedRun.addEventListener('click', closeSavedRunPrompt);
+            let currentAccount = null;
+
+            function setAccountStatus(message) {
+                accountStatus.textContent = message;
+            }
+
+            function updateAccountDisplay(account) {
+                currentAccount = account || null;
+
+                accountForm.classList.toggle('hidden', !!currentAccount);
+                accountSignedIn.classList.toggle('hidden', !currentAccount);
+
+                if (currentAccount) {
+                    accountWelcome.textContent = `Signed in as ${currentAccount.username}`;
+                    setAccountStatus('Your account is ready.');
+                } else {
+                    accountWelcome.textContent = '';
+                }
+            }
+
+            async function accountApiRequest(endpoint, method = 'GET', body = null) {
+                const options = {
+                    method,
+                    credentials: 'same-origin',
+                    headers: {}
+                };
+
+                if (body !== null) {
+                    options.headers['Content-Type'] = 'application/json';
+                    options.body = JSON.stringify(body);
+                }
+
+                const response = await fetch(endpoint, options);
+                let data = {};
+
+                try {
+                    data = await response.json();
+                } catch {
+                    data = {};
+                }
+
+                if (!response.ok) {
+                    throw new Error(data.error || `Request failed (${response.status}).`);
+                }
+
+                return data;
+            }
+
+            async function submitAccountForm(endpoint) {
+                const username = accountUsername.value.trim();
+                const password = accountPassword.value;
+
+                if (!username || !password) {
+                    setAccountStatus('Enter your username and password.');
+                    return;
+                }
+
+                btnAccountLogin.disabled = true;
+                btnAccountRegister.disabled = true;
+                setAccountStatus(endpoint === '/api/register'
+                    ? 'Creating your account...'
+                    : 'Signing in...');
+
+                try {
+                    const data = await accountApiRequest(endpoint, 'POST', {
+                        username,
+                        password
+                    });
+
+                    updateAccountDisplay(data.account);
+                    accountPassword.value = '';
+                } catch (error) {
+                    setAccountStatus(error.message || 'Something went wrong. Please try again.');
+                } finally {
+                    btnAccountLogin.disabled = false;
+                    btnAccountRegister.disabled = false;
+                }
+            }
+
+            btnMenuAccount.addEventListener('click', () => {
+                accountOverlay.classList.remove('hidden');
+                accountOverlay.setAttribute('aria-hidden', 'false');
+                actionMenuIndex = 0;
+                updateActiveMenuFocus();
+
+                if (!currentAccount) {
+                    accountUsername.focus({ preventScroll: true });
+                }
+            });
+
+            btnAccountLogin.addEventListener('click', () => {
+                submitAccountForm('/api/login');
+            });
+
+            btnAccountRegister.addEventListener('click', () => {
+                submitAccountForm('/api/register');
+            });
+
+            accountPassword.addEventListener('keydown', event => {
+                if (event.key === 'Enter') {
+                    event.preventDefault();
+                    submitAccountForm('/api/login');
+                }
+            });
+
+            accountUsername.addEventListener('keydown', event => {
+                if (event.key === 'Enter') {
+                    event.preventDefault();
+                    accountPassword.focus({ preventScroll: true });
+                }
+            });
+
+            btnAccountLogout.addEventListener('click', async () => {
+                btnAccountLogout.disabled = true;
+                setAccountStatus('Signing out...');
+
+                try {
+                    await accountApiRequest('/api/logout', 'POST');
+                    updateAccountDisplay(null);
+                    accountPassword.value = '';
+                    setAccountStatus('You have been signed out.');
+                } catch (error) {
+                    setAccountStatus(error.message || 'Could not sign out.');
+                } finally {
+                    btnAccountLogout.disabled = false;
+                }
+            });
+
+            btnAccountBack.addEventListener('click', () => {
+                accountOverlay.classList.add('hidden');
+                accountOverlay.setAttribute('aria-hidden', 'true');
+                updateMenuFocus();
+                btnMenuAccount.focus({ preventScroll: true });
+            });
+
+            accountApiRequest('/api/me')
+                .then(data => updateAccountDisplay(data.account))
+                .catch(() => updateAccountDisplay(null));
+
             btnMenuSettings.addEventListener('click', () => {
                 settingsFromDeath = false;
                 settingsFromPause = false;
@@ -9637,6 +9923,10 @@
                     e.stopImmediatePropagation();
                     return;
                 }
+                if (e.key === 'Escape' && !accountOverlay.classList.contains('hidden')) {
+                    btnAccountBack.click();
+                    return;
+                }
                 if (e.key === 'Escape' && !onlineLobbyOverlay.classList.contains('hidden')) {
                     goBackOnlineMenu();
                     return;
@@ -9994,7 +10284,8 @@
 
                 if (!menu.classList.contains('hidden') && !running && !dead
                     && playModeOverlay.classList.contains('hidden')
-                    && onlineLobbyOverlay.classList.contains('hidden')) {
+                    && onlineLobbyOverlay.classList.contains('hidden')
+                    && accountOverlay.classList.contains('hidden')) {
                     if (!savedRunConfirmOverlay.classList.contains('hidden')) {
                         updateSavedRunPromptFocus();
                     } else if (!mainQuitConfirmOverlay.classList.contains('hidden')) {
@@ -10094,16 +10385,19 @@
                     btnPlay,
                     ...(hadGamepad ? [btnRumbleTest] : []),
                     btnMenuSettings,
+                    btnMenuAccount,
                     btnMenuQuit
                 ];
             }
 
             function getActiveMenuControls() {
-                const overlay = !onlineLobbyOverlay.classList.contains('hidden')
-                    ? onlineLobbyOverlay
-                    : !playModeOverlay.classList.contains('hidden')
-                        ? playModeOverlay
-                        : null;
+                const overlay = !accountOverlay.classList.contains('hidden')
+                    ? accountOverlay
+                    : !onlineLobbyOverlay.classList.contains('hidden')
+                        ? onlineLobbyOverlay
+                        : !playModeOverlay.classList.contains('hidden')
+                            ? playModeOverlay
+                            : null;
                 if (!overlay) return [];
                 return [...overlay.querySelectorAll('button, input')]
                     .filter(control => !control.closest('.hidden') && !control.disabled);
@@ -10111,7 +10405,7 @@
 
             function updateActiveMenuFocus() {
                 const controls = getActiveMenuControls();
-                [...playModeOverlay.querySelectorAll('button, input'), ...onlineLobbyOverlay.querySelectorAll('button, input')]
+                [...playModeOverlay.querySelectorAll('button, input'), ...onlineLobbyOverlay.querySelectorAll('button, input'), ...accountOverlay.querySelectorAll('button, input')]
                     .forEach(control => control.classList.remove('btnFocused'));
                 if (!controls.length) return;
                 actionMenuIndex = Math.max(0, Math.min(actionMenuIndex, controls.length - 1));
