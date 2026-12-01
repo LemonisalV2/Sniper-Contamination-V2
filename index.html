@@ -9472,7 +9472,10 @@
                                 });
 
                                 if (!authResult.success) {
-                                    throw new Error('Identity verification failed.');
+                                    console.warn(
+                                        'Multiplayer identity verification failed; continuing as a guest.',
+                                        authResult.reason || 'unknown_reason'
+                                    );
                                 }
                             }
 
