@@ -49,8 +49,12 @@ public sealed class SniperInstallerWindow : Form
     private const int BmClick = 0x00F5;
     private const int WmCommand = 0x0111;
     private const int BnClicked = 0;
-    private const uint ScClose = 0xF060;
-    private const uint MfByCommand = 0x00000000;
+    private const string AppUserModelId = "com.yourname.snipercontamination.main-v3";
+    private const double StartupEaseMilliseconds = 900.0;
+    private const double SpinnerStartDelayMilliseconds = 540.0;
+    private const double CompletionDelayMilliseconds = 1020.0;
+    private const double SpinnerCycleMilliseconds = 2400.0;
+    private const double RainbowCycleMilliseconds = 3000.0;
     private const uint ProcessTerminate = 0x00000001;
     private const uint ProcessSynchronize = 0x00100000;
     private const uint ProcessQueryLimitedInformation = 0x00001000;
@@ -58,6 +62,9 @@ public sealed class SniperInstallerWindow : Form
 
     [DllImport("user32.dll")]
     private static extern IntPtr SendMessage(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern int SetCurrentProcessExplicitAppUserModelID(string appId);
 
     [DllImport("user32.dll")]
     private static extern bool IsWindow(IntPtr hwnd);
@@ -92,14 +99,20 @@ public sealed class SniperInstallerWindow : Form
     private readonly uint installerPid;
     private readonly Timer progressTimer;
     private int percent;
-    private int finishedTicks;
+    private int targetPercent;
     private bool rootWasValid;
+    private bool startupEaseStarted;
+    private bool startupEaseCompleted;
+    private DateTime startupEaseStartedAt;
+    private bool fullProgressStarted;
+    private DateTime fullProgressStartedAt;
     private bool isSpinning;
     private float spinnerAngle;
+    private float rainbowAngle;
+    private DateTime spinnerStartedAt;
     private bool completionSent;
     private bool cancelRequested;
-    private bool cancelFailureShown;
-    private DateTime cancelRequestedAt;
+    private bool closeAllowed;
     private DateTime completionSentAt;
     private DateTime lastCloseAttemptAt;
     private readonly Label cancelLabel;
@@ -113,27 +126,12 @@ public sealed class SniperInstallerWindow : Form
     [DllImport("user32.dll")]
     private static extern IntPtr GetDlgItem(IntPtr hwnd, int itemId);
 
-    [DllImport("user32.dll")]
-    private static extern IntPtr GetSystemMenu(IntPtr hwnd, bool revert);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern bool DeleteMenu(IntPtr menu, uint position, uint flags);
-
-    [DllImport("user32.dll")]
-    private static extern bool DrawMenuBar(IntPtr hwnd);
-
-    protected override CreateParams CreateParams
-    {
-        get
-        {
-            CreateParams parameters = base.CreateParams;
-            parameters.ExStyle |= 0x00000080;
-            return parameters;
-        }
-    }
-
     public SniperInstallerWindow(IntPtr rootWindow, IntPtr commandWindow, IntPtr pageWindow, IntPtr progressBar, string readyFile, string iconPath, string launchPath, uint installerPid)
     {
+        int appUserModelResult = SetCurrentProcessExplicitAppUserModelID(AppUserModelId);
+        if (appUserModelResult < 0)
+            Marshal.ThrowExceptionForHR(appUserModelResult);
+
         this.rootWindow = rootWindow;
         this.commandWindow = commandWindow;
         this.pageWindow = pageWindow;
@@ -144,13 +142,13 @@ public sealed class SniperInstallerWindow : Form
         installerProcess = OpenProcess(ProcessTerminate | ProcessSynchronize | ProcessQueryLimitedInformation, false, installerPid);
         rootWasValid = IsWindow(rootWindow);
 
-        FormBorderStyle = FormBorderStyle.FixedSingle;
+        FormBorderStyle = FormBorderStyle.Sizable;
         Text = "Sniper Contamination Setup";
         ControlBox = true;
         MinimizeBox = true;
-        MaximizeBox = false;
+        MaximizeBox = true;
         StartPosition = FormStartPosition.CenterScreen;
-        ShowInTaskbar = false;
+        ShowInTaskbar = true;
         TopMost = true;
         MinimumSize = new Size(560, 500);
         ClientSize = new Size(560, 500);
@@ -171,29 +169,33 @@ public sealed class SniperInstallerWindow : Form
         };
         PositionCancelLabel();
         cancelLabel.Click += delegate { CancelInstallation(); };
-        cancelLabel.MouseEnter += delegate { cancelLabel.ForeColor = Color.FromArgb(0, 255, 102); };
-        cancelLabel.MouseLeave += delegate { cancelLabel.ForeColor = Color.FromArgb(185, 255, 210); };
+        cancelLabel.MouseEnter += delegate
+        {
+            if (!cancelRequested)
+                cancelLabel.ForeColor = Color.FromArgb(0, 255, 102);
+        };
+        cancelLabel.MouseLeave += delegate
+        {
+            cancelLabel.ForeColor = cancelRequested
+                ? Color.FromArgb(255, 125, 140)
+                : Color.FromArgb(185, 255, 210);
+        };
         Controls.Add(cancelLabel);
         Resize += delegate { PositionCancelLabel(); Invalidate(); };
         FormClosing += delegate(object sender, FormClosingEventArgs e)
         {
-            if (!completionSent && !cancelRequested)
+            if (!completionSent && !closeAllowed)
             {
                 e.Cancel = true;
-                CancelInstallation();
+                if (!cancelRequested)
+                    CancelInstallation();
             }
         };
 
-        progressTimer = new Timer { Interval = 60 };
+        progressTimer = new Timer { Interval = 20 };
         progressTimer.Tick += UpdateProgress;
         Shown += delegate
         {
-            IntPtr systemMenu = GetSystemMenu(Handle, false);
-            if (systemMenu != IntPtr.Zero)
-            {
-                DeleteMenu(systemMenu, ScClose, MfByCommand);
-                DrawMenuBar(Handle);
-            }
             HideInstallerWindow();
             System.IO.File.WriteAllText(this.readyFile, "ready");
             progressTimer.Start();
@@ -212,12 +214,9 @@ public sealed class SniperInstallerWindow : Form
         if (cancelRequested)
         {
             if (!installerRunning)
-                Close();
-            else if (!cancelFailureShown && DateTime.UtcNow - cancelRequestedAt >= TimeSpan.FromSeconds(1) &&
-                !ForceTerminateInstaller())
             {
-                cancelFailureShown = true;
-                cancelRequested = false;
+                closeAllowed = true;
+                Close();
             }
             return;
         }
@@ -247,6 +246,7 @@ public sealed class SniperInstallerWindow : Form
         {
             if (System.IO.File.Exists(readyFile + ".installcomplete"))
                 EnsureAppStarted();
+            closeAllowed = true;
             Close();
             return;
         }
@@ -254,7 +254,7 @@ public sealed class SniperInstallerWindow : Form
         HideInstallerWindow();
         if (System.IO.File.Exists(readyFile + ".installcomplete"))
         {
-            percent = 100;
+            targetPercent = 100;
         }
         else if (IsWindow(progressBar))
         {
@@ -263,20 +263,62 @@ public sealed class SniperInstallerWindow : Form
             if (maximum <= 0)
                 maximum = position > 100 ? 10000 : 100;
             if (maximum > 0)
-                percent = Math.Max(percent, Math.Min(100, position * 100 / maximum));
+                targetPercent = Math.Max(targetPercent, Math.Min(100, position * 100 / maximum));
         }
-        if (percent >= 100)
+
+        if (!startupEaseStarted && targetPercent > 0)
         {
-            finishedTicks++;
-            if (finishedTicks >= 9)
+            startupEaseStarted = true;
+            startupEaseStartedAt = DateTime.UtcNow;
+        }
+        if (!startupEaseCompleted && startupEaseStarted)
+        {
+            double startupPhase = Math.Min(1.0,
+                (DateTime.UtcNow - startupEaseStartedAt).TotalMilliseconds / StartupEaseMilliseconds);
+            double easedStartupPhase = startupPhase * startupPhase * (3.0 - 2.0 * startupPhase);
+            percent = Math.Max(percent, (int)Math.Round(targetPercent * easedStartupPhase));
+            if (startupPhase >= 1.0)
             {
-                isSpinning = true;
-                spinnerAngle = (spinnerAngle + 24f) % 360f;
-                if (finishedTicks >= 17 && System.IO.File.Exists(readyFile + ".installcomplete"))
-                    CompleteInstallation();
+                startupEaseCompleted = true;
+                percent = targetPercent;
             }
-        } else {
-            finishedTicks = 0;
+        }
+        else if (startupEaseCompleted)
+        {
+            percent = targetPercent;
+        }
+
+        if (targetPercent >= 100)
+        {
+            if (!fullProgressStarted)
+            {
+                fullProgressStarted = true;
+                fullProgressStartedAt = DateTime.UtcNow;
+            }
+
+            double fullProgressMilliseconds = (DateTime.UtcNow - fullProgressStartedAt).TotalMilliseconds;
+            rainbowAngle = (float)(fullProgressMilliseconds % RainbowCycleMilliseconds
+                * 360.0 / RainbowCycleMilliseconds);
+            if (fullProgressMilliseconds >= SpinnerStartDelayMilliseconds)
+            {
+                if (!isSpinning)
+                {
+                    isSpinning = true;
+                    spinnerStartedAt = DateTime.UtcNow;
+                }
+                double spinnerElapsedMilliseconds = (DateTime.UtcNow - spinnerStartedAt).TotalMilliseconds;
+                double phase = spinnerElapsedMilliseconds % SpinnerCycleMilliseconds / SpinnerCycleMilliseconds;
+                spinnerAngle = (float)(180.0 * (1.0 - Math.Cos(Math.PI * phase)));
+            }
+            if (fullProgressMilliseconds >= CompletionDelayMilliseconds &&
+                System.IO.File.Exists(readyFile + ".installcomplete"))
+                CompleteInstallation();
+        }
+        else
+        {
+            fullProgressStarted = false;
+            isSpinning = false;
+            spinnerAngle = 0f;
         }
 
         Invalidate();
@@ -305,26 +347,32 @@ public sealed class SniperInstallerWindow : Form
             return;
 
         cancelRequested = true;
-        cancelFailureShown = false;
-        cancelRequestedAt = DateTime.UtcNow;
-        IntPtr cancelButton = FindButton(commandWindow, 2);
-        if (cancelButton == IntPtr.Zero)
-            cancelButton = FindButton(pageWindow, 2);
-        if (cancelButton == IntPtr.Zero)
-            cancelButton = FindButton(rootWindow, 2);
+        Text = "Installation Aborted";
+        cancelLabel.Text = "Closing Installer...";
+        cancelLabel.Cursor = Cursors.Default;
+        cancelLabel.ForeColor = Color.FromArgb(255, 125, 140);
+        PositionCancelLabel();
+        Invalidate();
+        if (!ForceTerminateInstaller())
+        {
+            RestoreCancelState();
+            return;
+        }
 
-        if (cancelButton != IntPtr.Zero)
-        {
-            SendMessage(cancelButton, BmClick, IntPtr.Zero, IntPtr.Zero);
-        }
-        else if (IsWindow(commandWindow))
-        {
-            SendMessage(commandWindow, WmCommand, new IntPtr(2 | (BnClicked << 16)), IntPtr.Zero);
-        }
-        else if (!ForceTerminateInstaller())
-        {
-            cancelRequested = false;
-        }
+        if (!IsInstallerRunning())
+            Close();
+    }
+
+    private void RestoreCancelState()
+    {
+        cancelRequested = false;
+        Text = "Sniper Contamination Setup";
+        cancelLabel.Text = "Cancel";
+        cancelLabel.Enabled = true;
+        cancelLabel.Cursor = Cursors.Hand;
+        cancelLabel.ForeColor = Color.FromArgb(185, 255, 210);
+        PositionCancelLabel();
+        Invalidate();
     }
 
     private void CompleteInstallation()
@@ -427,11 +475,26 @@ public sealed class SniperInstallerWindow : Form
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
 
+        bool rainbow = isSpinning || percent >= 100;
+        Color progressColor = rainbow
+            ? Color.FromArgb(217, 255, 231)
+            : percent < 30
+                ? Color.FromArgb(255, 65, 82)
+                : percent <= 95
+                    ? Color.FromArgb(255, 220, 65)
+                    : Color.FromArgb(0, 255, 102);
+        Color glowColor = rainbow ? Color.White : progressColor;
+
         using (Font titleFont = new Font("Trebuchet MS", 22, FontStyle.Bold, GraphicsUnit.Point))
-        using (Brush titleBrush = new SolidBrush(Color.FromArgb(217, 255, 231)))
+        using (Brush titleBrush = new SolidBrush(cancelRequested
+            ? Color.FromArgb(255, 125, 140)
+            : Color.FromArgb(217, 255, 231)))
         {
             StringFormat centered = new StringFormat { Alignment = StringAlignment.Center };
-            g.DrawString(isSpinning ? "Almost done" : "Installing", titleFont, titleBrush, new RectangleF(0, 38, ClientSize.Width, 38), centered);
+            string title = cancelRequested
+                ? "Installation Aborted"
+                : isSpinning ? "Almost done" : "Installing";
+            g.DrawString(title, titleFont, titleBrush, new RectangleF(0, 38, ClientSize.Width, 38), centered);
             centered.Dispose();
         }
 
@@ -450,10 +513,11 @@ public sealed class SniperInstallerWindow : Form
         float sweep = 360f * percent / 100f;
         if (sweep > 0)
         {
-            DrawArcGlow(g, ring, sweep, 25f, 20);
-            DrawArcGlow(g, ring, sweep, 15f, 65);
-            DrawArcGlow(g, ring, sweep, 9f, 150);
-            using (Pen completed = new Pen(Color.FromArgb(0, 255, 102), 5f))
+            DrawArcGlow(g, ring, sweep, 25f, 20, glowColor);
+            DrawArcGlow(g, ring, sweep, 15f, 65, glowColor);
+            DrawArcGlow(g, ring, sweep, 9f, 150, glowColor);
+            using (Brush progressBrush = CreateProgressBrush(ring, rainbow, progressColor, rainbowAngle))
+            using (Pen completed = new Pen(progressBrush, 5f))
             {
                 completed.StartCap = LineCap.Round;
                 completed.EndCap = LineCap.Round;
@@ -465,8 +529,9 @@ public sealed class SniperInstallerWindow : Form
         float tipX = centerX + (float)Math.Cos(angle) * radius;
         float tipY = centerY + (float)Math.Sin(angle) * radius;
 
-        using (Pen needleGlow = new Pen(Color.FromArgb(55, 0, 255, 102), 14f))
-        using (Pen needle = new Pen(Color.FromArgb(0, 255, 102), 3f))
+        using (Pen needleGlow = new Pen(Color.FromArgb(55, glowColor), 14f))
+        using (Brush progressBrush = CreateProgressBrush(ring, rainbow, progressColor, rainbowAngle))
+        using (Pen needle = new Pen(progressBrush, 3f))
         {
             needleGlow.StartCap = LineCap.Round;
             needleGlow.EndCap = LineCap.Round;
@@ -476,8 +541,8 @@ public sealed class SniperInstallerWindow : Form
             g.DrawLine(needle, centerX, centerY, tipX, tipY);
         }
 
-        using (Brush tipGlow = new SolidBrush(Color.FromArgb(55, 0, 255, 102)))
-        using (Brush tip = new SolidBrush(Color.FromArgb(0, 255, 102)))
+        using (Brush tipGlow = new SolidBrush(Color.FromArgb(55, glowColor)))
+        using (Brush tip = CreateProgressBrush(ring, rainbow, progressColor, rainbowAngle))
         using (Brush tipCore = new SolidBrush(Color.FromArgb(225, 225, 255, 235)))
         {
             g.FillEllipse(tipGlow, tipX - 18, tipY - 18, 36, 36);
@@ -485,17 +550,52 @@ public sealed class SniperInstallerWindow : Form
             g.FillEllipse(tipCore, tipX - 3, tipY - 3, 6, 6);
         }
 
-        using (Brush centerGlow = new SolidBrush(Color.FromArgb(70, 0, 255, 102)))
-        using (Brush center = new SolidBrush(Color.FromArgb(0, 255, 102)))
+        using (Brush centerGlow = new SolidBrush(Color.FromArgb(70, glowColor)))
+        using (Brush center = CreateProgressBrush(ring, rainbow, progressColor, rainbowAngle))
         {
             g.FillEllipse(centerGlow, centerX - 13, centerY - 13, 26, 26);
             g.FillEllipse(center, centerX - 6, centerY - 6, 12, 12);
         }
+
+        string progressText = String.Format("{0}% complete", percent);
+        RectangleF progressTextBounds = new RectangleF(
+            0f,
+            centerY + radius + 22f,
+            ClientSize.Width,
+            20f);
+        using (Font progressFont = new Font("Trebuchet MS", 11, FontStyle.Bold, GraphicsUnit.Point))
+        using (Brush progressTextBrush = CreateProgressBrush(progressTextBounds, rainbow, progressColor, rainbowAngle))
+        using (StringFormat centeredText = new StringFormat { Alignment = StringAlignment.Center })
+            g.DrawString(progressText, progressFont, progressTextBrush, progressTextBounds, centeredText);
     }
 
-    private static void DrawArcGlow(Graphics g, RectangleF ring, float sweep, float width, int alpha)
+    private static Brush CreateProgressBrush(RectangleF bounds, bool rainbow, Color solidColor, float angle)
     {
-        using (Pen glow = new Pen(Color.FromArgb(alpha, 0, 255, 102), width))
+        if (!rainbow)
+            return new SolidBrush(solidColor);
+
+        LinearGradientBrush brush = new LinearGradientBrush(bounds, Color.Red, Color.Red, angle);
+        brush.InterpolationColors = new ColorBlend
+        {
+            Colors = new[]
+            {
+                Color.Red,
+                Color.Orange,
+                Color.Yellow,
+                Color.Lime,
+                Color.Cyan,
+                Color.Blue,
+                Color.Magenta,
+                Color.Red
+            },
+            Positions = new[] { 0f, 0.14f, 0.28f, 0.42f, 0.57f, 0.71f, 0.85f, 1f }
+        };
+        return brush;
+    }
+
+    private static void DrawArcGlow(Graphics g, RectangleF ring, float sweep, float width, int alpha, Color color)
+    {
+        using (Pen glow = new Pen(Color.FromArgb(alpha, color), width))
         {
             glow.StartCap = LineCap.Round;
             glow.EndCap = LineCap.Round;
