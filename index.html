@@ -3938,6 +3938,38 @@
                 --button-accent: #9eabb8;
                 --button-ink: #edf4fa;
             }
+
+            #gameContainer button.btnPlay,
+            #gameContainer button.btnNeon,
+            #gameContainer button.btnNeonGreen,
+            #gameContainer button.btnNeonSave,
+            #gameContainer button.btnNeonRed,
+            #gameContainer button.btnNeonYellow,
+            #gameContainer button.btnNeonGrey,
+            #gameContainer button.btnBlue {
+                background: linear-gradient(
+                    145deg,
+                    color-mix(in srgb, var(--button-accent) 24%, rgba(0, 18, 16, .96)),
+                    rgba(0, 10, 14, .98)
+                );
+                box-shadow:
+                    0 0 14px color-mix(in srgb, var(--button-accent) 30%, transparent),
+                    inset 0 0 18px color-mix(in srgb, var(--button-accent) 18%, transparent);
+            }
+
+            #gameContainer #playModeOverlay #btnSoloMode,
+            #gameContainer #playModeOverlay #btnOnlineMode,
+            #gameContainer #playModeOverlay #btnCancelPlayMode {
+                background: linear-gradient(
+                    145deg,
+                    color-mix(in srgb, var(--button-accent) 24%, rgba(0, 18, 16, .96)),
+                    rgba(0, 10, 14, .98)
+                );
+                color: var(--button-ink);
+                box-shadow:
+                    0 0 18px color-mix(in srgb, var(--button-accent) 34%, transparent),
+                    inset 0 0 22px color-mix(in srgb, var(--button-accent) 20%, transparent);
+            }
         }
 
         button .buttonIcon {
@@ -7005,6 +7037,7 @@
                 yellowStar: yellowStarSnipers
             };
             const TEAM_SNIPER_SYNC_INTERVAL_MS = 150;
+            const TEAM_SNIPER_INTERPOLATION_MS = 180;
             const MAX_TEAM_SNIPERS = 512;
             const SNIPER_PROJECTILE_CONFIG = {
                 green: { speed: 260, radius: 6, damage: 5, knock: 260, color: '#00ff66' },
@@ -8860,6 +8893,7 @@
                     || message.snipers.length > MAX_TEAM_SNIPERS) return;
 
                 const minDimension = Math.min(canvas.width, canvas.height);
+                const receivedAt = performance.now();
                 const existingById = new Map();
                 for (const sniperSet of Object.values(TEAM_SNIPER_ARRAYS_BY_TYPE)) {
                     for (const sniper of sniperSet) {
@@ -8878,10 +8912,26 @@
                         || !Number.isFinite(state.maxHp) || !Number.isFinite(state.vx)
                         || !Number.isFinite(state.vy)) continue;
                     receivedIds.add(state.id);
-                    const sniper = existingById.get(state.id) || { id: state.id, type: state.type };
+                    const existing = existingById.get(state.id);
+                    const sniper = existing || { id: state.id, type: state.type };
+                    const targetX = state.x * canvas.width;
+                    const targetY = state.y * canvas.height;
+                    const currentDistance = existing && Number.isFinite(sniper.x) && Number.isFinite(sniper.y)
+                        ? Math.hypot(targetX - sniper.x, targetY - sniper.y)
+                        : Infinity;
+                    if (currentDistance > minDimension * 0.25) {
+                        sniper.x = targetX;
+                        sniper.y = targetY;
+                        sniper.syncDuration = 0;
+                    } else {
+                        sniper.syncFromX = sniper.x;
+                        sniper.syncFromY = sniper.y;
+                        sniper.syncToX = targetX;
+                        sniper.syncToY = targetY;
+                        sniper.syncStartedAt = receivedAt;
+                        sniper.syncDuration = TEAM_SNIPER_INTERPOLATION_MS;
+                    }
                     Object.assign(sniper, {
-                        x: state.x * canvas.width,
-                        y: state.y * canvas.height,
                         radius: state.radius * minDimension,
                         hp: state.hp,
                         maxHp: state.maxHp,
@@ -8900,6 +8950,23 @@
 
                 for (const [type, sniperSet] of Object.entries(TEAM_SNIPER_ARRAYS_BY_TYPE)) {
                     sniperSet.splice(0, sniperSet.length, ...nextByType[type]);
+                }
+            }
+
+            function interpolateRemoteTeamSnipers(timestamp) {
+                if (!onlineMode || onlineMatchType !== 'team' || isTeamWorldAuthority()) return;
+                for (const sniperSet of Object.values(TEAM_SNIPER_ARRAYS_BY_TYPE)) {
+                    for (const sniper of sniperSet) {
+                        if (!Number.isFinite(sniper.syncStartedAt) || !Number.isFinite(sniper.syncDuration)
+                            || sniper.syncDuration <= 0) continue;
+                        const progress = Math.max(0, Math.min(1,
+                            (timestamp - sniper.syncStartedAt) / sniper.syncDuration
+                        ));
+                        const easedProgress = progress * progress * (3 - 2 * progress);
+                        sniper.x = lerp(sniper.syncFromX, sniper.syncToX, easedProgress);
+                        sniper.y = lerp(sniper.syncFromY, sniper.syncToY, easedProgress);
+                        if (progress === 1) sniper.syncDuration = 0;
+                    }
                 }
             }
 
@@ -13843,6 +13910,7 @@
                 } else {
                     elapsedGameTime += dt;
                 }
+                interpolateRemoteTeamSnipers(timestamp);
                 updateSurvivedStopwatchUI();
                 playerShotCooldown = Math.max(0, playerShotCooldown - dt);
                 explodeCooldown = Math.max(0, explodeCooldown - dt);

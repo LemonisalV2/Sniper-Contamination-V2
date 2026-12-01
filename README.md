@@ -107,6 +107,8 @@ npm.cmd start
 
 On Render and localhost, the multiplayer client connects to the app's same-origin `/multiplayer` WebSocket; on Render, the server uses the signed-in session cookie for chat identity. Other hosts use the deployed Cloudflare Worker over `wss://sniper-contamination-server.lemonisalgd-86.workers.dev/multiplayer`. If you self-host multiplayer, point the client at your WebSocket server and make sure your proxy forwards WebSocket upgrades for `/multiplayer`.
 
+The Cloudflare Worker URL is global and Cloudflare routes connections through its edge network; the Worker requests an Oceania (`oc`) Durable Object location hint for new game-server objects. This is best-effort, not a dedicated Australian hostname, and an existing Durable Object does not move.
+
 The game server supports **up to ten players in a match**.
 
 The account UI caches only the account ID and username so it can remain visible offline; passwords and session tokens are never stored in browser storage. Sign-in, account changes, and admin actions still require the account service and Neon to be reachable. Open the game through the server (`http://localhost:3000`), not by opening `index.html` directly, for account features.
