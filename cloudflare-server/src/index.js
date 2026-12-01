@@ -150,6 +150,20 @@ function battleShotCanHitTarget(shot, targetX, targetY, radius) {
   return false;
 }
 __name(battleShotCanHitTarget, "battleShotCanHitTarget");
+function battleShotCanHitGuidedTarget(shot, targetX, targetY, radius, now = Date.now()) {
+  const elapsed = (now - shot.createdAt) / 1e3;
+  if (!Number.isFinite(elapsed) || elapsed < 0.02 || elapsed > 2.5) return false;
+  const aspectRatio = Number.isFinite(shot.aspectRatio) ? shot.aspectRatio : 1;
+  const scaleX = Math.max(1, aspectRatio);
+  const scaleY = Math.max(1, 1 / aspectRatio);
+  const distance = Math.hypot(
+    (targetX - shot.x) * scaleX,
+    (targetY - shot.y) * scaleY
+  );
+  const speed = Math.hypot(shot.vx * scaleX, shot.vy * scaleY);
+  return speed > 0 && distance <= speed * elapsed + radius;
+}
+__name(battleShotCanHitGuidedTarget, "battleShotCanHitGuidedTarget");
 function createRoomCode(existingRooms) {
   let code;
   do {
@@ -370,7 +384,7 @@ var GameServer = class extends DurableObject {
         if (role === "player") {
           reply("Admin access required.");
         } else {
-          reply("ADMIN: /status | /players | /room | /snipers | /announce message. BATTLE: /god on|off | /freeze on|off | /speed 0.5–2 | /aimassist on|off (unsupported) | /refill | /clear | /reset | /kill | /heal [player] | /resetround | /endmatch | /spectate [player|off] | /setscore <teamA|teamB> <0–5>");
+          reply("ADMIN: /status | /players | /room | /snipers | /announce message. BATTLE: /god on|off | /freeze on|off | /speed 0.5–2 | /aimassist on|off | /refill | /clear | /reset | /kill | /heal [player] | /resetround | /endmatch | /spectate [player|off] | /setscore <teamA|teamB> <0–5>");
         }
         return;
       }
@@ -436,7 +450,14 @@ var GameServer = class extends DurableObject {
           return;
         }
         if (normalizedCommand === "/aimassist") {
-          reply("Unsupported in battle mode. /aimassist is available in solo mode only.");
+          if (args.length !== 1 || !["on", "off"].includes(setting)) {
+            reply("Usage: /aimassist on|off");
+          } else {
+            requester.aimAssist = setting === "on";
+            sendSetting("aimassist", requester.aimAssist);
+            await this.save();
+            reply(`Battle sniper aim assist ${setting}.`);
+          }
           return;
         }
         if (normalizedCommand === "/refill" || normalizedCommand === "/heal") {
@@ -497,6 +518,7 @@ var GameServer = class extends DurableObject {
             return;
           }
           requester.invincible = false;
+          requester.aimAssist = false;
           sendSetting("reset", true);
           broadcastBattleState();
           await this.save();
@@ -727,6 +749,19 @@ var GameServer = class extends DurableObject {
     if (message.kind === "grenade" && (!Number.isFinite(message.targetX) || !Number.isFinite(message.targetY) || message.targetX < 0 || message.targetX > 1 || message.targetY < 0 || message.targetY > 1)) {
       return;
     }
+    const shooter = room.players[playerId];
+    const requestedTarget = room.mode === "battle" && message.kind === "shot"
+      && shooter?.aimAssist === true && typeof message.aimAssistTargetId === "string"
+      ? room.players[message.aimAssistTargetId]
+      : null;
+    const aimAssistTargetId = requestedTarget
+      && requestedTarget.id !== playerId
+      && requestedTarget.connected
+      && requestedTarget.alive
+      && requestedTarget.hp > 0
+      && (room.requiredPlayers === 2 || requestedTarget.teamId !== shooter.teamId)
+      ? requestedTarget.id
+      : "";
     const forwardedShotId = typeof message.shotId === "string" && /^[A-Z0-9-]{1,64}$/i.test(message.shotId) ? message.shotId : void 0;
     const forwarded = {
       type: "player-projectile",
@@ -740,6 +775,7 @@ var GameServer = class extends DurableObject {
     };
     if (room.mode === "battle" && message.kind === "shot") {
       forwarded.aspectRatio = message.aspectRatio;
+      if (aimAssistTargetId) forwarded.aimAssistTargetId = aimAssistTargetId;
       if (forwardedShotId) {
         const now = Date.now();
         for (const [id, shot] of Object.entries(room.battleShots)) {
@@ -754,6 +790,7 @@ var GameServer = class extends DurableObject {
           vx: message.vx,
           vy: message.vy,
           aspectRatio: message.aspectRatio,
+          aimAssistTargetId,
           createdAt: now
         };
         const shotEntries = Object.entries(room.battleShots);
@@ -948,12 +985,15 @@ var GameServer = class extends DurableObject {
       0.012,
       Math.min(0.05, Number(message.hitRadius) || 0.03)
     );
-    if (!battleShotCanHitTarget(
+    const directHit = battleShotCanHitTarget(
       shot,
       target.x,
       target.y,
       radius
-    )) {
+    );
+    const guidedHit = shot.aimAssistTargetId === target.id
+      && battleShotCanHitGuidedTarget(shot, target.x, target.y, radius);
+    if (!directHit && !guidedHit) {
       return;
     }
     room.resolvedBattleShots.push(message.shotId);

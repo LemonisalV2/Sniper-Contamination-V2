@@ -1880,6 +1880,10 @@
             display: none;
         }
 
+        .soloAdminOverlay:not(.battleAdminMode) .battleAdminOnly {
+            display: none;
+        }
+
         .soloAdminCommandRow {
             display: flex;
             gap: .55rem;
@@ -4492,8 +4496,7 @@
                     <div class="adminConsoleSection">
                         <h3>Multiplayer slash commands</h3>
                         <p class="adminConsoleCommands">/adminhelp · /status · /announce message · /players · /room ·
-                            /snipers<br />Battle: /god on|off · /freeze on|off · /speed 0.5–2 · /aimassist on|off (solo
-                            only) ·
+                            /snipers<br />Battle: /god on|off · /freeze on|off · /speed 0.5–2 · /aimassist on|off ·
                             /refill · /clear · /reset · /kill · /heal [player] · /resetround · /endmatch ·
                             /spectate [player|off] · /setscore &lt;teamA|teamB&gt; &lt;0–5&gt;
                             <br />/announce message — Broadcast · /heal [player] — Restore health · /resetround —
@@ -4914,46 +4917,56 @@
                     <p class="soloAdminHelp">Solo: /adminhelp · /god on|off · /freeze on|off · /speed 0.5–2 ·
                         /aimassist on|off · /refill · /clear · /reset · /kill<br />Battle: /adminhelp · /status ·
                         /players · /room · /snipers · /god on|off ·
-                        /freeze on|off · /speed 0.5–2 · /aimassist on|off (solo only) · /refill · /clear · /reset ·
+                        /freeze on|off · /speed 0.5–2 · /aimassist on|off · /refill · /clear · /reset ·
                         /kill ·
                         /heal [player] · /resetround · /endmatch · /spectate [player|off] ·
                         /setscore &lt;teamA|teamB&gt; &lt;0–5&gt; · /announce message</p>
                     <p class="soloAdminHelp">Select a command to fill the box, edit any arguments, then run it.</p>
                     <div id="soloAdminCommandButtons" class="soloAdminCommandButtons"
                         aria-label="Available admin commands">
-                        <button class="btn btnNeonGrey" type="button" data-command="/adminhelp">/adminhelp</button>
-                        <button class="btn btnNeonGrey" type="button" data-command="/god on">/god on</button>
-                        <button class="btn btnNeonGrey" type="button" data-command="/god off">/god off</button>
-                        <button class="btn btnNeonGrey" type="button" data-command="/freeze on">/freeze on</button>
-                        <button class="btn btnNeonGrey" type="button" data-command="/freeze off">/freeze off</button>
-                        <button class="btn btnNeonGrey" type="button" data-command="/speed 1.5">/speed 1.5</button>
-                        <button class="btn btnNeonGrey soloOnlyCommandButton" type="button"
+                        <button class="btn btnNeonGrey" type="button" data-icon="terminal"
+                            data-command="/adminhelp">/adminhelp</button>
+                        <button class="btn btnNeonGrey" type="button" data-icon="shield" data-command="/god on">/god
+                            on</button>
+                        <button class="btn btnNeonGrey" type="button" data-icon="shield" data-command="/god off">/god
+                            off</button>
+                        <button class="btn btnNeonGrey" type="button" data-icon="freeze"
+                            data-command="/freeze on">/freeze on</button>
+                        <button class="btn btnNeonGrey" type="button" data-icon="freeze"
+                            data-command="/freeze off">/freeze off</button>
+                        <button class="btn btnNeonGrey" type="button" data-icon="sliders"
+                            data-command="/speed 1.5">/speed 1.5</button>
+                        <button class="btn btnNeonGrey" type="button" data-icon="crosshair"
                             data-command="/aimassist on">/aimassist on</button>
-                        <button class="btn btnNeonGrey soloOnlyCommandButton" type="button"
+                        <button class="btn btnNeonGrey" type="button" data-icon="crosshair"
                             data-command="/aimassist off">/aimassist off</button>
-                        <button class="btn btnNeonGrey" type="button" data-command="/refill">/refill</button>
-                        <button class="btn btnNeonGrey" type="button" data-command="/clear">/clear</button>
-                        <button class="btn btnNeonGrey" type="button" data-command="/reset">/reset</button>
-                        <button class="btn btnNeonGrey" type="button" data-command="/kill">/kill</button>
-                        <button class="btn btnNeonGrey battleAdminCommandButton" type="button"
+                        <button class="btn btnNeonGrey" type="button" data-icon="reset"
+                            data-command="/refill">/refill</button>
+                        <button class="btn btnNeonGrey" type="button" data-icon="close"
+                            data-command="/clear">/clear</button>
+                        <button class="btn btnNeonGrey" type="button" data-icon="reset"
+                            data-command="/reset">/reset</button>
+                        <button class="btn btnNeonGrey" type="button" data-icon="close"
+                            data-command="/kill">/kill</button>
+                        <button class="btn btnNeonGrey battleAdminCommandButton" type="button" data-icon="terminal"
                             data-command="/status">/status</button>
-                        <button class="btn btnNeonGrey battleAdminCommandButton" type="button"
+                        <button class="btn btnNeonGrey battleAdminCommandButton" type="button" data-icon="team"
                             data-command="/players">/players</button>
-                        <button class="btn btnNeonGrey battleAdminCommandButton" type="button"
+                        <button class="btn btnNeonGrey battleAdminCommandButton" type="button" data-icon="home"
                             data-command="/room">/room</button>
-                        <button class="btn btnNeonGrey battleAdminCommandButton" type="button"
+                        <button class="btn btnNeonGrey battleAdminCommandButton" type="button" data-icon="crosshair"
                             data-command="/snipers">/snipers</button>
-                        <button class="btn btnNeonGrey battleAdminCommandButton" type="button"
+                        <button class="btn btnNeonGrey battleAdminCommandButton" type="button" data-icon="online"
                             data-command="/announce message">/announce message</button>
-                        <button class="btn btnNeonGrey battleAdminCommandButton" type="button"
+                        <button class="btn btnNeonGrey battleAdminCommandButton" type="button" data-icon="shield"
                             data-command="/heal">/heal</button>
-                        <button class="btn btnNeonGrey battleAdminCommandButton" type="button"
+                        <button class="btn btnNeonGrey battleAdminCommandButton" type="button" data-icon="restart"
                             data-command="/resetround">/resetround</button>
-                        <button class="btn btnNeonGrey battleAdminCommandButton" type="button"
+                        <button class="btn btnNeonGrey battleAdminCommandButton" type="button" data-icon="stop"
                             data-command="/endmatch">/endmatch</button>
-                        <button class="btn btnNeonGrey battleAdminCommandButton" type="button"
+                        <button class="btn btnNeonGrey battleAdminCommandButton" type="button" data-icon="user"
                             data-command="/spectate player">/spectate player</button>
-                        <button class="btn btnNeonGrey battleAdminCommandButton" type="button"
+                        <button class="btn btnNeonGrey battleAdminCommandButton" type="button" data-icon="sliders"
                             data-command="/setscore teamA 0">/setscore teamA 0</button>
                     </div>
                     <div class="soloAdminCommandRow">
@@ -4961,6 +4974,10 @@
                             spellcheck="false" aria-label="Solo admin command" placeholder="/speed 1.5" />
                         <button id="btnRunSoloAdminCommand" class="btn btnNeonGreen" type="button">Run command</button>
                     </div>
+                </div>
+                <div class="soloAdminControls battleAdminOnly">
+                    <button id="btnBattleAimAssist" class="btn btnNeon" type="button" data-icon="crosshair"
+                        aria-pressed="false">Battle sniper aim assist: OFF</button>
                 </div>
                 <div class="soloAdminControls soloAdminFooterControls">
                     <button id="btnResetSoloAdmin" class="btn btnNeonGrey" type="button">Reset tools</button>
@@ -6590,6 +6607,7 @@
             const btnSoloInvincible = document.getElementById('btnSoloInvincible');
             const btnSoloFreeze = document.getElementById('btnSoloFreeze');
             const btnSoloAimAssist = document.getElementById('btnSoloAimAssist');
+            const btnBattleAimAssist = document.getElementById('btnBattleAimAssist');
             const soloAdminSpeed = document.getElementById('soloAdminSpeed');
             const soloAdminSpeedValue = document.getElementById('soloAdminSpeedValue');
             const soloAdminStatus = document.getElementById('soloAdminStatus');
@@ -6849,6 +6867,8 @@
             let mobileMode = false;
             let onlineMode = false;
             let onlineSocket = null;
+            let onlineIdentityRole = 'guest';
+            let onlineIdentityFailure = '';
             let onlineRoomCode = '';
             let onlineMatchType = '';
             let onlineRequiredPlayers = 0;
@@ -8920,6 +8940,9 @@
                 };
                 if (onlineMatchType === 'battle' && kind === 'shot') {
                     message.aspectRatio = canvas.width / canvas.height;
+                    if (typeof bullet.aimAssistTargetId === 'string') {
+                        message.aimAssistTargetId = bullet.aimAssistTargetId;
+                    }
                 }
                 if (kind === 'grenade') {
                     message.targetX = bullet.targetX / canvas.width;
@@ -9122,6 +9145,9 @@
                     playerShot: true,
                     remotePlayerShot: true,
                     shooterId: message.shooterId,
+                    aimAssistTargetId: typeof message.aimAssistTargetId === 'string'
+                        ? message.aimAssistTargetId
+                        : '',
                     color: '#00aaff',
                     damage: 1,
                     knock: 180,
@@ -9633,6 +9659,8 @@
                 }
                 leaveOnlineRoom();
                 onlineMatchType = matchOptions ? matchOptions.mode : '';
+                onlineIdentityRole = 'guest';
+                onlineIdentityFailure = 'Sign in to the owner account before joining the battle.';
                 onlineRequiredPlayers = matchOptions ? matchOptions.requiredPlayers : 0;
                 queueStartedAt = matchOptions ? Date.now() : 0;
                 queuedPlayerCount = 1;
@@ -9678,17 +9706,27 @@
                                         return;
                                     }
 
-                                    if (tokenResponse.status !== 401 && tokenResponse.ok) {
+                                    if (tokenResponse.status === 401) {
+                                        onlineIdentityFailure = 'Sign in to the owner account, then reconnect.';
+                                    } else if (tokenResponse.ok) {
                                         const responseData = await tokenResponse.json();
                                         if (responseData && typeof responseData.token === 'string') {
                                             tokenData = responseData;
                                         } else {
                                             throw new Error('Invalid identity response.');
                                         }
-                                    } else if (tokenResponse.status !== 401) {
-                                        throw new Error(`Identity service returned ${tokenResponse.status}.`);
+                                    } else {
+                                        let responseData = {};
+                                        try {
+                                            responseData = await tokenResponse.json();
+                                        } catch {
+                                            responseData = {};
+                                        }
+                                        throw new Error(responseData.error
+                                            || `Identity service returned ${tokenResponse.status}.`);
                                     }
                                 } catch (error) {
+                                    onlineIdentityFailure = error.message || 'The account service is unavailable.';
                                     console.warn('Identity service unavailable; joining as a guest.', error);
                                 }
                             }
@@ -9740,17 +9778,28 @@
                                         }
                                     });
                                 } catch (error) {
+                                    onlineIdentityFailure = error.message || 'Online account verification timed out.';
                                     console.warn(
                                         'Multiplayer identity verification timed out; continuing as a guest.',
                                         error
                                     );
                                 }
 
-                                if (authResult && !authResult.success) {
-                                    console.warn(
-                                        'Multiplayer identity verification failed; continuing as a guest.',
-                                        authResult.reason || 'unknown_reason'
-                                    );
+                                if (authResult) {
+                                    if (authResult.success) {
+                                        onlineIdentityRole = typeof authResult.role === 'string'
+                                            ? authResult.role
+                                            : 'player';
+                                        onlineIdentityFailure = onlineIdentityRole === 'owner'
+                                            ? ''
+                                            : 'This account does not have owner access to battle commands.';
+                                    } else {
+                                        onlineIdentityFailure = `Online account verification failed (${authResult.reason || 'unknown reason'}).`;
+                                        console.warn(
+                                            'Multiplayer identity verification failed; continuing as a guest.',
+                                            authResult.reason || 'unknown_reason'
+                                        );
+                                    }
                                 }
                             }
 
@@ -10206,6 +10255,8 @@
                 setSoloAdminButtonLabel(btnSoloInvincible, `Invulnerability: ${ownerInvincible ? 'ON' : 'OFF'}`);
                 setSoloAdminButtonLabel(btnSoloFreeze, `Freeze self: ${ownerFrozen ? 'ON' : 'OFF'}`);
                 setSoloAdminButtonLabel(btnSoloAimAssist, `Sniper assist: ${ownerAimAssist ? 'ON' : 'OFF'}`);
+                setSoloAdminButtonLabel(btnBattleAimAssist, `Battle sniper aim assist: ${ownerAimAssist ? 'ON' : 'OFF'}`);
+                btnBattleAimAssist.setAttribute('aria-pressed', String(ownerAimAssist));
                 soloAdminSpeed.value = String(ownerSpeedMultiplier);
                 soloAdminSpeedValue.textContent = `${ownerSpeedMultiplier.toFixed(1)}×`;
             }
@@ -10246,6 +10297,10 @@
                 if (battleAdmin) soloAdminCommand.placeholder = '/adminhelp';
                 else soloAdminCommand.placeholder = '/speed 1.5';
                 soloAdminCommand.setAttribute('aria-label', battleAdmin ? 'Battle admin command' : 'Solo admin command');
+                if (battleAdmin && onlineIdentityRole !== 'owner') {
+                    soloAdminStatus.textContent = onlineIdentityFailure
+                        || 'Owner authentication is unavailable. Sign in, then reconnect to the battle.';
+                }
                 soloAdminCommand.focus({ preventScroll: true });
             }
 
@@ -10290,6 +10345,11 @@
 
             function runSoloAdminCommand() {
                 if (isOwnerBattleSession()) {
+                    if (onlineIdentityRole !== 'owner') {
+                        soloAdminStatus.textContent = onlineIdentityFailure
+                            || 'Owner authentication is unavailable. Sign in, then reconnect to the battle.';
+                        return;
+                    }
                     const commandText = soloAdminCommand.value.trim();
                     if (!commandText) return;
                     if (!commandText.startsWith('/')) {
@@ -10376,6 +10436,20 @@
                 ownerAimAssist = !ownerAimAssist;
                 updateSoloAdminControls();
                 soloAdminStatus.textContent = `Visible sniper assist ${ownerAimAssist ? 'enabled' : 'disabled'}.`;
+            });
+            btnBattleAimAssist.addEventListener('click', () => {
+                if (!isOwnerBattleSession()) return;
+                if (onlineIdentityRole !== 'owner') {
+                    soloAdminStatus.textContent = onlineIdentityFailure
+                        || 'Owner authentication is unavailable. Sign in, then reconnect to the battle.';
+                    return;
+                }
+                const setting = ownerAimAssist ? 'off' : 'on';
+                if (!sendOnlineMessage({ type: 'chat-message', text: `/aimassist ${setting}` })) {
+                    soloAdminStatus.textContent = 'Battle server is not connected.';
+                    return;
+                }
+                soloAdminStatus.textContent = `Requesting battle sniper aim assist ${setting}...`;
             });
             soloAdminSpeed.addEventListener('input', () => {
                 ownerSpeedMultiplier = Number(soloAdminSpeed.value);
@@ -12923,11 +12997,19 @@
 
             function fireWhitePlayerBullet(targetX, targetY) {
                 if (!running || paused || dead || touchDeathActive || battleEliminated || battleCountdownLocked) return;
+                let aimAssistTargetId = '';
                 if (ownerAimAssist && isOwnerSoloSession()) {
                     const target = getNearestSoloSniper(player.x, player.y);
                     if (target) {
                         targetX = target.x;
                         targetY = target.y;
+                    }
+                } else if (ownerAimAssist && isOwnerBattleSession()) {
+                    const target = getNearestBattleOpponent(player.x, player.y);
+                    if (target) {
+                        targetX = target.x * canvas.width;
+                        targetY = target.y * canvas.height;
+                        aimAssistTargetId = target.id;
                     }
                 }
                 const dx = targetX - player.x;
@@ -12949,6 +13031,7 @@
                     knock: 180,
                     wallBounces: 0
                 };
+                if (aimAssistTargetId) bullet.aimAssistTargetId = aimAssistTargetId;
                 if (onlineMatchType === 'battle') {
                     bullet.shotId = createRuntimeId();
                 }
@@ -12981,14 +13064,56 @@
                 return nearest;
             }
 
+            function getNearestBattleOpponent(originX, originY) {
+                let nearest = null;
+                let nearestDistanceSquared = Infinity;
+                for (const remote of onlinePlayerStates.values()) {
+                    if (!isBattleOpponent(remote) || remote.connected === false
+                        || remote.alive === false || remote.hp <= 0) continue;
+                    const distanceSquared = dist2(
+                        originX,
+                        originY,
+                        remote.x * canvas.width,
+                        remote.y * canvas.height
+                    );
+                    if (distanceSquared < nearestDistanceSquared) {
+                        nearest = remote;
+                        nearestDistanceSquared = distanceSquared;
+                    }
+                }
+                return nearest;
+            }
+
             function steerSoloPlayerBullet(bullet, dt) {
-                if (!ownerAimAssist || !isOwnerSoloSession() || bullet.projectileType !== 'whitePlayer') return;
-                const target = getNearestSoloSniper(bullet.x, bullet.y);
-                if (!target) return;
+                if (bullet.projectileType !== 'whitePlayer') return;
+                let targetX;
+                let targetY;
+                if (bullet.remotePlayerShot) {
+                    if (onlineMatchType !== 'battle' || !bullet.aimAssistTargetId) return;
+                    const shooter = onlinePlayerStates.get(bullet.shooterId);
+                    const target = onlinePlayerStates.get(bullet.aimAssistTargetId);
+                    if (!shooter || !target || target.alive === false || target.hp <= 0
+                        || (onlineRequiredPlayers > 2 && target.teamId === shooter.teamId)) return;
+                    targetX = target.x * canvas.width;
+                    targetY = target.y * canvas.height;
+                } else if (ownerAimAssist && isOwnerSoloSession()) {
+                    const target = getNearestSoloSniper(bullet.x, bullet.y);
+                    if (!target) return;
+                    targetX = target.x;
+                    targetY = target.y;
+                } else if (ownerAimAssist && isOwnerBattleSession() && bullet.aimAssistTargetId) {
+                    const target = onlinePlayerStates.get(bullet.aimAssistTargetId);
+                    if (!target || !isBattleOpponent(target) || target.connected === false
+                        || target.alive === false || target.hp <= 0) return;
+                    targetX = target.x * canvas.width;
+                    targetY = target.y * canvas.height;
+                } else {
+                    return;
+                }
                 const speed = Math.hypot(bullet.vx, bullet.vy);
                 if (!speed) return;
                 const currentAngle = Math.atan2(bullet.vy, bullet.vx);
-                const targetAngle = Math.atan2(target.y - bullet.y, target.x - bullet.x);
+                const targetAngle = Math.atan2(targetY - bullet.y, targetX - bullet.x);
                 const angleDelta = Math.atan2(
                     Math.sin(targetAngle - currentAngle),
                     Math.cos(targetAngle - currentAngle)
@@ -14509,6 +14634,7 @@
                             }
                             const hitPlayer = [...onlinePlayerStates.values()].find(remote =>
                                 isBattleOpponent(remote)
+                                && (!b.aimAssistTargetId || remote.id === b.aimAssistTargetId)
                                 && remote.alive !== false
                                 && remote.hp > 0
                                 && segmentIntersectsCircle(

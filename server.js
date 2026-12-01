@@ -1222,6 +1222,21 @@ function battleShotCanHitTarget(shot, targetX, targetY, radius) {
     return false;
 }
 
+function battleShotCanHitGuidedTarget(shot, targetX, targetY, radius, now = Date.now()) {
+    const elapsed = (now - shot.createdAt) / 1000;
+    if (!Number.isFinite(elapsed) || elapsed < 0.02 || elapsed > 2.5) return false;
+
+    const aspectRatio = Number.isFinite(shot.aspectRatio) ? shot.aspectRatio : 1;
+    const scaleX = Math.max(1, aspectRatio);
+    const scaleY = Math.max(1, 1 / aspectRatio);
+    const distance = Math.hypot(
+        (targetX - shot.x) * scaleX,
+        (targetY - shot.y) * scaleY
+    );
+    const speed = Math.hypot(shot.vx * scaleX, shot.vy * scaleY);
+    return speed > 0 && distance <= speed * elapsed + radius;
+}
+
 function applyBattleHit(client, message) {
     const room = client.room;
     const shooter = room && room.players.get(client);
@@ -1239,7 +1254,10 @@ function applyBattleHit(client, message) {
 
     const [targetClient, targetPlayer] = target;
     const radius = Math.max(0.012, Math.min(0.05, Number(message.hitRadius) || 0.03));
-    if (!battleShotCanHitTarget(shot, targetPlayer.x, targetPlayer.y, radius)) return;
+    const directHit = battleShotCanHitTarget(shot, targetPlayer.x, targetPlayer.y, radius);
+    const guidedHit = shot.aimAssistTargetId === targetPlayer.id
+        && battleShotCanHitGuidedTarget(shot, targetPlayer.x, targetPlayer.y, radius);
+    if (!directHit && !guidedHit) return;
 
     room.resolvedBattleShots.add(message.shotId);
     room.lastBattleHitAt.set(client, Date.now());
@@ -1381,7 +1399,7 @@ socketServer.on('connection', (client, request) => {
                 if (normalizedCommand === '/adminhelp' || normalizedCommand === '/help') {
                     reply(role === 'player'
                         ? 'Admin access required.'
-                        : 'ADMIN: /status | /players | /room | /snipers | /announce message. BATTLE: /god on|off | /freeze on|off | /speed 0.5–2 | /aimassist on|off (unsupported) | /refill | /clear | /reset | /kill | /heal [player] | /resetround | /endmatch | /spectate [player|off] | /setscore <teamA|teamB> <0–5>');
+                        : 'ADMIN: /status | /players | /room | /snipers | /announce message. BATTLE: /god on|off | /freeze on|off | /speed 0.5–2 | /aimassist on|off | /refill | /clear | /reset | /kill | /heal [player] | /resetround | /endmatch | /spectate [player|off] | /setscore <teamA|teamB> <0–5>');
                     return;
                 }
 
@@ -1451,7 +1469,13 @@ socketServer.on('connection', (client, request) => {
                         return;
                     }
                     if (normalizedCommand === '/aimassist') {
-                        reply('Unsupported in battle mode. /aimassist is available in solo mode only.');
+                        if (args.length !== 1 || !['on', 'off'].includes(setting)) {
+                            reply('Usage: /aimassist on|off');
+                        } else {
+                            requester.aimAssist = setting === 'on';
+                            sendSetting('aimassist', requester.aimAssist);
+                            reply(`Battle sniper aim assist ${setting}.`);
+                        }
                         return;
                     }
                     if (normalizedCommand === '/refill' || normalizedCommand === '/heal') {
@@ -1506,6 +1530,7 @@ socketServer.on('connection', (client, request) => {
                             return;
                         }
                         requester.invincible = false;
+                        requester.aimAssist = false;
                         sendSetting('reset', true);
                         broadcastBattleState();
                         reply('Battle admin controls reset.');
@@ -1753,6 +1778,17 @@ socketServer.on('connection', (client, request) => {
                 && (!Number.isFinite(message.targetX) || !Number.isFinite(message.targetY)
                     || message.targetX < 0 || message.targetX > 1
                     || message.targetY < 0 || message.targetY > 1)) return;
+            const shooter = room.players.get(client);
+            const guidedTarget = room.mode === 'battle' && message.kind === 'shot'
+                && shooter?.aimAssist === true && typeof message.aimAssistTargetId === 'string'
+                ? [...room.players.entries()].find(([peer, target]) =>
+                    peer !== client
+                    && target.id === message.aimAssistTargetId
+                    && target.connected
+                    && target.hp > 0
+                    && (room.requiredPlayers === 2 || target.teamId !== shooter.teamId))
+                : null;
+            const aimAssistTargetId = guidedTarget ? guidedTarget[1].id : '';
             const forwarded = {
                 type: 'player-projectile',
                 shooterId: room.players.get(client).id,
@@ -1767,6 +1803,7 @@ socketServer.on('connection', (client, request) => {
             };
             if (room.mode === 'battle' && message.kind === 'shot') {
                 forwarded.aspectRatio = message.aspectRatio;
+                if (aimAssistTargetId) forwarded.aimAssistTargetId = aimAssistTargetId;
             }
             if (message.kind === 'grenade') {
                 forwarded.targetX = message.targetX;
@@ -1780,6 +1817,7 @@ socketServer.on('connection', (client, request) => {
                     vx: message.vx,
                     vy: message.vy,
                     aspectRatio: message.aspectRatio,
+                    aimAssistTargetId,
                     createdAt: Date.now()
                 });
                 if (room.battleShots.size > 500) {
