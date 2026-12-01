@@ -8051,6 +8051,27 @@
                 return false;
             }
 
+            async function fetchWithTimeout(url, options, timeoutMs) {
+                const controller = typeof AbortController === 'function' ? new AbortController() : null;
+                const fetchOptions = controller
+                    ? Object.assign({}, options, { signal: controller.signal })
+                    : options;
+                let timeoutId;
+                try {
+                    return await Promise.race([
+                        fetch(url, fetchOptions),
+                        new Promise((resolve, reject) => {
+                            timeoutId = setTimeout(() => {
+                                if (controller) controller.abort();
+                                reject(new Error('Request timed out.'));
+                            }, timeoutMs);
+                        })
+                    ]);
+                } finally {
+                    if (timeoutId !== undefined) clearTimeout(timeoutId);
+                }
+            }
+
             // ========================================
             // SNIPER CONTAMINATION - ONLINE CHAT
             // ========================================
@@ -9416,11 +9437,11 @@
                         try {
                             let tokenData = null;
                             try {
-                                const tokenResponse = await fetch('/api/multiplayer-token', {
+                                const tokenResponse = await fetchWithTimeout('/api/multiplayer-token', {
                                     method: 'GET',
                                     credentials: 'same-origin',
                                     cache: 'no-store'
-                                });
+                                }, 4000);
 
                                 if (onlineSocket !== socket || socket.readyState !== WebSocket.OPEN) {
                                     socket.close();
@@ -9447,46 +9468,54 @@
                             }
 
                             if (tokenData) {
-                                const authResult = await new Promise((resolve, reject) => {
-                                    let timeoutId = null;
+                                let authResult = null;
+                                try {
+                                    authResult = await new Promise((resolve, reject) => {
+                                        let timeoutId = null;
 
-                                    const cleanup = () => {
-                                        if (timeoutId !== null) clearTimeout(timeoutId);
-                                        socket.removeEventListener('message', onAuthMessage);
-                                    };
+                                        const cleanup = () => {
+                                            if (timeoutId !== null) clearTimeout(timeoutId);
+                                            socket.removeEventListener('message', onAuthMessage);
+                                        };
 
-                                    const onAuthMessage = event => {
-                                        let response;
+                                        const onAuthMessage = event => {
+                                            let response;
 
-                                        try {
-                                            response = JSON.parse(event.data);
-                                        } catch {
-                                            return;
+                                            try {
+                                                response = JSON.parse(event.data);
+                                            } catch {
+                                                return;
+                                            }
+
+                                            if (!response || response.type !== 'authenticated') return;
+
+                                            cleanup();
+                                            resolve(response);
+                                        };
+
+                                        socket.addEventListener('message', onAuthMessage);
+
+                                        timeoutId = setTimeout(() => {
+                                            cleanup();
+                                            reject(new Error('Identity verification timed out.'));
+                                        }, 5000);
+
+                                        if (!sendOnlineMessage({
+                                            type: 'authenticate',
+                                            token: tokenData.token
+                                        })) {
+                                            cleanup();
+                                            reject(new Error('Unable to send identity token.'));
                                         }
+                                    });
+                                } catch (error) {
+                                    console.warn(
+                                        'Multiplayer identity verification timed out; continuing as a guest.',
+                                        error
+                                    );
+                                }
 
-                                        if (!response || response.type !== 'authenticated') return;
-
-                                        cleanup();
-                                        resolve(response);
-                                    };
-
-                                    socket.addEventListener('message', onAuthMessage);
-
-                                    timeoutId = setTimeout(() => {
-                                        cleanup();
-                                        reject(new Error('Identity verification timed out.'));
-                                    }, 10000);
-
-                                    if (!sendOnlineMessage({
-                                        type: 'authenticate',
-                                        token: tokenData.token
-                                    })) {
-                                        cleanup();
-                                        reject(new Error('Unable to send identity token.'));
-                                    }
-                                });
-
-                                if (!authResult.success) {
+                                if (authResult && !authResult.success) {
                                     console.warn(
                                         'Multiplayer identity verification failed; continuing as a guest.',
                                         authResult.reason || 'unknown_reason'
