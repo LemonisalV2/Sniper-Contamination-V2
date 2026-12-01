@@ -8242,6 +8242,21 @@
                 return onlineMode || Boolean(onlineRoomCode);
             }
 
+            let fallbackIdSequence = 0;
+            function createRuntimeId() {
+                const cryptoApi = window.crypto;
+                if (cryptoApi && typeof cryptoApi.randomUUID === 'function') {
+                    return cryptoApi.randomUUID();
+                }
+                if (cryptoApi && typeof cryptoApi.getRandomValues === 'function') {
+                    const bytes = new Uint8Array(16);
+                    cryptoApi.getRandomValues(bytes);
+                    return Array.from(bytes, value => ('0' + value.toString(16)).slice(-2)).join('');
+                }
+                fallbackIdSequence++;
+                return `id-${Date.now().toString(36)}-${fallbackIdSequence.toString(36)}-${Math.random().toString(36).slice(2)}`;
+            }
+
             function isTeamWorldAuthority() {
                 return onlineMode
                     && onlineMatchType === 'team'
@@ -8871,7 +8886,7 @@
                 const snipers = [];
                 for (const [type, sniperSet] of Object.entries(TEAM_SNIPER_ARRAYS_BY_TYPE)) {
                     for (const sniper of sniperSet) {
-                        if (!sniper.id) sniper.id = crypto.randomUUID();
+                        if (!sniper.id) sniper.id = createRuntimeId();
                         snipers.push({
                             id: sniper.id,
                             type,
@@ -8919,7 +8934,7 @@
                     knock: 180,
                     wallBounces: 0
                 };
-                if (onlineMatchType === 'battle') bullet.shotId = crypto.randomUUID();
+                if (onlineMatchType === 'battle') bullet.shotId = createRuntimeId();
                 if (message.kind === 'grenade'
                     && Number.isFinite(message.targetX) && Number.isFinite(message.targetY)) {
                     bullet.isGrenade = true;
@@ -11877,7 +11892,7 @@
             function addSniper(sniperSet, type, sniper) {
                 if (onlineMode && onlineMatchType === 'team') {
                     if (!isTeamWorldAuthority() || getTeamSniperCount() >= MAX_TEAM_SNIPERS) return;
-                    sniper.id = crypto.randomUUID();
+                    sniper.id = createRuntimeId();
                 }
                 sniper.type = type;
                 sniperSet.push(sniper);
@@ -12584,7 +12599,7 @@
                     wallBounces: 0
                 };
                 if (onlineMatchType === 'battle') {
-                    bullet.shotId = crypto.randomUUID();
+                    bullet.shotId = createRuntimeId();
                 }
                 bullets.push(bullet);
                 broadcastOnlineProjectile('shot', bullet);
