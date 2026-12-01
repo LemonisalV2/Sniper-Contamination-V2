@@ -21,6 +21,9 @@ const BATTLE_MAX_ROUND_WINS = 5;
 const BATTLE_HIT_DAMAGE = 1;
 const BATTLE_HIT_COOLDOWN_MS = 50;
 const BATTLE_ROUND_BREAK_MS = 6000;
+const TEAM_SNIPER_TYPES = ['green', 'red', 'orange', 'purpleTriangle', 'blue', 'yellowStar'];
+const TEAM_PROJECTILE_TYPES = ['green', 'red', 'orange', 'purple', 'blue', 'yellowStar'];
+const TEAM_EMP_COOLDOWN_MS = 25000;
 const ROOM_CODE_CHARACTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 const rooms = new Map();
 const matchmakingQueues = new Map();
@@ -437,7 +440,7 @@ const server = http.createServer(async (request, response) => {
     });
 });
 
-const socketServer = new WebSocketServer({ noServer: true, maxPayload: 1024 });
+const socketServer = new WebSocketServer({ noServer: true, maxPayload: 262144 });
 
 server.on('upgrade', (request, socket, head) => {
     if (new URL(request.url, `http://${request.headers.host}`).pathname !== '/multiplayer') {
@@ -650,6 +653,7 @@ function createMatch(clients, mode, requiredPlayers) {
         battleShots: new Map(),
         resolvedBattleShots: new Set(),
         lastBattleHitAt: new Map(),
+        lastTeamEmpAt: new Map(),
         battleRoundTimeout: null
     };
     const teamAssignments = new Map();
@@ -751,6 +755,137 @@ function joinMatchmakingQueue(client, message) {
         position: position + 1,
         queuedPlayers: queue.length
     }));
+}
+
+function handleTeamSniperState(client, message) {
+    const room = client.room;
+    if (!room || room.mode !== 'team' || room.startedAt === null || room.host !== client
+        || !Array.isArray(message.snipers) || message.snipers.length > 512) return;
+
+    const now = Date.now();
+    if (room.lastTeamSniperStateAt && now - room.lastTeamSniperStateAt < 100) return;
+    const playerIds = new Set([...room.players.values()].map(player => player.id));
+    const ids = new Set();
+    const counts = Object.fromEntries(TEAM_SNIPER_TYPES.map(type => [type, 0]));
+    const snipers = [];
+    for (const state of message.snipers) {
+        if (!state || !TEAM_SNIPER_TYPES.includes(state.type)
+            || typeof state.id !== 'string' || !/^[A-Z0-9-]{1,64}$/i.test(state.id)
+            || ids.has(state.id)
+            || !Number.isFinite(state.x) || state.x < 0 || state.x > 1
+            || !Number.isFinite(state.y) || state.y < 0 || state.y > 1
+            || !Number.isFinite(state.radius) || state.radius <= 0 || state.radius > 0.2
+            || !Number.isFinite(state.hp) || state.hp < 0
+            || !Number.isFinite(state.maxHp) || state.maxHp < 1 || state.maxHp > 1000
+            || state.hp > state.maxHp
+            || !Number.isFinite(state.vx) || Math.abs(state.vx) > 5
+            || !Number.isFinite(state.vy) || Math.abs(state.vy) > 5
+            || !Number.isFinite(state.knockImpulseX) || Math.abs(state.knockImpulseX) > 5
+            || !Number.isFinite(state.knockImpulseY) || Math.abs(state.knockImpulseY) > 5
+            || !Number.isFinite(state.knockTime) || state.knockTime < 0 || state.knockTime > 60
+            || !Number.isFinite(state.stunTimer) || state.stunTimer < 0 || state.stunTimer > 60
+            || !Number.isFinite(state.shootTimer) || state.shootTimer < 0 || state.shootTimer > 60
+            || !Number.isFinite(state.spawnProgress) || state.spawnProgress < 0 || state.spawnProgress > 1
+            || (state.targetPlayerId !== null && !playerIds.has(state.targetPlayerId))) return;
+        ids.add(state.id);
+        counts[state.type]++;
+        snipers.push({
+            id: state.id,
+            type: state.type,
+            x: state.x,
+            y: state.y,
+            radius: state.radius,
+            hp: state.hp,
+            maxHp: state.maxHp,
+            vx: state.vx,
+            vy: state.vy,
+            knockImpulseX: state.knockImpulseX,
+            knockImpulseY: state.knockImpulseY,
+            knockTime: state.knockTime,
+            stunTimer: state.stunTimer,
+            shootTimer: state.shootTimer,
+            spawnProgress: state.spawnProgress,
+            targetPlayerId: state.targetPlayerId
+        });
+    }
+
+    room.lastTeamSniperStateAt = now;
+    room.teamSniperCounts = counts;
+    for (const peer of room.players.keys()) {
+        if (peer !== client) send(peer, { type: 'team-sniper-state', hostId: room.players.get(client).id, snipers });
+    }
+}
+
+function handleTeamEnemyProjectiles(client, message) {
+    const room = client.room;
+    if (!room || room.mode !== 'team' || room.startedAt === null || room.host !== client
+        || !Array.isArray(message.projectiles) || message.projectiles.length < 1
+        || message.projectiles.length > 64) return;
+
+    const now = Date.now();
+    if (!room.teamProjectileRate || now - room.teamProjectileRate.startedAt >= 1000) {
+        room.teamProjectileRate = { startedAt: now, count: 0 };
+    }
+    if (room.teamProjectileRate.count + message.projectiles.length > 600) return;
+    const playerIds = new Set([...room.players.values()].map(player => player.id));
+    const projectiles = [];
+    for (const projectile of message.projectiles) {
+        if (!projectile || !TEAM_PROJECTILE_TYPES.includes(projectile.projectileType)
+            || !Number.isFinite(projectile.x) || projectile.x < 0 || projectile.x > 1
+            || !Number.isFinite(projectile.y) || projectile.y < 0 || projectile.y > 1
+            || !Number.isFinite(projectile.vx) || Math.abs(projectile.vx) > 5
+            || !Number.isFinite(projectile.vy) || Math.abs(projectile.vy) > 5
+            || !Number.isFinite(projectile.radius) || projectile.radius <= 0 || projectile.radius > 0.1
+            || (projectile.targetPlayerId !== null && !playerIds.has(projectile.targetPlayerId))) return;
+        projectiles.push({
+            projectileType: projectile.projectileType,
+            x: projectile.x,
+            y: projectile.y,
+            vx: projectile.vx,
+            vy: projectile.vy,
+            radius: projectile.radius,
+            targetPlayerId: projectile.targetPlayerId
+        });
+    }
+    room.teamProjectileRate.count += projectiles.length;
+    for (const peer of room.players.keys()) {
+        if (peer !== client) send(peer, {
+            type: 'team-enemy-projectiles',
+            hostId: room.players.get(client).id,
+            projectiles
+        });
+    }
+}
+
+function handleTeamEmpRequest(client) {
+    const room = client.room;
+    if (!room || room.mode !== 'team' || room.startedAt === null) return;
+    if (!(room.lastTeamEmpAt instanceof Map)) room.lastTeamEmpAt = new Map();
+    const now = Date.now();
+    if (now - (room.lastTeamEmpAt.get(client) || 0) < TEAM_EMP_COOLDOWN_MS) return;
+    const player = room.players.get(client);
+    if (!player || !Number.isFinite(player.x) || !Number.isFinite(player.y)) return;
+    room.lastTeamEmpAt.set(client, now);
+    broadcast(room, { type: 'team-emp-effect', hostId: room.players.get(room.host)?.id, x: player.x, y: player.y });
+}
+
+function handleTeamEmpEffect(client, message) {
+    const room = client.room;
+    if (!room || room.mode !== 'team' || room.startedAt === null || room.host !== client
+        || !Number.isFinite(message.x) || message.x < 0 || message.x > 1
+        || !Number.isFinite(message.y) || message.y < 0 || message.y > 1) return;
+    if (!(room.lastTeamEmpAt instanceof Map)) room.lastTeamEmpAt = new Map();
+    const now = Date.now();
+    if (now - (room.lastTeamEmpAt.get(client) || 0) < TEAM_EMP_COOLDOWN_MS) return;
+    room.lastTeamEmpAt.set(client, now);
+    for (const peer of room.players.keys()) {
+        if (peer !== client) send(peer, {
+            type: 'team-emp-effect',
+            hostId: room.players.get(client).id,
+            x: message.x,
+            y: message.y
+        });
+    }
 }
 
 function oxygenState(room) {
@@ -1103,6 +1238,21 @@ function applyBattleHit(client, message) {
     send(targetClient, { type: 'battle-hit-confirmed', hp: targetPlayer.hp });
 }
 
+async function getWebSocketAccountRole(account) {
+    if (!account) return 'player';
+    if (String(account.id) === OWNER_ACCOUNT_ID) return 'owner';
+    try {
+        const result = await pool.query(
+            'SELECT 1 FROM account_admins WHERE account_id = $1 LIMIT 1',
+            [account.id]
+        );
+        return result.rows.length ? 'admin' : 'player';
+    } catch (error) {
+        console.error('[CHAT] Admin role lookup failed:', error.message);
+        return 'player';
+    }
+}
+
 socketServer.on('connection', (client, request) => {
     client.accountPromise = getAuthenticatedAccount(request)
         .then(account => {
@@ -1184,6 +1334,84 @@ socketServer.on('connection', (client, request) => {
             client.lastChatAt = now;
 
             const account = await client.accountPromise;
+            if (text.startsWith('/')) {
+                const [command] = text.split(/\s+/);
+                const normalizedCommand = command.toLowerCase();
+                const role = await getWebSocketAccountRole(account);
+                const reply = content => send(client, {
+                    type: 'chat-message',
+                    senderId: 'server',
+                    senderName: 'SERVER',
+                    text: content
+                });
+
+                if (normalizedCommand === '/adminhelp' || normalizedCommand === '/help') {
+                    reply(role === 'player'
+                        ? 'Admin access required.'
+                        : 'ADMIN COMMANDS: /status | /players | /room | /snipers | /announce message');
+                    return;
+                }
+
+                if (['/players', '/room', '/status', '/snipers'].includes(normalizedCommand)) {
+                    if (role === 'player') {
+                        reply('Admin access required.');
+                        return;
+                    }
+
+                    if (normalizedCommand === '/players') {
+                        const names = await Promise.all([...room.players.entries()].map(async ([peer, member]) => {
+                            const peerAccount = await peer.accountPromise;
+                            return peerAccount?.username || `Player ${member.id.slice(0, 4)}`;
+                        }));
+                        reply(`PLAYERS (${names.length}/${room.players.size}): ${names.join(', ')}`);
+                    } else if (normalizedCommand === '/room') {
+                        reply(`ROOM: ${room.mode.toUpperCase()} MODE · ${room.players.size} PLAYER(S)`);
+                    } else if (normalizedCommand === '/snipers') {
+                        const counts = room.teamSniperCounts || {};
+                        const total = TEAM_SNIPER_TYPES.reduce((sum, type) => sum + (counts[type] || 0), 0);
+                        const summary = TEAM_SNIPER_TYPES
+                            .filter(type => counts[type] > 0)
+                            .map(type => `${type}: ${counts[type]}`)
+                            .join(', ');
+                        reply(`TEAM SNIPERS: ${total}${summary ? ` · ${summary}` : ''}`);
+                    } else {
+                        const connectedCount = [...room.players.keys()]
+                            .filter(peer => peer.readyState === WebSocket.OPEN).length;
+                        reply(`STATUS: ${room.mode.toUpperCase()} MODE · ${connectedCount}/${room.players.size} PLAYER(S) CONNECTED · YOUR ROLE: ${role.toUpperCase()}`);
+                    }
+                    return;
+                }
+
+                if (normalizedCommand === '/god') {
+                    reply(role === 'player'
+                        ? 'Admin access required.'
+                        : 'Online invincibility is disabled. Use the owner controls in offline solo mode.');
+                    return;
+                }
+
+                if (normalizedCommand === '/announce') {
+                    if (role === 'player') {
+                        reply('Admin access required.');
+                        return;
+                    }
+                    const announcement = text.slice(command.length).trim().slice(0, 100);
+                    if (!announcement) {
+                        reply('Usage: /announce message');
+                        return;
+                    }
+                    broadcast(room, {
+                        type: 'chat-message',
+                        senderId: 'server',
+                        senderName: 'ANNOUNCEMENT',
+                        text: announcement
+                    });
+                    return;
+                }
+
+                reply('Unknown command. Use /adminhelp to see available commands.');
+                return;
+            }
+
             const chatMessage = {
                 type: 'chat-message',
                 senderId: player.id,
@@ -1304,6 +1532,14 @@ socketServer.on('connection', (client, request) => {
             for (const recipient of room.players.keys()) {
                 if (recipient !== client) send(recipient, forwarded);
             }
+        } else if (message.type === 'team-sniper-state') {
+            handleTeamSniperState(client, message);
+        } else if (message.type === 'team-enemy-projectiles') {
+            handleTeamEnemyProjectiles(client, message);
+        } else if (message.type === 'team-emp-request') {
+            handleTeamEmpRequest(client);
+        } else if (message.type === 'team-emp-effect') {
+            handleTeamEmpEffect(client, message);
         } else if (message.type === 'oxygen-event') {
             const room = client.room;
             if (!room || room.startedAt === null || !Number.isFinite(message.amount)) return;

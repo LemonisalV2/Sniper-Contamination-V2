@@ -90,7 +90,7 @@ If an asset is missing, the game still runs. The affected effect or sound is sim
 | `PORT` | `3000` | Port the server listens on |
 | `HOST` | `0.0.0.0` | Address the server listens on. The default lets other devices reach it when your network allows |
 | `DATABASE_URL` | — | Neon/PostgreSQL connection string used by account sign-in and sessions. Keep it in the server environment; never bundle it into the client. |
-| `MULTIPLAYER_TOKEN_SECRET` | — | 32-character minimum secret shared with the Cloudflare multiplayer Worker for authenticated player roles. Guests can still matchmake if account identity is unavailable. |
+| `MULTIPLAYER_TOKEN_SECRET` | — | 32-character minimum secret shared with the Cloudflare multiplayer Worker when using that Worker for authenticated player roles. Guests can still matchmake if account identity is unavailable. |
 
 Example (macOS / Linux):
 
@@ -105,7 +105,7 @@ $env:PORT = 8080
 npm.cmd start
 ```
 
-The multiplayer client connects to the deployed Cloudflare Worker over `wss://sniper-contamination-server.lemonisalgd-86.workers.dev/multiplayer`. If you self-host multiplayer, point the client at your WebSocket server and make sure your proxy forwards WebSocket upgrades for `/multiplayer`.
+On Render, the multiplayer client connects to the app's same-origin `/multiplayer` WebSocket, which uses the signed-in session cookie for chat identity. Other hosts use the deployed Cloudflare Worker over `wss://sniper-contamination-server.lemonisalgd-86.workers.dev/multiplayer`. If you self-host multiplayer, point the client at your WebSocket server and make sure your proxy forwards WebSocket upgrades for `/multiplayer`.
 
 The game server supports **up to ten players in a match**.
 

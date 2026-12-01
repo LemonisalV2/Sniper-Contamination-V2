@@ -9417,9 +9417,12 @@
                 onlinePingRequests.clear();
                 updateNetworkStatus();
                 try {
-                    const socket = new WebSocket(
-                        'wss://sniper-contamination-server.lemonisalgd-86.workers.dev/multiplayer'
-                    );
+                    const useRenderSocket = window.location.protocol !== 'file:'
+                        && window.location.hostname.toLowerCase().endsWith('.onrender.com');
+                    const socketUrl = useRenderSocket
+                        ? `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/multiplayer`
+                        : 'wss://sniper-contamination-server.lemonisalgd-86.workers.dev/multiplayer';
+                    const socket = new WebSocket(socketUrl);
                     onlineSocket = socket;
                     onlineConnectionTimeout = setTimeout(() => {
                         if (onlineSocket !== socket) return;
@@ -9436,30 +9439,32 @@
                         onlinePingInterval = setInterval(sendOnlinePing, 2000);
                         try {
                             let tokenData = null;
-                            try {
-                                const tokenResponse = await fetchWithTimeout('/api/multiplayer-token', {
-                                    method: 'GET',
-                                    credentials: 'same-origin',
-                                    cache: 'no-store'
-                                }, 4000);
+                            if (!useRenderSocket) {
+                                try {
+                                    const tokenResponse = await fetchWithTimeout('/api/multiplayer-token', {
+                                        method: 'GET',
+                                        credentials: 'same-origin',
+                                        cache: 'no-store'
+                                    }, 4000);
 
-                                if (onlineSocket !== socket || socket.readyState !== WebSocket.OPEN) {
-                                    socket.close();
-                                    return;
-                                }
-
-                                if (tokenResponse.status !== 401 && tokenResponse.ok) {
-                                    const responseData = await tokenResponse.json();
-                                    if (responseData && typeof responseData.token === 'string') {
-                                        tokenData = responseData;
-                                    } else {
-                                        throw new Error('Invalid identity response.');
+                                    if (onlineSocket !== socket || socket.readyState !== WebSocket.OPEN) {
+                                        socket.close();
+                                        return;
                                     }
-                                } else if (tokenResponse.status !== 401) {
-                                    throw new Error(`Identity service returned ${tokenResponse.status}.`);
+
+                                    if (tokenResponse.status !== 401 && tokenResponse.ok) {
+                                        const responseData = await tokenResponse.json();
+                                        if (responseData && typeof responseData.token === 'string') {
+                                            tokenData = responseData;
+                                        } else {
+                                            throw new Error('Invalid identity response.');
+                                        }
+                                    } else if (tokenResponse.status !== 401) {
+                                        throw new Error(`Identity service returned ${tokenResponse.status}.`);
+                                    }
+                                } catch (error) {
+                                    console.warn('Identity service unavailable; joining as a guest.', error);
                                 }
-                            } catch (error) {
-                                console.warn('Identity service unavailable; joining as a guest.', error);
                             }
 
                             if (onlineSocket !== socket || socket.readyState !== WebSocket.OPEN) {
