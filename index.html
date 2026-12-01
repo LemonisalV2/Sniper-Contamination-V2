@@ -1792,14 +1792,6 @@
             overflow-wrap: anywhere;
         }
 
-        .soloAdminLauncher {
-            position: absolute;
-            top: max(1rem, env(safe-area-inset-top));
-            right: max(1rem, env(safe-area-inset-right));
-            z-index: 20;
-            padding: .55rem 1rem;
-        }
-
         .soloAdminOverlay {
             position: absolute;
             inset: 0;
@@ -1848,6 +1840,21 @@
             grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
             gap: .65rem;
             margin: 1rem 0;
+        }
+
+        .soloAdminControls button,
+        .soloAdminCommandRow button {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: .45rem;
+        }
+
+        .soloAdminControls .buttonIcon,
+        .soloAdminCommandRow .buttonIcon {
+            width: 1.15rem;
+            height: 1.15rem;
+            margin: 0;
         }
 
         .soloAdminSpeedRow {
@@ -4409,7 +4416,7 @@
                     </div>
                     <div class="adminConsoleSection">
                         <h3>Multiplayer slash commands</h3>
-                        <p class="adminConsoleCommands">/adminhelp · /god on|off · /announce message · /players · /room
+                        <p class="adminConsoleCommands">/adminhelp · /status · /announce message · /players · /room
                         </p>
                     </div>
                     <button id="btnCloseAdminConsole" class="btn btnNeonGrey" type="button">Close</button>
@@ -4801,8 +4808,6 @@
             <div id="survivedStopwatch" class="survivedStopwatch hidden">00.0</div>
             <button id="pauseButton" class="pauseButton hidden">II</button>
         </div>
-        <button id="btnSoloAdminLauncher" class="btn btnNeonGreen soloAdminLauncher hidden" type="button"
-            aria-label="Open owner solo controls">OWNER TOOLS</button>
         <div id="soloAdminOverlay" class="soloAdminOverlay hidden" aria-hidden="true">
             <section class="soloAdminPanel" role="dialog" aria-modal="true" aria-labelledby="soloAdminTitle">
                 <h2 id="soloAdminTitle">SOLO CONTROL DECK</h2>
@@ -4822,7 +4827,7 @@
                 <div class="adminConsoleSection">
                     <h3>Solo slash commands</h3>
                     <p class="soloAdminHelp">/adminhelp · /god on|off · /freeze on|off · /speed 0.5–2 · /aimassist
-                        on|off · /reset · /kill</p>
+                        on|off · /refill · /clear · /reset · /kill</p>
                     <div class="soloAdminCommandRow">
                         <input id="soloAdminCommand" class="accountInput" type="text" maxlength="40" autocomplete="off"
                             spellcheck="false" aria-label="Solo admin command" placeholder="/speed 1.5" />
@@ -6181,6 +6186,9 @@
                 restart: '<path d="M3 12a9 9 0 1 0 2.6-6.4L3 8m0-5v5h5"/>',
                 close: '<path d="m6 6 12 12M18 6 6 18"/>',
                 user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+                shield: '<path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11z"/><path d="m9 12 2 2 4-4"/>',
+                freeze: '<path d="M12 2v20M4 7l16 10M4 17 20 7"/><path d="m9 4 3 2 3-2m-6 16 3-2 3 2M3 10l1-3 3-1m13 11-1 3-3 1M3 14l1 3 3 1m13-11-1-3-3-1"/>',
+                terminal: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/>',
                 pause: '<path d="M8 5v14m8-14v14"/>',
                 grenade: '<path d="M10 5h4m-3 0V3h4v3m-8 3a8 8 0 1 0 12 0l-2-2H9z"/><path d="m12 10 1 2-2 2"/>',
                 emp: '<path d="m13 2-3 8h6l-5 12 1-9H7z"/>',
@@ -6241,6 +6249,12 @@
                     btnStartNewRun: 'restart',
                     btnCancelSavedRun: 'cancel',
                     btnSoloMode: 'solo',
+                    btnSoloInvincible: 'shield',
+                    btnSoloFreeze: 'freeze',
+                    btnSoloAimAssist: 'crosshair',
+                    btnRunSoloAdminCommand: 'terminal',
+                    btnResetSoloAdmin: 'reset',
+                    btnCloseSoloAdmin: 'close',
                     btnOnlineMode: 'online',
                     btnCancelPlayMode: 'back',
                     btnBattleMode: 'battle',
@@ -6441,7 +6455,6 @@
             const fpsDisplay = document.getElementById('fpsDisplay');
             const survivedStopwatch = document.getElementById('survivedStopwatch');
             const pauseButton = document.getElementById('pauseButton');
-            const btnSoloAdminLauncher = document.getElementById('btnSoloAdminLauncher');
             const soloAdminOverlay = document.getElementById('soloAdminOverlay');
             const btnSoloInvincible = document.getElementById('btnSoloInvincible');
             const btnSoloFreeze = document.getElementById('btnSoloFreeze');
@@ -9695,16 +9708,23 @@
             }
 
             function updateSoloAdminControls() {
-                btnSoloInvincible.textContent = `Invulnerability: ${ownerInvincible ? 'ON' : 'OFF'}`;
-                btnSoloFreeze.textContent = `Freeze self: ${ownerFrozen ? 'ON' : 'OFF'}`;
-                btnSoloAimAssist.textContent = `Sniper assist: ${ownerAimAssist ? 'ON' : 'OFF'}`;
+                setSoloAdminButtonLabel(btnSoloInvincible, `Invulnerability: ${ownerInvincible ? 'ON' : 'OFF'}`);
+                setSoloAdminButtonLabel(btnSoloFreeze, `Freeze self: ${ownerFrozen ? 'ON' : 'OFF'}`);
+                setSoloAdminButtonLabel(btnSoloAimAssist, `Sniper assist: ${ownerAimAssist ? 'ON' : 'OFF'}`);
                 soloAdminSpeed.value = String(ownerSpeedMultiplier);
                 soloAdminSpeedValue.textContent = `${ownerSpeedMultiplier.toFixed(1)}×`;
             }
 
+            function setSoloAdminButtonLabel(button, label) {
+                const icon = button.querySelector('.buttonIcon');
+                if (icon) {
+                    button.replaceChildren(icon, document.createTextNode(label));
+                } else {
+                    button.textContent = label;
+                }
+            }
+
             function updateSoloAdminVisibility() {
-                const canShow = isOwnerSoloSession() && !paused && !dead;
-                btnSoloAdminLauncher.classList.toggle('hidden', !canShow);
                 if ((!isOwnerSoloSession() || dead) && !soloAdminOverlay.classList.contains('hidden')) {
                     soloAdminOverlay.classList.add('hidden');
                     soloAdminOverlay.setAttribute('aria-hidden', 'true');
@@ -9766,7 +9786,7 @@
                 const setting = args[0]?.toLowerCase();
 
                 if (normalizedCommand === '/adminhelp') {
-                    soloAdminStatus.textContent = '/god on|off · /freeze on|off · /speed 0.5–2 · /aimassist on|off · /reset · /kill';
+                    soloAdminStatus.textContent = '/god on|off · /freeze on|off · /speed 0.5–2 · /aimassist on|off · /refill · /clear · /reset · /kill';
                 } else if (normalizedCommand === '/god' && args.length === 1 && ['on', 'off'].includes(setting)) {
                     setSoloInvincibility(setting === 'on');
                 } else if (normalizedCommand === '/freeze' && args.length === 1 && ['on', 'off'].includes(setting)) {
@@ -9788,6 +9808,24 @@
                     }
                 } else if (normalizedCommand === '/reset' && args.length === 0) {
                     resetSoloAdminTools();
+                } else if (normalizedCommand === '/refill' && args.length === 0) {
+                    oxygen = 100;
+                    if (oxygenLoss) cancelOxygenLoss();
+                    updateOxygenUI();
+                    soloAdminStatus.textContent = 'Oxygen refilled for this solo run.';
+                } else if (normalizedCommand === '/clear' && args.length === 0) {
+                    for (const sniperSet of [
+                        greenSnipers,
+                        redSnipers,
+                        orangeSnipers,
+                        purpleTriangleSnipers,
+                        blueSnipers,
+                        yellowStarSnipers
+                    ]) {
+                        sniperSet.length = 0;
+                    }
+                    bullets.length = 0;
+                    soloAdminStatus.textContent = 'Solo enemies and projectiles cleared.';
                 } else if (normalizedCommand === '/kill' && args.length === 0) {
                     ownerInvincible = false;
                     closeSoloAdminOverlay(true);
@@ -9799,9 +9837,6 @@
                 soloAdminCommand.value = '';
             }
 
-            btnSoloAdminLauncher.addEventListener('click', () => {
-                openSoloAdminOverlay();
-            });
             btnSoloInvincible.addEventListener('click', () => setSoloInvincibility(!ownerInvincible));
             btnSoloFreeze.addEventListener('click', () => {
                 ownerFrozen = !ownerFrozen;
@@ -12310,6 +12345,13 @@
 
             function fireWhitePlayerBullet(targetX, targetY) {
                 if (!running || paused || dead || touchDeathActive || battleEliminated || battleCountdownLocked) return;
+                if (ownerAimAssist && isOwnerSoloSession()) {
+                    const target = getNearestSoloSniper(player.x, player.y);
+                    if (target) {
+                        targetX = target.x;
+                        targetY = target.y;
+                    }
+                }
                 const dx = targetX - player.x;
                 const dy = targetY - player.y;
                 const len = Math.hypot(dx, dy) || 1;
@@ -12337,7 +12379,7 @@
                 playPewSound(false);
             }
 
-            function getNearestSoloSniper() {
+            function getNearestSoloSniper(originX, originY) {
                 const sniperSets = [
                     greenSnipers,
                     redSnipers,
@@ -12351,7 +12393,7 @@
                 for (const sniperSet of sniperSets) {
                     for (const sniper of sniperSet) {
                         if (sniper.hp <= 0) continue;
-                        const distanceSquared = dist2(player.x, player.y, sniper.x, sniper.y);
+                        const distanceSquared = dist2(originX, originY, sniper.x, sniper.y);
                         if (distanceSquared < nearestDistanceSquared) {
                             nearest = sniper;
                             nearestDistanceSquared = distanceSquared;
@@ -12363,7 +12405,7 @@
 
             function steerSoloPlayerBullet(bullet, dt) {
                 if (!ownerAimAssist || !isOwnerSoloSession() || bullet.projectileType !== 'whitePlayer') return;
-                const target = getNearestSoloSniper();
+                const target = getNearestSoloSniper(bullet.x, bullet.y);
                 if (!target) return;
                 const speed = Math.hypot(bullet.vx, bullet.vy);
                 if (!speed) return;
@@ -12373,7 +12415,7 @@
                     Math.sin(targetAngle - currentAngle),
                     Math.cos(targetAngle - currentAngle)
                 );
-                const nextAngle = currentAngle + Math.max(-1.1 * dt, Math.min(1.1 * dt, angleDelta));
+                const nextAngle = currentAngle + Math.max(-24 * dt, Math.min(24 * dt, angleDelta));
                 bullet.vx = Math.cos(nextAngle) * speed;
                 bullet.vy = Math.sin(nextAngle) * speed;
             }

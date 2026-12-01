@@ -330,11 +330,11 @@ var GameServer = class extends DurableObject {
         if (role === "player") {
           reply("Admin access required.");
         } else {
-          reply("ADMIN COMMANDS: /god on|off | /announce message | /players | /room");
+          reply("ADMIN COMMANDS: /status | /players | /room | /announce message");
         }
         return;
       }
-      if (normalizedCommand === "/players" || normalizedCommand === "/room") {
+      if (normalizedCommand === "/players" || normalizedCommand === "/room" || normalizedCommand === "/status") {
         if (role === "player") {
           reply("Admin access required.");
           return;
@@ -345,8 +345,11 @@ var GameServer = class extends DurableObject {
             return playerSocket ? this.getAttachment(playerSocket).username || `Player ${id.slice(0, 4)}` : null;
           }).filter(Boolean);
           reply(`PLAYERS (${names.length}/${room.playerIds.length}): ${names.join(", ")}`);
-        } else {
+        } else if (normalizedCommand === "/room") {
           reply(`ROOM: ${room.mode.toUpperCase()} MODE \xB7 ${room.playerIds.length} PLAYER(S)`);
+        } else {
+          const connectedCount = room.playerIds.filter((id) => this.getSocket(id)).length;
+          reply(`STATUS: ${room.mode.toUpperCase()} MODE \xB7 ${connectedCount}/${room.playerIds.length} PLAYER(S) CONNECTED \xB7 YOUR ROLE: ${role.toUpperCase()}`);
         }
         return;
       }
@@ -355,27 +358,7 @@ var GameServer = class extends DurableObject {
           reply("Admin access required.");
           return;
         }
-        const setting = text.slice(command.length).trim().toLowerCase();
-        if (setting !== "on" && setting !== "off") {
-          reply("Usage: /god on or /god off");
-          return;
-        }
-        player.invincible = setting === "on";
-        if (room.mode === "battle") {
-          this.broadcastPlayerIds(room.playerIds, {
-            type: "battle-state",
-            players: battlePlayersIn(room),
-            round: room.battleRound
-          });
-        } else {
-          this.broadcastPlayerIds(room.playerIds, {
-            type: "room-update",
-            hostId: room.hostId,
-            players: playersIn(room)
-          });
-        }
-        await this.save();
-        reply("Invincibility " + (player.invincible ? "enabled." : "disabled."));
+        reply("Online invincibility is disabled. Use the owner controls in offline solo mode.");
         return;
       }
       if (normalizedCommand === "/announce") {
