@@ -9487,17 +9487,8 @@
                 onlinePingRequests.clear();
                 updateNetworkStatus();
                 try {
-                    const hostname = window.location.hostname.toLowerCase();
-                    const useAppSocket = window.location.protocol !== 'file:' && (
-                        hostname.endsWith('.onrender.com')
-                        || hostname === 'localhost'
-                        || hostname === '127.0.0.1'
-                        || hostname === '::1'
-                        || hostname === '[::1]'
-                    );
-                    const socketUrl = useAppSocket
-                        ? `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/multiplayer`
-                        : 'wss://sniper-contamination-server.lemonisalgd-86.workers.dev/multiplayer';
+                    const canRequestIdentityToken = window.location.protocol !== 'file:';
+                    const socketUrl = 'wss://sniper-contamination-server.lemonisalgd-86.workers.dev/multiplayer';
                     const socket = new WebSocket(socketUrl);
                     onlineSocket = socket;
                     onlineConnectionTimeout = setTimeout(() => {
@@ -9515,7 +9506,7 @@
                         onlinePingInterval = setInterval(sendOnlinePing, 2000);
                         try {
                             let tokenData = null;
-                            if (!useAppSocket) {
+                            if (canRequestIdentityToken) {
                                 try {
                                     const tokenResponse = await fetchWithTimeout('/api/multiplayer-token', {
                                         method: 'GET',

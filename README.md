@@ -105,9 +105,9 @@ $env:PORT = 8080
 npm.cmd start
 ```
 
-On Render and localhost, the multiplayer client connects to the app's same-origin `/multiplayer` WebSocket; on Render, the server uses the signed-in session cookie for chat identity. Other hosts use the deployed Cloudflare Worker over `wss://sniper-contamination-server.lemonisalgd-86.workers.dev/multiplayer`. If you self-host multiplayer, point the client at your WebSocket server and make sure your proxy forwards WebSocket upgrades for `/multiplayer`.
+All clients, including the Render website and the Electron app, use the shared Cloudflare multiplayer service at `wss://sniper-contamination-server.lemonisalgd-86.workers.dev/multiplayer`. This keeps matchmaking in one queue and avoids routing real-time game traffic through Render. Account identity tokens are still requested from the app's own origin when available; the Electron app uses its local server for that request.
 
-The Cloudflare Worker URL is global and Cloudflare routes connections through its edge network; the Worker requests an Oceania (`oc`) Durable Object location hint for new game-server objects. This is best-effort, not a dedicated Australian hostname, and an existing Durable Object does not move.
+The Cloudflare Worker URL is global and Cloudflare routes connections through its edge network; the Worker requests an Oceania (`oc`) Durable Object location hint for new game-server objects. This is best-effort, not a dedicated Australian hostname, and an existing Durable Object does not move. If you self-host multiplayer, change the WebSocket URL in `index.html` to your server and make sure your proxy forwards WebSocket upgrades.
 
 The game server supports **up to ten players in a match**.
 
