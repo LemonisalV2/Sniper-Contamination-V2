@@ -1875,6 +1875,11 @@
             accent-color: #00aaff;
         }
 
+        .soloAdminOverlay.battleAdminMode .soloAdminOnly,
+        .soloAdminOverlay.battleAdminMode #btnResetSoloAdmin {
+            display: none;
+        }
+
         .soloAdminCommandRow {
             display: flex;
             gap: .55rem;
@@ -4875,12 +4880,12 @@
                 <h2 id="soloAdminTitle">SOLO CONTROL DECK</h2>
                 <p class="soloAdminNotice">Owner-only local tools. Press Right Shift to show or hide. Disabled online.
                 </p>
-                <div class="soloAdminControls">
+                <div class="soloAdminControls soloAdminOnly">
                     <button id="btnSoloInvincible" class="btn btnNeonGreen" type="button">Invulnerability: OFF</button>
                     <button id="btnSoloFreeze" class="btn btnBlue" type="button">Freeze self: OFF</button>
                     <button id="btnSoloAimAssist" class="btn btnNeon" type="button">Sniper assist: OFF</button>
                 </div>
-                <label class="soloAdminSpeedRow" for="soloAdminSpeed">
+                <label class="soloAdminSpeedRow soloAdminOnly" for="soloAdminSpeed">
                     <span>Move speed</span>
                     <input id="soloAdminSpeed" type="range" min="0.5" max="2" step="0.1" value="1" />
                     <output id="soloAdminSpeedValue" for="soloAdminSpeed">1.0×</output>
@@ -4895,12 +4900,12 @@
                         /heal [player] · /resetround · /endmatch · /spectate [player|off] ·
                         /setscore &lt;teamA|teamB&gt; &lt;0–5&gt; · /announce message</p>
                     <div class="soloAdminCommandRow">
-                        <input id="soloAdminCommand" class="accountInput" type="text" maxlength="40" autocomplete="off"
+                        <input id="soloAdminCommand" class="accountInput" type="text" maxlength="120" autocomplete="off"
                             spellcheck="false" aria-label="Solo admin command" placeholder="/speed 1.5" />
                         <button id="btnRunSoloAdminCommand" class="btn btnNeonGreen" type="button">Run command</button>
                     </div>
                 </div>
-                <div class="soloAdminControls">
+                <div class="soloAdminControls soloAdminFooterControls">
                     <button id="btnResetSoloAdmin" class="btn btnNeonGrey" type="button">Reset tools</button>
                     <button id="btnCloseSoloAdmin" class="btn btnNeonRed" type="button">Close controls</button>
                 </div>
@@ -6523,6 +6528,8 @@
             const survivedStopwatch = document.getElementById('survivedStopwatch');
             const pauseButton = document.getElementById('pauseButton');
             const soloAdminOverlay = document.getElementById('soloAdminOverlay');
+            const soloAdminTitle = document.getElementById('soloAdminTitle');
+            const soloAdminNotice = soloAdminOverlay.querySelector('.soloAdminNotice');
             const btnSoloInvincible = document.getElementById('btnSoloInvincible');
             const btnSoloFreeze = document.getElementById('btnSoloFreeze');
             const btnSoloAimAssist = document.getElementById('btnSoloAimAssist');
@@ -9279,6 +9286,9 @@
             function handleOnlineMessage(message) {
                 if (message.type === 'chat-message') {
                     showOnlineChatMessage(message);
+                    if (message.senderId === 'server' && !soloAdminOverlay.classList.contains('hidden')) {
+                        soloAdminStatus.textContent = message.text || '';
+                    }
                     return;
                 }
                 if (message.type === 'battle-admin-setting') {
@@ -10122,6 +10132,14 @@
                     && !onlineMatchType);
             }
 
+            function isOwnerBattleSession() {
+                return Boolean(currentAccount
+                    && String(currentAccount.id) === OWNER_ACCOUNT_ID
+                    && running
+                    && onlineMode
+                    && onlineMatchType === 'battle');
+            }
+
             function isBattleAdminSession() {
                 return Boolean(onlineAdminControlsEnabled && onlineMode && onlineMatchType === 'battle' && running);
             }
@@ -10144,26 +10162,45 @@
             }
 
             function updateSoloAdminVisibility() {
-                if ((!isOwnerSoloSession() || dead) && !soloAdminOverlay.classList.contains('hidden')) {
+                if ((!isOwnerSoloSession() && !isOwnerBattleSession() || dead)
+                    && !soloAdminOverlay.classList.contains('hidden')) {
                     soloAdminOverlay.classList.add('hidden');
                     soloAdminOverlay.setAttribute('aria-hidden', 'true');
+                    soloAdminOverlay.classList.remove('battleAdminMode');
+                    soloAdminTitle.textContent = 'SOLO CONTROL DECK';
+                    soloAdminNotice.textContent = 'Owner-only local tools. Press Right Shift to show or hide. Disabled online.';
                 }
             }
 
             function openSoloAdminOverlay() {
-                if (!isOwnerSoloSession() || dead) return;
-                soloAdminResumeOnClose = !paused;
-                if (!paused) setPaused(true);
+                const battleAdmin = isOwnerBattleSession();
+                if ((!isOwnerSoloSession() && !battleAdmin) || dead) return;
+                soloAdminResumeOnClose = !battleAdmin && !paused;
+                if (!battleAdmin && !paused) setPaused(true);
+                soloAdminOverlay.classList.toggle('battleAdminMode', battleAdmin);
+                soloAdminTitle.textContent = battleAdmin ? 'BATTLE ADMIN CONSOLE' : 'SOLO CONTROL DECK';
+                soloAdminNotice.textContent = battleAdmin
+                    ? 'Owner battle commands. Enter a slash command below. Press Right Shift to close.'
+                    : 'Owner-only local tools. Press Right Shift to show or hide. Disabled online.';
                 soloAdminOverlay.classList.remove('hidden');
                 soloAdminOverlay.setAttribute('aria-hidden', 'false');
                 updateSoloAdminControls();
+                if (battleAdmin) soloAdminCommand.placeholder = '/adminhelp';
+                else soloAdminCommand.placeholder = '/speed 1.5';
+                soloAdminCommand.setAttribute('aria-label', battleAdmin ? 'Battle admin command' : 'Solo admin command');
                 soloAdminCommand.focus({ preventScroll: true });
             }
 
             function closeSoloAdminOverlay(resumeGame = soloAdminResumeOnClose) {
                 soloAdminOverlay.classList.add('hidden');
                 soloAdminOverlay.setAttribute('aria-hidden', 'true');
-                if (resumeGame && paused && running && !dead) setPaused(false);
+                const battleAdmin = soloAdminOverlay.classList.contains('battleAdminMode');
+                soloAdminOverlay.classList.remove('battleAdminMode');
+                soloAdminTitle.textContent = 'SOLO CONTROL DECK';
+                soloAdminNotice.textContent = 'Owner-only local tools. Press Right Shift to show or hide. Disabled online.';
+                soloAdminCommand.placeholder = '/speed 1.5';
+                soloAdminCommand.setAttribute('aria-label', 'Solo admin command');
+                if (!battleAdmin && resumeGame && paused && running && !dead) setPaused(false);
                 updateSoloAdminVisibility();
             }
 
@@ -10194,6 +10231,21 @@
             }
 
             function runSoloAdminCommand() {
+                if (isOwnerBattleSession()) {
+                    const commandText = soloAdminCommand.value.trim();
+                    if (!commandText) return;
+                    if (!commandText.startsWith('/')) {
+                        soloAdminStatus.textContent = 'Battle admin commands must start with /.';
+                        return;
+                    }
+                    if (!sendOnlineMessage({ type: 'chat-message', text: commandText })) {
+                        soloAdminStatus.textContent = 'Battle server is not connected.';
+                        return;
+                    }
+                    soloAdminCommand.value = '';
+                    soloAdminStatus.textContent = 'Battle command sent.';
+                    return;
+                }
                 if (!isOwnerSoloSession()) {
                     soloAdminStatus.textContent = 'Owner solo session required; online matches are not supported.';
                     return;
@@ -11069,7 +11121,8 @@
                     e.key === '/' &&
                     onlineMode &&
                     ['team', 'battle'].includes(onlineMatchType) &&
-                    !onlineChatOpen
+                    !onlineChatOpen &&
+                    soloAdminOverlay.classList.contains('hidden')
                 ) {
                     e.preventDefault();
                     e.stopImmediatePropagation();
@@ -11087,6 +11140,25 @@
                     } else {
                         closeSoloAdminOverlay();
                     }
+                    return;
+                }
+                if (isRightShift && isOwnerBattleSession()) {
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                    if (e.repeat) return;
+                    if (soloAdminOverlay.classList.contains('hidden')) {
+                        openSoloAdminOverlay();
+                    } else {
+                        closeSoloAdminOverlay();
+                    }
+                    return;
+                }
+                if (!soloAdminOverlay.classList.contains('hidden')) {
+                    if (e.key === 'Escape') {
+                        e.preventDefault();
+                        closeSoloAdminOverlay();
+                    }
+                    e.stopImmediatePropagation();
                     return;
                 }
                 if (e.key === 'Tab' && onlineMode && onlineMatchType === 'battle'
@@ -11154,10 +11226,7 @@
                 if (!e || typeof e.key !== 'string') return;
                 keys[e.key.toLowerCase()] = true;
                 if (e.key === 'Shift') {
-                    if (onlineMatchType === 'battle') {
-                        sprintHeld = false;
-                        sprintToggleActive = false;
-                    } else if (toggleSprint) {
+                    if (toggleSprint) {
                         if (!e.repeat) sprintToggleActive = !sprintToggleActive;
                     } else {
                         sprintHeld = true;
@@ -11274,7 +11343,8 @@
                 const shouldShow = visible && mobileMode && running && !dead && !touchDeathActive;
                 [explodeButton, empButton, phaseButton, sprintButton, shootButton].forEach(button => {
                     const restrictedInBattle = onlineMatchType === 'battle'
-                        && button !== shootButton;
+                        && button !== shootButton
+                        && button !== sprintButton;
                     button.classList.toggle('visible', shouldShow && !restrictedInBattle);
                 });
                 updateAbilityUI();
@@ -11429,7 +11499,6 @@
 
             sprintButton.addEventListener('pointerdown', (e) => {
                 e.preventDefault();
-                if (onlineMatchType === 'battle') return;
                 mobileSprintToggleEnabled = !mobileSprintToggleEnabled;
                 updateSprintButtonState();
             });
@@ -11900,7 +11969,7 @@
                 if (buttons.some(b => b)) {
                     lastInputMethod = 'controller';
                 }
-                controllerSprintHeld = onlineMatchType !== 'battle' && (buttons[BTN_X] || buttons[BTN_Y]);
+                controllerSprintHeld = buttons[BTN_X] || buttons[BTN_Y];
                 const zRHeld = Boolean(buttons[ZR]);
                 const rightStickX = gp.axes[2] || 0;
                 const rightStickY = gp.axes[3] || 0;
@@ -13096,22 +13165,10 @@
             }
 
             function updateSprint(dt) {
-                if (onlineMatchType === 'battle') {
-                    sprinting = false;
-                    sprintHeld = false;
-                    sprintToggleActive = false;
-                    controllerSprintHeld = false;
-                    mobileSprintHeld = false;
-                    mobileSprintToggleEnabled = false;
-                    stamina = maxStamina;
-                    staminaDepletedLockout = false;
-                    staminaBar.classList.remove('visible');
-                    updateSprintButtonState();
-                    return;
-                }
                 const joystickMoving = joystickActive && (Math.abs(joystickVector.x) > 0.08 || Math.abs(joystickVector.y) > 0.08);
                 const mobileSprintRequested = mobileSprintToggleEnabled && joystickMoving;
-                const sprintRequested = !battleEliminated
+                const battleAdminOverlayOpen = isOwnerBattleSession() && !soloAdminOverlay.classList.contains('hidden');
+                const sprintRequested = !battleEliminated && !battleAdminOverlayOpen
                     && (sprintHeld || sprintToggleActive || controllerSprintHeld || mobileSprintRequested);
 
                 // Once exhausted, stamina stays empty until every sprint input is released.
@@ -14006,6 +14063,7 @@
                 const dtRaw = (timestamp - lastTime) / 1000;
                 lastTime = timestamp;
                 const dt = Math.min(0.05, dtRaw);
+                const battleAdminOverlayOpen = isOwnerBattleSession() && !soloAdminOverlay.classList.contains('hidden');
                 fpsUpdateElapsed += dtRaw;
                 fpsFrameCount++;
                 if (fpsUpdateElapsed >= 0.3) {
@@ -14123,7 +14181,7 @@
                 }
 
                 if (mouseLeftDown && selectedAbility === 0 && playerShotCooldown <= 0
-                    && !battleCountdownLocked) {
+                    && !battleCountdownLocked && !battleAdminOverlayOpen) {
                     activateSelectedAbility();
                 }
                 const ownerProtected = ownerInvincible && isOwnerSoloSession();
@@ -14148,16 +14206,16 @@
 
                 if (!touchDeathActive && !battleEliminated) {
                     let moveX = 0, moveY = 0;
-                    if (!battleCountdownLocked && joystickActive) {
+                    if (!battleAdminOverlayOpen && !battleCountdownLocked && joystickActive) {
                         moveX += joystickVector.x;
                         moveY += joystickVector.y;
                     }
-                    if (!battleCountdownLocked && (keys['w'] || keys['arrowup'])) moveY -= 1;
-                    if (!battleCountdownLocked && (keys['s'] || keys['arrowdown'])) moveY += 1;
-                    if (!battleCountdownLocked && (keys['a'] || keys['arrowleft'])) moveX -= 1;
-                    if (!battleCountdownLocked && (keys['d'] || keys['arrowright'])) moveX += 1;
+                    if (!battleAdminOverlayOpen && !battleCountdownLocked && (keys['w'] || keys['arrowup'])) moveY -= 1;
+                    if (!battleAdminOverlayOpen && !battleCountdownLocked && (keys['s'] || keys['arrowdown'])) moveY += 1;
+                    if (!battleAdminOverlayOpen && !battleCountdownLocked && (keys['a'] || keys['arrowleft'])) moveX -= 1;
+                    if (!battleAdminOverlayOpen && !battleCountdownLocked && (keys['d'] || keys['arrowright'])) moveX += 1;
                     const gamepads = navigator.getGamepads ? navigator.getGamepads() : [];
-                    for (const gp of battleCountdownLocked ? [] : gamepads) {
+                    for (const gp of battleAdminOverlayOpen || battleCountdownLocked ? [] : gamepads) {
                         if (!gp) continue;
                         const axX2 = gp.axes[0] || 0;
                         const axY2 = gp.axes[1] || 0;
@@ -14175,7 +14233,8 @@
                         moveX /= moveLength;
                         moveY /= moveLength;
                     }
-                    if (mobileShootHeld && playerShotCooldown <= 0 && !battleCountdownLocked) {
+                    if (mobileShootHeld && playerShotCooldown <= 0 && !battleCountdownLocked
+                        && !battleAdminOverlayOpen) {
                         const battleTarget = onlineMatchType === 'battle'
                             ? [...onlinePlayerStates.values()]
                                 .filter(remote => isBattleOpponent(remote)
