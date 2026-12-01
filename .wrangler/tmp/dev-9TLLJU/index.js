@@ -11,6 +11,9 @@ var BATTLE_HIT_DAMAGE = 1;
 var BATTLE_HIT_COOLDOWN_MS = 50;
 var GAME_UPDATE_INTERVAL_MS = 1e3;
 var ROOM_CODE_CHARACTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+var TEAM_SNIPER_TYPES = ["green", "red", "orange", "purpleTriangle", "blue", "yellowStar"];
+var TEAM_PROJECTILE_TYPES = ["green", "red", "orange", "purple", "blue", "yellowStar"];
+var TEAM_EMP_COOLDOWN_MS = 25e3;
 function createInitialState() {
   return { queues: {}, rooms: {}, admins: {} };
 }
@@ -330,11 +333,11 @@ var GameServer = class extends DurableObject {
         if (role === "player") {
           reply("Admin access required.");
         } else {
-          reply("ADMIN COMMANDS: /status | /players | /room | /announce message");
+          reply("ADMIN COMMANDS: /status | /players | /room | /snipers | /announce message");
         }
         return;
       }
-      if (normalizedCommand === "/players" || normalizedCommand === "/room" || normalizedCommand === "/status") {
+      if (normalizedCommand === "/players" || normalizedCommand === "/room" || normalizedCommand === "/status" || normalizedCommand === "/snipers") {
         if (role === "player") {
           reply("Admin access required.");
           return;
@@ -347,6 +350,11 @@ var GameServer = class extends DurableObject {
           reply(`PLAYERS (${names.length}/${room.playerIds.length}): ${names.join(", ")}`);
         } else if (normalizedCommand === "/room") {
           reply(`ROOM: ${room.mode.toUpperCase()} MODE \xB7 ${room.playerIds.length} PLAYER(S)`);
+        } else if (normalizedCommand === "/snipers") {
+          const counts = room.teamSniperCounts || {};
+          const total = TEAM_SNIPER_TYPES.reduce((sum, type) => sum + (counts[type] || 0), 0);
+          const summary = TEAM_SNIPER_TYPES.filter((type) => counts[type] > 0).map((type) => `${type}: ${counts[type]}`).join(", ");
+          reply(`TEAM SNIPERS: ${total}${summary ? ` \xB7 ${summary}` : ""}`);
         } else {
           const connectedCount = room.playerIds.filter((id) => this.getSocket(id)).length;
           reply(`STATUS: ${room.mode.toUpperCase()} MODE \xB7 ${connectedCount}/${room.playerIds.length} PLAYER(S) CONNECTED \xB7 YOUR ROLE: ${role.toUpperCase()}`);
@@ -484,6 +492,113 @@ var GameServer = class extends DurableObject {
     if (room.mode === "battle") {
       await this.save();
     }
+  }
+  async handleTeamSniperState(socket, message) {
+    const result = this.getRoomForSocket(socket);
+    if (!result) return;
+    const { room, playerId } = result;
+    if (room.mode !== "team" || room.startedAt === null || room.hostId !== playerId || !Array.isArray(message.snipers) || message.snipers.length > 512) return;
+    const now = Date.now();
+    if (room.lastTeamSniperStateAt && now - room.lastTeamSniperStateAt < 100) return;
+    const ids = /* @__PURE__ */ new Set();
+    const counts = Object.fromEntries(TEAM_SNIPER_TYPES.map((type) => [type, 0]));
+    const snipers = [];
+    for (const state of message.snipers) {
+      if (!state || !TEAM_SNIPER_TYPES.includes(state.type) || typeof state.id !== "string" || !/^[A-Z0-9-]{1,64}$/i.test(state.id) || ids.has(state.id) || !Number.isFinite(state.x) || state.x < 0 || state.x > 1 || !Number.isFinite(state.y) || state.y < 0 || state.y > 1 || !Number.isFinite(state.radius) || state.radius <= 0 || state.radius > 0.2 || !Number.isFinite(state.hp) || state.hp < 0 || !Number.isFinite(state.maxHp) || state.maxHp < 1 || state.maxHp > 1e3 || state.hp > state.maxHp || !Number.isFinite(state.vx) || Math.abs(state.vx) > 5 || !Number.isFinite(state.vy) || Math.abs(state.vy) > 5 || !Number.isFinite(state.knockImpulseX) || Math.abs(state.knockImpulseX) > 5 || !Number.isFinite(state.knockImpulseY) || Math.abs(state.knockImpulseY) > 5 || !Number.isFinite(state.knockTime) || state.knockTime < 0 || state.knockTime > 60 || !Number.isFinite(state.stunTimer) || state.stunTimer < 0 || state.stunTimer > 60 || !Number.isFinite(state.shootTimer) || state.shootTimer < 0 || state.shootTimer > 60 || !Number.isFinite(state.spawnProgress) || state.spawnProgress < 0 || state.spawnProgress > 1 || state.targetPlayerId !== null && !room.playerIds.includes(state.targetPlayerId)) return;
+      ids.add(state.id);
+      counts[state.type]++;
+      snipers.push({
+        id: state.id,
+        type: state.type,
+        x: state.x,
+        y: state.y,
+        radius: state.radius,
+        hp: state.hp,
+        maxHp: state.maxHp,
+        vx: state.vx,
+        vy: state.vy,
+        knockImpulseX: state.knockImpulseX,
+        knockImpulseY: state.knockImpulseY,
+        knockTime: state.knockTime,
+        stunTimer: state.stunTimer,
+        shootTimer: state.shootTimer,
+        spawnProgress: state.spawnProgress,
+        targetPlayerId: state.targetPlayerId
+      });
+    }
+    room.lastTeamSniperStateAt = now;
+    room.teamSniperCounts = counts;
+    this.broadcastPlayerIds(room.playerIds.filter((id) => id !== playerId), {
+      type: "team-sniper-state",
+      hostId: playerId,
+      snipers
+    });
+  }
+  async handleTeamEnemyProjectiles(socket, message) {
+    const result = this.getRoomForSocket(socket);
+    if (!result) return;
+    const { room, playerId } = result;
+    if (room.mode !== "team" || room.startedAt === null || room.hostId !== playerId || !Array.isArray(message.projectiles) || message.projectiles.length < 1 || message.projectiles.length > 64) return;
+    const now = Date.now();
+    if (!room.teamProjectileRate || now - room.teamProjectileRate.startedAt >= 1e3) {
+      room.teamProjectileRate = { startedAt: now, count: 0 };
+    }
+    if (room.teamProjectileRate.count + message.projectiles.length > 600) return;
+    const projectiles = [];
+    for (const projectile of message.projectiles) {
+      if (!projectile || !TEAM_PROJECTILE_TYPES.includes(projectile.projectileType) || !Number.isFinite(projectile.x) || projectile.x < 0 || projectile.x > 1 || !Number.isFinite(projectile.y) || projectile.y < 0 || projectile.y > 1 || !Number.isFinite(projectile.vx) || Math.abs(projectile.vx) > 5 || !Number.isFinite(projectile.vy) || Math.abs(projectile.vy) > 5 || !Number.isFinite(projectile.radius) || projectile.radius <= 0 || projectile.radius > 0.1 || projectile.targetPlayerId !== null && !room.playerIds.includes(projectile.targetPlayerId)) return;
+      projectiles.push({
+        projectileType: projectile.projectileType,
+        x: projectile.x,
+        y: projectile.y,
+        vx: projectile.vx,
+        vy: projectile.vy,
+        radius: projectile.radius,
+        targetPlayerId: projectile.targetPlayerId
+      });
+    }
+    room.teamProjectileRate.count += projectiles.length;
+    this.broadcastPlayerIds(room.playerIds.filter((id) => id !== playerId), {
+      type: "team-enemy-projectiles",
+      hostId: playerId,
+      projectiles
+    });
+  }
+  async handleTeamEmpRequest(socket) {
+    const result = this.getRoomForSocket(socket);
+    if (!result) return;
+    const { room, playerId } = result;
+    if (room.mode !== "team" || room.startedAt === null) return;
+    const now = Date.now();
+    room.lastTeamEmpAt ??= {};
+    if (now - (room.lastTeamEmpAt[playerId] || 0) < TEAM_EMP_COOLDOWN_MS) return;
+    const player = room.players[playerId];
+    if (!player || !Number.isFinite(player.x) || !Number.isFinite(player.y)) return;
+    room.lastTeamEmpAt[playerId] = now;
+    this.broadcastPlayerIds(room.playerIds, {
+      type: "team-emp-effect",
+      hostId: room.hostId,
+      x: player.x,
+      y: player.y
+    });
+    await this.save();
+  }
+  async handleTeamEmpEffect(socket, message) {
+    const result = this.getRoomForSocket(socket);
+    if (!result) return;
+    const { room, playerId } = result;
+    if (room.mode !== "team" || room.startedAt === null || room.hostId !== playerId || !Number.isFinite(message.x) || message.x < 0 || message.x > 1 || !Number.isFinite(message.y) || message.y < 0 || message.y > 1) return;
+    const now = Date.now();
+    room.lastTeamEmpAt ??= {};
+    if (now - (room.lastTeamEmpAt[playerId] || 0) < TEAM_EMP_COOLDOWN_MS) return;
+    room.lastTeamEmpAt[playerId] = now;
+    this.broadcastPlayerIds(room.playerIds.filter((id) => id !== playerId), {
+      type: "team-emp-effect",
+      hostId: playerId,
+      x: message.x,
+      y: message.y
+    });
+    await this.save();
   }
   async handleBattleHit(socket, message) {
     const result = this.getRoomForSocket(socket);
@@ -787,6 +902,18 @@ var GameServer = class extends DurableObject {
         break;
       case "player-projectile":
         await this.handlePlayerProjectile(socket, data);
+        break;
+      case "team-sniper-state":
+        await this.handleTeamSniperState(socket, data);
+        break;
+      case "team-enemy-projectiles":
+        await this.handleTeamEnemyProjectiles(socket, data);
+        break;
+      case "team-emp-request":
+        await this.handleTeamEmpRequest(socket);
+        break;
+      case "team-emp-effect":
+        await this.handleTeamEmpEffect(socket, data);
         break;
       case "battle-hit":
         await this.handleBattleHit(socket, data);

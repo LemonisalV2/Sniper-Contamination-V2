@@ -6742,6 +6742,9 @@
             let onlinePingRequestId = 0;
             const onlinePingRequests = new Map();
             let lastOnlineStateSentAt = 0;
+            let lastTeamSniperSyncAt = 0;
+            let lastTeamEnemyProjectileFlushAt = 0;
+            const teamEnemyProjectileQueue = [];
             let onlineStatus = { key: '', params: {} };
             let onlineConnectionTimeout = null;
             let onlineNotificationTimeout = null;
@@ -6989,6 +6992,24 @@
                 purpleTriangleSnipers: SNIPER_MAX_HP.purpleTriangle,
                 blueSnipers: SNIPER_MAX_HP.blue,
                 yellowStarSnipers: SNIPER_MAX_HP.yellowStar
+            };
+            const TEAM_SNIPER_ARRAYS_BY_TYPE = {
+                green: greenSnipers,
+                red: redSnipers,
+                orange: orangeSnipers,
+                purpleTriangle: purpleTriangleSnipers,
+                blue: blueSnipers,
+                yellowStar: yellowStarSnipers
+            };
+            const TEAM_SNIPER_SYNC_INTERVAL_MS = 150;
+            const MAX_TEAM_SNIPERS = 512;
+            const SNIPER_PROJECTILE_CONFIG = {
+                green: { speed: 260, radius: 6, damage: 5, knock: 260, color: '#00ff66' },
+                red: { speed: 300, radius: 6, damage: 12, knock: 340, color: '#ff0033' },
+                orange: { speed: 330, radius: 6, damage: 9, knock: 300, color: '#ff9f1a' },
+                purple: { speed: 320, radius: 8, damage: 0, knock: 520, color: '#a855f7' },
+                blue: { speed: 240, radius: 12, damage: 0, knock: 3600, color: '#1d9bf0' },
+                yellowStar: { speed: 230, radius: 7, damage: 0, knock: 420, color: '#ffe066' }
             };
             const oxygenOrbs = [];
             const deathOrbDrops = [];
@@ -8221,6 +8242,13 @@
                 return onlineMode || Boolean(onlineRoomCode);
             }
 
+            function isTeamWorldAuthority() {
+                return onlineMode
+                    && onlineMatchType === 'team'
+                    && Boolean(onlinePlayerId)
+                    && onlinePlayerId === onlineHostId;
+            }
+
             function isBattleOpponent(state) {
                 if (state.id === onlinePlayerId) return false;
                 if (onlineRequiredPlayers === 2) return true;
@@ -8612,6 +8640,9 @@
                 purpleTriangleSnipers.length = 0;
                 blueSnipers.length = 0;
                 yellowStarSnipers.length = 0;
+                lastTeamSniperSyncAt = 0;
+                lastTeamEnemyProjectileFlushAt = 0;
+                teamEnemyProjectileQueue.length = 0;
                 oxygenOrbs.length = 0;
                 sniperRewardOrbs.length = 0;
                 sniperRewardBurstOrbs.length = 0;
@@ -8721,6 +8752,152 @@
                     message.targetY = bullet.targetY / canvas.height;
                 }
                 sendOnlineMessage(message);
+            }
+
+            function broadcastTeamEnemyProjectile(bullet) {
+                if (!isTeamWorldAuthority() || !canvas.width || !canvas.height
+                    || teamEnemyProjectileQueue.length >= 512) return;
+                const minDimension = Math.min(canvas.width, canvas.height);
+                teamEnemyProjectileQueue.push({
+                    projectileType: bullet.projectileType,
+                    x: bullet.x / canvas.width,
+                    y: bullet.y / canvas.height,
+                    vx: bullet.vx / canvas.width,
+                    vy: bullet.vy / canvas.height,
+                    radius: bullet.radius / minDimension,
+                    targetPlayerId: bullet.targetPlayerId || null
+                });
+            }
+
+            function flushTeamEnemyProjectiles(timestamp) {
+                if (!isTeamWorldAuthority() || !teamEnemyProjectileQueue.length
+                    || timestamp - lastTeamEnemyProjectileFlushAt < 50) return;
+                const projectiles = teamEnemyProjectileQueue.splice(0, 64);
+                if (sendOnlineMessage({ type: 'team-enemy-projectiles', projectiles })) {
+                    lastTeamEnemyProjectileFlushAt = timestamp;
+                } else {
+                    teamEnemyProjectileQueue.unshift(...projectiles);
+                }
+            }
+
+            function receiveTeamEnemyProjectile(message) {
+                const config = SNIPER_PROJECTILE_CONFIG[message.projectileType];
+                if (!onlineMode || onlineMatchType !== 'team' || isTeamWorldAuthority()
+                    || message.hostId !== onlineHostId
+                    || !config || !Number.isFinite(message.x) || !Number.isFinite(message.y)
+                    || !Number.isFinite(message.vx) || !Number.isFinite(message.vy)
+                    || !Number.isFinite(message.radius)
+                    || (message.targetPlayerId !== null && typeof message.targetPlayerId !== 'string')) return;
+                const scale = Math.min(canvas.width, canvas.height);
+                bullets.push({
+                    x: message.x * canvas.width,
+                    y: message.y * canvas.height,
+                    vx: message.vx * canvas.width,
+                    vy: message.vy * canvas.height,
+                    radius: message.radius * scale,
+                    projectileType: message.projectileType,
+                    damage: config.damage,
+                    knock: config.knock,
+                    color: config.color,
+                    isRed: message.projectileType === 'red',
+                    isOrange: message.projectileType === 'orange',
+                    isPurple: message.projectileType === 'purple',
+                    isBlue: message.projectileType === 'blue',
+                    isYellowStar: message.projectileType === 'yellowStar',
+                    targetPlayerId: message.targetPlayerId || undefined
+                });
+            }
+
+            function receiveTeamEmpEffect(message) {
+                if (!onlineMode || onlineMatchType !== 'team' || message.hostId !== onlineHostId
+                    || !Number.isFinite(message.x) || !Number.isFinite(message.y)
+                    || message.x < 0 || message.x > 1 || message.y < 0 || message.y > 1) return;
+                applyTeamEmpPulseAt(message.x * canvas.width, message.y * canvas.height);
+            }
+
+            function applyTeamSniperState(message) {
+                if (!onlineMode || onlineMatchType !== 'team' || message.hostId !== onlineHostId
+                    || message.hostId === onlinePlayerId || !Array.isArray(message.snipers)
+                    || message.snipers.length > MAX_TEAM_SNIPERS) return;
+
+                const minDimension = Math.min(canvas.width, canvas.height);
+                const existingById = new Map();
+                for (const sniperSet of Object.values(TEAM_SNIPER_ARRAYS_BY_TYPE)) {
+                    for (const sniper of sniperSet) {
+                        if (typeof sniper.id === 'string') existingById.set(sniper.id, sniper);
+                    }
+                }
+
+                const nextByType = {};
+                for (const type of Object.keys(TEAM_SNIPER_ARRAYS_BY_TYPE)) nextByType[type] = [];
+                const receivedIds = new Set();
+                for (const state of message.snipers) {
+                    const sniperSet = TEAM_SNIPER_ARRAYS_BY_TYPE[state?.type];
+                    if (!sniperSet || typeof state.id !== 'string' || receivedIds.has(state.id)
+                        || !Number.isFinite(state.x) || !Number.isFinite(state.y)
+                        || !Number.isFinite(state.radius) || !Number.isFinite(state.hp)
+                        || !Number.isFinite(state.maxHp) || !Number.isFinite(state.vx)
+                        || !Number.isFinite(state.vy)) continue;
+                    receivedIds.add(state.id);
+                    const sniper = existingById.get(state.id) || { id: state.id, type: state.type };
+                    Object.assign(sniper, {
+                        x: state.x * canvas.width,
+                        y: state.y * canvas.height,
+                        radius: state.radius * minDimension,
+                        hp: state.hp,
+                        maxHp: state.maxHp,
+                        vx: state.vx * canvas.width,
+                        vy: state.vy * canvas.height,
+                        knockImpulseX: Number.isFinite(state.knockImpulseX) ? state.knockImpulseX * canvas.width : 0,
+                        knockImpulseY: Number.isFinite(state.knockImpulseY) ? state.knockImpulseY * canvas.height : 0,
+                        knockTime: Number.isFinite(state.knockTime) ? state.knockTime : 0,
+                        stunTimer: Number.isFinite(state.stunTimer) ? state.stunTimer : 0,
+                        shootTimer: Number.isFinite(state.shootTimer) ? state.shootTimer : 0,
+                        spawnProgress: Number.isFinite(state.spawnProgress) ? state.spawnProgress : 0,
+                        targetPlayerId: typeof state.targetPlayerId === 'string' ? state.targetPlayerId : null
+                    });
+                    nextByType[state.type].push(sniper);
+                }
+
+                for (const [type, sniperSet] of Object.entries(TEAM_SNIPER_ARRAYS_BY_TYPE)) {
+                    sniperSet.splice(0, sniperSet.length, ...nextByType[type]);
+                }
+            }
+
+            function sendTeamSniperState(timestamp) {
+                if (!isTeamWorldAuthority() || timestamp - lastTeamSniperSyncAt < TEAM_SNIPER_SYNC_INTERVAL_MS
+                    || !canvas.width || !canvas.height) return;
+                const minDimension = Math.min(canvas.width, canvas.height);
+                const snipers = [];
+                for (const [type, sniperSet] of Object.entries(TEAM_SNIPER_ARRAYS_BY_TYPE)) {
+                    for (const sniper of sniperSet) {
+                        if (!sniper.id) sniper.id = crypto.randomUUID();
+                        snipers.push({
+                            id: sniper.id,
+                            type,
+                            x: sniper.x / canvas.width,
+                            y: sniper.y / canvas.height,
+                            radius: sniper.radius / minDimension,
+                            hp: sniper.hp,
+                            maxHp: sniper.maxHp,
+                            vx: (sniper.vx || 0) / canvas.width,
+                            vy: (sniper.vy || 0) / canvas.height,
+                            knockImpulseX: (sniper.knockImpulseX || 0) / canvas.width,
+                            knockImpulseY: (sniper.knockImpulseY || 0) / canvas.height,
+                            knockTime: sniper.knockTime || 0,
+                            stunTimer: sniper.stunTimer || 0,
+                            shootTimer: sniper.shootTimer || 0,
+                            spawnProgress: sniper.spawnProgress || 0,
+                            targetPlayerId: onlinePlayerStates.has(sniper.targetPlayerId)
+                                ? sniper.targetPlayerId
+                                : null
+                        });
+                    }
+                }
+                if (snipers.length > MAX_TEAM_SNIPERS) return;
+                if (sendOnlineMessage({ type: 'team-sniper-state', snipers })) {
+                    lastTeamSniperSyncAt = timestamp;
+                }
             }
 
             function receiveOnlineProjectile(message) {
@@ -9164,6 +9341,22 @@
                 }
                 if (message.type === 'player-projectile') {
                     receiveOnlineProjectile(message);
+                    return;
+                }
+                if (message.type === 'team-sniper-state') {
+                    applyTeamSniperState(message);
+                    return;
+                }
+                if (message.type === 'team-enemy-projectiles') {
+                    if (Array.isArray(message.projectiles) && message.projectiles.length <= 64) {
+                        for (const projectile of message.projectiles) {
+                            receiveTeamEnemyProjectile({ ...projectile, hostId: message.hostId });
+                        }
+                    }
+                    return;
+                }
+                if (message.type === 'team-emp-effect') {
+                    receiveTeamEmpEffect(message);
                 }
             }
 
@@ -10375,6 +10568,9 @@
                 purpleTriangleSnipers.length = 0;
                 blueSnipers.length = 0;
                 yellowStarSnipers.length = 0;
+                lastTeamSniperSyncAt = 0;
+                lastTeamEnemyProjectileFlushAt = 0;
+                teamEnemyProjectileQueue.length = 0;
                 oxygenOrbs.length = 0;
                 sniperRewardOrbs.length = 0;
                 sniperRewardBurstOrbs.length = 0;
@@ -10505,7 +10701,10 @@
                 }
                 if (!savedRun) showTutorialMessage();
                 showSkullTransition(() => {
-                    if (!savedRun && onlineMatchType !== 'battle') spawnGreenSniper();
+                    if (!savedRun && onlineMatchType !== 'battle'
+                        && (!onlineMode || onlineMatchType !== 'team' || isTeamWorldAuthority())) {
+                        spawnGreenSniper();
+                    }
                     if (oxygenLoss) {
                         startTrebleFadeIn();
                         startHeartbeat();
@@ -11667,13 +11866,27 @@
                 return targets[sniperCount % targets.length];
             }
 
+            function getTeamSniperCount() {
+                return Object.values(TEAM_SNIPER_ARRAYS_BY_TYPE)
+                    .reduce((count, sniperSet) => count + sniperSet.length, 0);
+            }
+
+            function addSniper(sniperSet, type, sniper) {
+                if (onlineMode && onlineMatchType === 'team') {
+                    if (!isTeamWorldAuthority() || getTeamSniperCount() >= MAX_TEAM_SNIPERS) return;
+                    sniper.id = crypto.randomUUID();
+                }
+                sniper.type = type;
+                sniperSet.push(sniper);
+            }
+
             function spawnGreenSniper() {
                 const angle = Math.random() * Math.PI * 2;
                 const dist = Math.min(canvas.width, canvas.height) * 0.45;
                 const cx = canvas.width / 2 + Math.cos(angle) * dist;
                 const cy = canvas.height / 2 + Math.sin(angle) * dist;
                 const speed = 30 + Math.random() * 20;
-                greenSnipers.push({ x: cx, y: cy, radius: 14, shootTimer: 0, spawnProgress: 0, vx: Math.cos(angle + Math.PI / 2) * speed, vy: Math.sin(angle + Math.PI / 2) * speed, hp: SNIPER_MAX_HP.green, maxHp: SNIPER_MAX_HP.green, targetPlayerId: getNextSniperTargetPlayerId() });
+                addSniper(greenSnipers, 'green', { x: cx, y: cy, radius: 14, shootTimer: 0, spawnProgress: 0, vx: Math.cos(angle + Math.PI / 2) * speed, vy: Math.sin(angle + Math.PI / 2) * speed, hp: SNIPER_MAX_HP.green, maxHp: SNIPER_MAX_HP.green, targetPlayerId: getNextSniperTargetPlayerId() });
             }
             function spawnRedSniper() {
                 const angle = Math.random() * Math.PI * 2;
@@ -11681,7 +11894,7 @@
                 const cx = canvas.width / 2 + Math.cos(angle) * dist;
                 const cy = canvas.height / 2 + Math.sin(angle) * dist;
                 const speed = 32 + Math.random() * 18;
-                redSnipers.push({ x: cx, y: cy, radius: 14, shootTimer: 0, spawnProgress: 0, vx: Math.cos(angle + Math.PI / 2) * speed, vy: Math.sin(angle + Math.PI / 2) * speed, hp: SNIPER_MAX_HP.red, maxHp: SNIPER_MAX_HP.red, targetPlayerId: getNextSniperTargetPlayerId() });
+                addSniper(redSnipers, 'red', { x: cx, y: cy, radius: 14, shootTimer: 0, spawnProgress: 0, vx: Math.cos(angle + Math.PI / 2) * speed, vy: Math.sin(angle + Math.PI / 2) * speed, hp: SNIPER_MAX_HP.red, maxHp: SNIPER_MAX_HP.red, targetPlayerId: getNextSniperTargetPlayerId() });
             }
             function spawnOrangeSniper() {
                 const angle = Math.random() * Math.PI * 2;
@@ -11689,7 +11902,7 @@
                 const cx = canvas.width / 2 + Math.cos(angle) * dist;
                 const cy = canvas.height / 2 + Math.sin(angle) * dist;
                 const speed = 34 + Math.random() * 20;
-                orangeSnipers.push({ x: cx, y: cy, radius: 14, shootTimer: 0, spawnProgress: 0, vx: Math.cos(angle + Math.PI / 2) * speed, vy: Math.sin(angle + Math.PI / 2) * speed, hp: SNIPER_MAX_HP.orange, maxHp: SNIPER_MAX_HP.orange, targetPlayerId: getNextSniperTargetPlayerId() });
+                addSniper(orangeSnipers, 'orange', { x: cx, y: cy, radius: 14, shootTimer: 0, spawnProgress: 0, vx: Math.cos(angle + Math.PI / 2) * speed, vy: Math.sin(angle + Math.PI / 2) * speed, hp: SNIPER_MAX_HP.orange, maxHp: SNIPER_MAX_HP.orange, targetPlayerId: getNextSniperTargetPlayerId() });
             }
             function spawnPurpleTriangleSniper() {
                 const angle = Math.random() * Math.PI * 2;
@@ -11697,7 +11910,7 @@
                 const cx = canvas.width / 2 + Math.cos(angle) * dist;
                 const cy = canvas.height / 2 + Math.sin(angle) * dist;
                 const speed = 22 + Math.random() * 14;
-                purpleTriangleSnipers.push({ x: cx, y: cy, radius: 16, shootTimer: 0, spawnProgress: 0, vx: Math.cos(angle + Math.PI / 2) * speed, vy: Math.sin(angle + Math.PI / 2) * speed, hp: SNIPER_MAX_HP.purpleTriangle, maxHp: SNIPER_MAX_HP.purpleTriangle, targetPlayerId: getNextSniperTargetPlayerId() });
+                addSniper(purpleTriangleSnipers, 'purpleTriangle', { x: cx, y: cy, radius: 16, shootTimer: 0, spawnProgress: 0, vx: Math.cos(angle + Math.PI / 2) * speed, vy: Math.sin(angle + Math.PI / 2) * speed, hp: SNIPER_MAX_HP.purpleTriangle, maxHp: SNIPER_MAX_HP.purpleTriangle, targetPlayerId: getNextSniperTargetPlayerId() });
             }
             function spawnBlueSniper() {
                 const angle = Math.random() * Math.PI * 2;
@@ -11705,7 +11918,7 @@
                 const cx = canvas.width / 2 + Math.cos(angle) * dist;
                 const cy = canvas.height / 2 + Math.sin(angle) * dist;
                 const speed = 26 + Math.random() * 15;
-                blueSnipers.push({ x: cx, y: cy, radius: 17, shootTimer: 0, spawnProgress: 0, vx: Math.cos(angle + Math.PI / 2) * speed, vy: Math.sin(angle + Math.PI / 2) * speed, hp: SNIPER_MAX_HP.blue, maxHp: SNIPER_MAX_HP.blue, targetPlayerId: getNextSniperTargetPlayerId() });
+                addSniper(blueSnipers, 'blue', { x: cx, y: cy, radius: 17, shootTimer: 0, spawnProgress: 0, vx: Math.cos(angle + Math.PI / 2) * speed, vy: Math.sin(angle + Math.PI / 2) * speed, hp: SNIPER_MAX_HP.blue, maxHp: SNIPER_MAX_HP.blue, targetPlayerId: getNextSniperTargetPlayerId() });
             }
             function spawnYellowStarSniper() {
                 const angle = Math.random() * Math.PI * 2;
@@ -11713,7 +11926,7 @@
                 const cx = canvas.width / 2 + Math.cos(angle) * dist;
                 const cy = canvas.height / 2 + Math.sin(angle) * dist;
                 const speed = 24 + Math.random() * 12;
-                yellowStarSnipers.push({ x: cx, y: cy, radius: 19, shootTimer: 0, spawnProgress: 0, vx: Math.cos(angle + Math.PI / 2) * speed, vy: Math.sin(angle + Math.PI / 2) * speed, hp: SNIPER_MAX_HP.yellowStar, maxHp: SNIPER_MAX_HP.yellowStar, targetPlayerId: getNextSniperTargetPlayerId() });
+                addSniper(yellowStarSnipers, 'yellowStar', { x: cx, y: cy, radius: 19, shootTimer: 0, spawnProgress: 0, vx: Math.cos(angle + Math.PI / 2) * speed, vy: Math.sin(angle + Math.PI / 2) * speed, hp: SNIPER_MAX_HP.yellowStar, maxHp: SNIPER_MAX_HP.yellowStar, targetPlayerId: getNextSniperTargetPlayerId() });
             }
             function spawnOxygenOrb() {
                 const margin = 40;
@@ -11766,15 +11979,7 @@
             }
 
             function spawnBullet(sx, sy, projectileType = 'green', targetPlayerId) {
-                const palette = {
-                    green: { speed: 260, radius: 6, damage: 5, knock: 260, color: '#00ff66' },
-                    red: { speed: 300, radius: 6, damage: 12, knock: 340, color: '#ff0033' },
-                    orange: { speed: 330, radius: 6, damage: 9, knock: 300, color: '#ff9f1a' },
-                    purple: { speed: 320, radius: 8, damage: 0, knock: 520, color: '#a855f7' },
-                    blue: { speed: 240, radius: 12, damage: 0, knock: 3600, color: '#1d9bf0' },
-                    yellowStar: { speed: 230, radius: 7, damage: 0, knock: 420, color: '#ffe066' }
-                };
-                const cfg = palette[projectileType] || palette.green;
+                const cfg = SNIPER_PROJECTILE_CONFIG[projectileType] || SNIPER_PROJECTILE_CONFIG.green;
                 const target = targetPlayerId
                     ? getSniperTargetPosition({ x: sx, y: sy, targetPlayerId })
                     : getNearestSniperTarget(sx, sy);
@@ -11783,7 +11988,7 @@
                 const len = Math.hypot(dx, dy) || 1;
                 const vx = (dx / len) * cfg.speed;
                 const vy = (dy / len) * cfg.speed;
-                bullets.push({
+                const bullet = {
                     x: sx,
                     y: sy,
                     vx,
@@ -11799,7 +12004,9 @@
                     isBlue: projectileType === 'blue',
                     isYellowStar: projectileType === 'yellowStar',
                     targetPlayerId: target.id
-                });
+                };
+                bullets.push(bullet);
+                broadcastTeamEnemyProjectile(bullet);
                 playSniperShotSound(projectileType);
             }
 
@@ -11809,7 +12016,7 @@
                     const speed = 230;
                     const xVel = Math.cos(angle) * speed;
                     const yVel = Math.sin(angle) * speed;
-                    bullets.push({
+                    const bullet = {
                         x: sx,
                         y: sy,
                         vx: xVel,
@@ -11824,7 +12031,9 @@
                         isPurple: false,
                         isBlue: false,
                         isYellowStar: true
-                    });
+                    };
+                    bullets.push(bullet);
+                    broadcastTeamEnemyProjectile(bullet);
                 }
             }
 
@@ -12498,6 +12707,18 @@
             function triggerEmpPulse() {
                 if (!running || paused || dead || onlineMatchType === 'battle' || touchDeathActive || empCooldown > 0) return;
                 empCooldown = 25;
+                if (onlineMode && onlineMatchType === 'team') {
+                    if (isTeamWorldAuthority()) {
+                        const x = player.x / canvas.width;
+                        const y = player.y / canvas.height;
+                        applyTeamEmpPulseAt(player.x, player.y);
+                        sendOnlineMessage({ type: 'team-emp-effect', x, y });
+                    } else {
+                        sendOnlineMessage({ type: 'team-emp-request' });
+                    }
+                    updateAbilityUI();
+                    return;
+                }
                 empScreenTimer = 0.42;
                 const pulseRadius = 360;
                 const enemySets = [greenSnipers, redSnipers, orangeSnipers, purpleTriangleSnipers, blueSnipers, yellowStarSnipers];
@@ -12523,6 +12744,36 @@
                 abilityScreenFx.classList.add('emp-active');
                 playEmpPulseSound();
                 updateAbilityUI();
+            }
+
+            function applyTeamEmpPulseAt(x, y) {
+                const pulseRadius = 360;
+                const enemySets = [greenSnipers, redSnipers, orangeSnipers, purpleTriangleSnipers, blueSnipers, yellowStarSnipers];
+                for (const enemySet of enemySets) {
+                    for (const enemy of enemySet) {
+                        if (isTeamWorldAuthority()
+                            && Math.hypot(enemy.x - x, enemy.y - y) <= pulseRadius + enemy.radius) {
+                            enemy.stunTimer = 30;
+                            enemy.vx = 0;
+                            enemy.vy = 0;
+                        }
+                        if (Math.hypot(enemy.x - x, enemy.y - y) <= pulseRadius + enemy.radius) {
+                            spawnExplosionEffect(enemy.x, enemy.y, '#00eaff', 10);
+                        }
+                    }
+                }
+                for (let i = bullets.length - 1; i >= 0; i--) {
+                    const bullet = bullets[i];
+                    if (!bullet.playerShot && Math.hypot(bullet.x - x, bullet.y - y) <= pulseRadius) {
+                        spawnExplosionEffect(bullet.x, bullet.y, '#68f7ff', 5);
+                        bullets.splice(i, 1);
+                    }
+                }
+                empScreenTimer = 0.42;
+                shockwaves.push({ x, y, radius: 14, startRadius: 14, maxRadius: pulseRadius, life: 0.9, maxLife: 0.9, color: '#00dfff' });
+                shockwaves.push({ x, y, radius: 6, startRadius: 6, maxRadius: pulseRadius * 0.82, life: 0.68, maxLife: 0.68, color: '#a9ffff' });
+                abilityScreenFx.classList.add('emp-active');
+                playEmpPulseSound();
             }
 
             function triggerPhaseShift() {
@@ -12589,14 +12840,16 @@
                     { enemies: blueSnipers, color: '#1d9bf0', rewardValue: SNIPER_ORB_VALUES_BY_ARRAY.get(blueSnipers) },
                     { enemies: yellowStarSnipers, color: '#facc15', rewardValue: SNIPER_ORB_VALUES_BY_ARRAY.get(yellowStarSnipers) }
                 ];
-                for (const { enemies: enemySet, color, rewardValue } of enemySets) {
-                    for (let i = enemySet.length - 1; i >= 0; i--) {
-                        const enemy = enemySet[i];
-                        if (Math.hypot(enemy.x - x, enemy.y - y) <= explosionRadius + enemy.radius) {
-                            spawnSniperFragments(enemy.x, enemy.y, enemy.radius, color);
-                            spawnSniperRewardOrb(enemy, rewardValue);
-                            enemySet.splice(i, 1);
-                            destroyed++;
+                if (onlineMatchType !== 'team' || isTeamWorldAuthority()) {
+                    for (const { enemies: enemySet, color, rewardValue } of enemySets) {
+                        for (let i = enemySet.length - 1; i >= 0; i--) {
+                            const enemy = enemySet[i];
+                            if (Math.hypot(enemy.x - x, enemy.y - y) <= explosionRadius + enemy.radius) {
+                                spawnSniperFragments(enemy.x, enemy.y, enemy.radius, color);
+                                spawnSniperRewardOrb(enemy, rewardValue);
+                                enemySet.splice(i, 1);
+                                destroyed++;
+                            }
                         }
                     }
                 }
@@ -13544,84 +13797,86 @@
                         spawnOxygenOrb();
                     }
 
-                    greenSpawnTimer += dt;
-                    redSpawnTimer += dt;
-                    orangeSpawnTimer += dt;
-                    purpleSpawnTimer += dt;
-                    blueSpawnTimer += dt;
-                    yellowSpawnTimer += dt;
-                    if (greenSpawnTimer >= SNIPER_SPAWN_INTERVALS.green) {
-                        greenSpawnTimer -= SNIPER_SPAWN_INTERVALS.green;
-                        spawnGreenSniper();
-                    }
-                    if (redSpawnTimer >= SNIPER_SPAWN_INTERVALS.red) {
-                        redSpawnTimer -= SNIPER_SPAWN_INTERVALS.red;
-                        spawnRedSniper();
-                    }
-                    if (orangeSpawnTimer >= SNIPER_SPAWN_INTERVALS.orange) {
-                        orangeSpawnTimer -= SNIPER_SPAWN_INTERVALS.orange;
-                        spawnOrangeSniper();
-                    }
-                    if (purpleSpawnTimer >= SNIPER_SPAWN_INTERVALS.purpleTriangle) {
-                        purpleSpawnTimer -= SNIPER_SPAWN_INTERVALS.purpleTriangle;
-                        spawnPurpleTriangleSniper();
-                    }
-                    if (blueSpawnTimer >= SNIPER_SPAWN_INTERVALS.blue) {
-                        blueSpawnTimer -= SNIPER_SPAWN_INTERVALS.blue;
-                        spawnBlueSniper();
-                    }
-                    if (yellowSpawnTimer >= SNIPER_SPAWN_INTERVALS.yellowStar) {
-                        yellowSpawnTimer -= SNIPER_SPAWN_INTERVALS.yellowStar;
-                        spawnYellowStarSniper();
-                    }
-                    updateEnemyMovement(dt);
+                    if (!onlineMode || onlineMatchType !== 'team' || isTeamWorldAuthority()) {
+                        greenSpawnTimer += dt;
+                        redSpawnTimer += dt;
+                        orangeSpawnTimer += dt;
+                        purpleSpawnTimer += dt;
+                        blueSpawnTimer += dt;
+                        yellowSpawnTimer += dt;
+                        if (greenSpawnTimer >= SNIPER_SPAWN_INTERVALS.green) {
+                            greenSpawnTimer -= SNIPER_SPAWN_INTERVALS.green;
+                            spawnGreenSniper();
+                        }
+                        if (redSpawnTimer >= SNIPER_SPAWN_INTERVALS.red) {
+                            redSpawnTimer -= SNIPER_SPAWN_INTERVALS.red;
+                            spawnRedSniper();
+                        }
+                        if (orangeSpawnTimer >= SNIPER_SPAWN_INTERVALS.orange) {
+                            orangeSpawnTimer -= SNIPER_SPAWN_INTERVALS.orange;
+                            spawnOrangeSniper();
+                        }
+                        if (purpleSpawnTimer >= SNIPER_SPAWN_INTERVALS.purpleTriangle) {
+                            purpleSpawnTimer -= SNIPER_SPAWN_INTERVALS.purpleTriangle;
+                            spawnPurpleTriangleSniper();
+                        }
+                        if (blueSpawnTimer >= SNIPER_SPAWN_INTERVALS.blue) {
+                            blueSpawnTimer -= SNIPER_SPAWN_INTERVALS.blue;
+                            spawnBlueSniper();
+                        }
+                        if (yellowSpawnTimer >= SNIPER_SPAWN_INTERVALS.yellowStar) {
+                            yellowSpawnTimer -= SNIPER_SPAWN_INTERVALS.yellowStar;
+                            spawnYellowStarSniper();
+                        }
+                        updateEnemyMovement(dt);
 
-                    for (const s of greenSnipers) {
-                        if (s.stunTimer > 0 || phaseShiftTimer > 0) continue;
-                        s.shootTimer += dt;
-                        if (s.shootTimer >= 1) {
-                            s.shootTimer -= 1;
-                            spawnBullet(s.x, s.y, 'green', s.targetPlayerId);
+                        for (const s of greenSnipers) {
+                            if (s.stunTimer > 0 || phaseShiftTimer > 0) continue;
+                            s.shootTimer += dt;
+                            if (s.shootTimer >= 1) {
+                                s.shootTimer -= 1;
+                                spawnBullet(s.x, s.y, 'green', s.targetPlayerId);
+                            }
                         }
-                    }
-                    for (const s of redSnipers) {
-                        if (s.stunTimer > 0 || phaseShiftTimer > 0) continue;
-                        s.shootTimer += dt;
-                        if (s.shootTimer >= 1) {
-                            s.shootTimer -= 1;
-                            spawnBullet(s.x, s.y, 'red', s.targetPlayerId);
+                        for (const s of redSnipers) {
+                            if (s.stunTimer > 0 || phaseShiftTimer > 0) continue;
+                            s.shootTimer += dt;
+                            if (s.shootTimer >= 1) {
+                                s.shootTimer -= 1;
+                                spawnBullet(s.x, s.y, 'red', s.targetPlayerId);
+                            }
                         }
-                    }
-                    for (const s of orangeSnipers) {
-                        if (s.stunTimer > 0 || phaseShiftTimer > 0) continue;
-                        s.shootTimer += dt;
-                        if (s.shootTimer >= 0.1) {
-                            s.shootTimer -= 0.1;
-                            spawnBullet(s.x, s.y, 'orange', s.targetPlayerId);
+                        for (const s of orangeSnipers) {
+                            if (s.stunTimer > 0 || phaseShiftTimer > 0) continue;
+                            s.shootTimer += dt;
+                            if (s.shootTimer >= 0.1) {
+                                s.shootTimer -= 0.1;
+                                spawnBullet(s.x, s.y, 'orange', s.targetPlayerId);
+                            }
                         }
-                    }
-                    for (const s of purpleTriangleSnipers) {
-                        if (s.stunTimer > 0 || phaseShiftTimer > 0) continue;
-                        s.shootTimer += dt;
-                        if (s.shootTimer >= 3) {
-                            s.shootTimer -= 3;
-                            spawnBullet(s.x, s.y, 'purple', s.targetPlayerId);
+                        for (const s of purpleTriangleSnipers) {
+                            if (s.stunTimer > 0 || phaseShiftTimer > 0) continue;
+                            s.shootTimer += dt;
+                            if (s.shootTimer >= 3) {
+                                s.shootTimer -= 3;
+                                spawnBullet(s.x, s.y, 'purple', s.targetPlayerId);
+                            }
                         }
-                    }
-                    for (const s of blueSnipers) {
-                        if (s.stunTimer > 0 || phaseShiftTimer > 0) continue;
-                        s.shootTimer += dt;
-                        if (s.shootTimer >= 5) {
-                            s.shootTimer -= 5;
-                            spawnBullet(s.x, s.y, 'blue', s.targetPlayerId);
+                        for (const s of blueSnipers) {
+                            if (s.stunTimer > 0 || phaseShiftTimer > 0) continue;
+                            s.shootTimer += dt;
+                            if (s.shootTimer >= 5) {
+                                s.shootTimer -= 5;
+                                spawnBullet(s.x, s.y, 'blue', s.targetPlayerId);
+                            }
                         }
-                    }
-                    for (const s of yellowStarSnipers) {
-                        if (s.stunTimer > 0 || phaseShiftTimer > 0) continue;
-                        s.shootTimer += dt;
-                        if (s.shootTimer >= 2) {
-                            s.shootTimer -= 2;
-                            spawnYellowStarBurst(s.x, s.y);
+                        for (const s of yellowStarSnipers) {
+                            if (s.stunTimer > 0 || phaseShiftTimer > 0) continue;
+                            s.shootTimer += dt;
+                            if (s.shootTimer >= 2) {
+                                s.shootTimer -= 2;
+                                spawnYellowStarBurst(s.x, s.y);
+                            }
                         }
                     }
                 }
@@ -13929,68 +14184,70 @@
                                     enemy.y,
                                     b.radius + enemy.radius
                                 )) {
-                                    const dx = enemy.x - b.x;
-                                    const dy = enemy.y - b.y;
-                                    const len = Math.hypot(dx, dy) || 1;
-                                    const force = 120;
-                                    const pushX = (dx / len) * force;
-                                    const pushY = (dy / len) * force;
-                                    enemy.knockImpulseX = pushX;
-                                    enemy.knockImpulseY = pushY;
-                                    enemy.knockTime = 0;
-                                    enemy.vx = pushX;
-                                    enemy.vy = pushY;
-                                    const damage = Number.isFinite(b.damage) && b.damage > 0 ? b.damage : 1;
-                                    enemy.hp = Math.max(0, (Number.isFinite(enemy.hp) ? enemy.hp : 1) - damage);
-                                    const previousDamageNumber = damageNumbers.find(number =>
-                                        number.target === enemy && elapsedGameTime - number.lastHitTime < 0.75
-                                    );
-                                    if (previousDamageNumber) {
-                                        previousDamageNumber.totalDamage += damage;
-                                        previousDamageNumber.text = `-${previousDamageNumber.totalDamage}`;
-                                        previousDamageNumber.lastHitTime = elapsedGameTime;
-                                        previousDamageNumber.life = previousDamageNumber.maxLife;
-                                        previousDamageNumber.x = enemy.x;
-                                        previousDamageNumber.y = Math.max(22, enemy.y - enemy.radius - 8);
-                                    } else {
-                                        damageNumbers.push({
-                                            target: enemy,
-                                            x: enemy.x,
-                                            y: Math.max(22, enemy.y - enemy.radius - 8),
-                                            vx: (Math.random() - 0.5) * 8,
-                                            vy: -52,
-                                            text: `-${damage}`,
-                                            totalDamage: damage,
-                                            lastHitTime: elapsedGameTime,
-                                            color,
-                                            life: 0.75,
-                                            maxLife: 0.75
-                                        });
-                                    }
-                                    if (enemy.hp <= 0) {
-                                        spawnSniperRewardOrb(enemy, rewardValue);
-                                        spawnSniperFragments(enemy.x, enemy.y, enemy.radius, color);
-                                        shockwaves.push({
-                                            x: enemy.x,
-                                            y: enemy.y,
-                                            radius: 2,
-                                            startRadius: 2,
-                                            maxRadius: enemy.radius * 3,
-                                            life: 0.36,
-                                            maxLife: 0.36,
-                                            color
-                                        });
-                                        shockwaves.push({
-                                            x: enemy.x,
-                                            y: enemy.y,
-                                            radius: 1,
-                                            startRadius: 1,
-                                            maxRadius: enemy.radius * 2,
-                                            life: 0.24,
-                                            maxLife: 0.24,
-                                            color: '#ffffff'
-                                        });
-                                        enemySet.splice(j, 1);
+                                    if (onlineMatchType !== 'team' || isTeamWorldAuthority()) {
+                                        const dx = enemy.x - b.x;
+                                        const dy = enemy.y - b.y;
+                                        const len = Math.hypot(dx, dy) || 1;
+                                        const force = 120;
+                                        const pushX = (dx / len) * force;
+                                        const pushY = (dy / len) * force;
+                                        enemy.knockImpulseX = pushX;
+                                        enemy.knockImpulseY = pushY;
+                                        enemy.knockTime = 0;
+                                        enemy.vx = pushX;
+                                        enemy.vy = pushY;
+                                        const damage = Number.isFinite(b.damage) && b.damage > 0 ? b.damage : 1;
+                                        enemy.hp = Math.max(0, (Number.isFinite(enemy.hp) ? enemy.hp : 1) - damage);
+                                        const previousDamageNumber = damageNumbers.find(number =>
+                                            number.target === enemy && elapsedGameTime - number.lastHitTime < 0.75
+                                        );
+                                        if (previousDamageNumber) {
+                                            previousDamageNumber.totalDamage += damage;
+                                            previousDamageNumber.text = `-${previousDamageNumber.totalDamage}`;
+                                            previousDamageNumber.lastHitTime = elapsedGameTime;
+                                            previousDamageNumber.life = previousDamageNumber.maxLife;
+                                            previousDamageNumber.x = enemy.x;
+                                            previousDamageNumber.y = Math.max(22, enemy.y - enemy.radius - 8);
+                                        } else {
+                                            damageNumbers.push({
+                                                target: enemy,
+                                                x: enemy.x,
+                                                y: Math.max(22, enemy.y - enemy.radius - 8),
+                                                vx: (Math.random() - 0.5) * 8,
+                                                vy: -52,
+                                                text: `-${damage}`,
+                                                totalDamage: damage,
+                                                lastHitTime: elapsedGameTime,
+                                                color,
+                                                life: 0.75,
+                                                maxLife: 0.75
+                                            });
+                                        }
+                                        if (enemy.hp <= 0) {
+                                            spawnSniperRewardOrb(enemy, rewardValue);
+                                            spawnSniperFragments(enemy.x, enemy.y, enemy.radius, color);
+                                            shockwaves.push({
+                                                x: enemy.x,
+                                                y: enemy.y,
+                                                radius: 2,
+                                                startRadius: 2,
+                                                maxRadius: enemy.radius * 3,
+                                                life: 0.36,
+                                                maxLife: 0.36,
+                                                color
+                                            });
+                                            shockwaves.push({
+                                                x: enemy.x,
+                                                y: enemy.y,
+                                                radius: 1,
+                                                startRadius: 1,
+                                                maxRadius: enemy.radius * 2,
+                                                life: 0.24,
+                                                maxLife: 0.24,
+                                                color: '#ffffff'
+                                            });
+                                            enemySet.splice(j, 1);
+                                        }
                                     }
                                     hitEnemy = true;
                                     break;
@@ -14082,6 +14339,8 @@
                 drawPlayer(dt);
                 drawRemotePlayers();
                 sendOnlinePlayerState(timestamp);
+                flushTeamEnemyProjectiles(timestamp);
+                sendTeamSniperState(timestamp);
                 drawDebris(dt);
                 drawDamageNumbers(dt);
                 drawSniperOrbRewardPopups(dt);

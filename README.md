@@ -175,11 +175,11 @@ Choose **Play → Online**, then pick a mode and a size. Matches start once ever
 
 ### Team mode (co-op)
 
-Team matches keep the co-op rules: each player runs an independent game world, while **oxygen and the survival timer are shared** by the whole room. If the shared oxygen runs out, the team suffers together.
+Team matches keep the co-op rules, with **oxygen and the survival timer shared** by the whole room. Sniper spawns remain random, but the host controls their shared positions, health, knockback, and firing so teammates see the same enemy state. If the shared oxygen runs out, the team suffers together.
 
 - Team sizes range from **1+1 through 1+4**.
 - Teammates appear as purple and blue avatars.
-- Your shots appear **white to you** and **blue to other players**. They can hit snipers along their path in each player's local world. Grenades are relayed to teammates too.
+- Your shots appear **white to you** and **blue to other players**. Player shots are relayed to the host, which applies sniper damage and knockback to the shared world. Grenades and EMP effects are relayed to teammates too.
 - Snipers keep a **fixed target assignment** per connected player. Visible target lines are hidden, and a sniper retargets if its assigned player leaves.
 - Only the room host can restart after a defeat.
 
@@ -201,6 +201,7 @@ Battle matches are competitive shootouts.
 - **There is no pause in online matches.** The pause button, `Esc`, and controller pause buttons are disabled so everyone stays in sync.
 - Leaving a match mid-game returns you to the main menu. If the connection drops, you'll see a notice and be taken back to the menu.
 - Matchmaking can be cancelled at any time while searching.
+- Account admins can use `/adminhelp`, `/status`, `/players`, `/room`, `/snipers`, and `/announce message` in online room chat. These commands do not grant combat advantages.
 
 ---
 
