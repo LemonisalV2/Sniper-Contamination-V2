@@ -4387,7 +4387,8 @@
 
                     <div id="accountSignedIn" class="hidden">
                         <div id="accountWelcome" class="menuActionStatus"></div>
-                        <button id="btnOpenAdminConsole" class="btn btnNeonGreen hidden" type="button">
+                        <button id="btnOpenAdminConsole" class="btn btnNeonGreen hidden" type="button"
+                            data-icon="shield">
                             <span class="buttonLabel">Admin Console</span>
                         </button>
                         <button id="btnAccountLogout" class="btn btnNeonRed" type="button"><span
@@ -4408,8 +4409,10 @@
                         <input id="adminAccountUsername" class="accountInput" type="text" minlength="3" maxlength="20"
                             autocomplete="off" placeholder="3–20 characters" />
                         <div class="adminConsoleActions">
-                            <button id="btnGrantAdmin" class="btn btnNeonGreen" type="button">Grant admin</button>
-                            <button id="btnRefreshAdmins" class="btn btnBlue" type="button">Refresh list</button>
+                            <button id="btnGrantAdmin" class="btn btnNeonGreen" type="button" data-icon="shield">Grant
+                                admin</button>
+                            <button id="btnRefreshAdmins" class="btn btnBlue" type="button" data-icon="reset">Refresh
+                                list</button>
                         </div>
                         <div id="adminConsoleStatus" class="adminConsoleStatus" aria-live="polite"></div>
                         <div id="adminAccountList" aria-live="polite"></div>
@@ -4419,7 +4422,7 @@
                         <p class="adminConsoleCommands">/adminhelp · /status · /announce message · /players · /room
                         </p>
                     </div>
-                    <button id="btnCloseAdminConsole" class="btn btnNeonGrey" type="button">Close</button>
+                    <button id="btnCloseAdminConsole" class="btn btnNeonGrey" type="button" data-icon="close">Close</button>
                 </div>
             </div>
             <div id="onlineLobbyOverlay" class="menuActionOverlay hidden" aria-hidden="true">
@@ -9417,9 +9420,15 @@
                 onlinePingRequests.clear();
                 updateNetworkStatus();
                 try {
-                    const useRenderSocket = window.location.protocol !== 'file:'
-                        && window.location.hostname.toLowerCase().endsWith('.onrender.com');
-                    const socketUrl = useRenderSocket
+                    const hostname = window.location.hostname.toLowerCase();
+                    const useAppSocket = window.location.protocol !== 'file:' && (
+                        hostname.endsWith('.onrender.com')
+                        || hostname === 'localhost'
+                        || hostname === '127.0.0.1'
+                        || hostname === '::1'
+                        || hostname === '[::1]'
+                    );
+                    const socketUrl = useAppSocket
                         ? `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/multiplayer`
                         : 'wss://sniper-contamination-server.lemonisalgd-86.workers.dev/multiplayer';
                     const socket = new WebSocket(socketUrl);
@@ -9439,7 +9448,7 @@
                         onlinePingInterval = setInterval(sendOnlinePing, 2000);
                         try {
                             let tokenData = null;
-                            if (!useRenderSocket) {
+                            if (!useAppSocket) {
                                 try {
                                     const tokenResponse = await fetchWithTimeout('/api/multiplayer-token', {
                                         method: 'GET',
@@ -10201,6 +10210,7 @@
                     const revokeButton = document.createElement('button');
                     revokeButton.type = 'button';
                     revokeButton.className = 'btn btnNeonRed';
+                    revokeButton.dataset.icon = 'close';
                     revokeButton.textContent = 'Revoke';
                     revokeButton.addEventListener('click', () => changeAdminAccess('revoke', account.username));
                     row.append(identity, revokeButton);

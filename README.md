@@ -105,7 +105,7 @@ $env:PORT = 8080
 npm.cmd start
 ```
 
-On Render, the multiplayer client connects to the app's same-origin `/multiplayer` WebSocket, which uses the signed-in session cookie for chat identity. Other hosts use the deployed Cloudflare Worker over `wss://sniper-contamination-server.lemonisalgd-86.workers.dev/multiplayer`. If you self-host multiplayer, point the client at your WebSocket server and make sure your proxy forwards WebSocket upgrades for `/multiplayer`.
+On Render and localhost, the multiplayer client connects to the app's same-origin `/multiplayer` WebSocket; on Render, the server uses the signed-in session cookie for chat identity. Other hosts use the deployed Cloudflare Worker over `wss://sniper-contamination-server.lemonisalgd-86.workers.dev/multiplayer`. If you self-host multiplayer, point the client at your WebSocket server and make sure your proxy forwards WebSocket upgrades for `/multiplayer`.
 
 The game server supports **up to ten players in a match**.
 
