@@ -1,10 +1,8 @@
 var __defProp = Object.defineProperty;
 var __name = (target, value) => __defProp(target, "name", { value, configurable: true });
 
-// cloudflare-server/src/index.js
+// src/index.js
 import { DurableObject } from "cloudflare:workers";
-var __defProp2 = Object.defineProperty;
-var __name2 = /* @__PURE__ */ __name((target, value) => __defProp2(target, "name", { value, configurable: true }), "__name");
 var MAX_PLAYERS = 10;
 var BATTLE_MAX_ROUND_WINS = 5;
 var BATTLE_HIT_DAMAGE = 1;
@@ -12,10 +10,9 @@ var BATTLE_HIT_COOLDOWN_MS = 50;
 var GAME_UPDATE_INTERVAL_MS = 1e3;
 var ROOM_CODE_CHARACTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 function createInitialState() {
-  return { queues: {}, rooms: {} };
+  return { queues: {}, rooms: {}, admins: {} };
 }
 __name(createInitialState, "createInitialState");
-__name2(createInitialState, "createInitialState");
 function createPlayer() {
   return {
     id: crypto.randomUUID(),
@@ -39,7 +36,6 @@ function createPlayer() {
   };
 }
 __name(createPlayer, "createPlayer");
-__name2(createPlayer, "createPlayer");
 function playersIn(room) {
   return room.playerIds.map((id) => room.players[id]).filter(Boolean).map((player) => ({
     id: player.id,
@@ -61,7 +57,6 @@ function playersIn(room) {
   }));
 }
 __name(playersIn, "playersIn");
-__name2(playersIn, "playersIn");
 function battlePlayersIn(room) {
   return Object.values(room.battleRoster || {}).map((player) => ({
     id: player.id,
@@ -83,7 +78,6 @@ function battlePlayersIn(room) {
   }));
 }
 __name(battlePlayersIn, "battlePlayersIn");
-__name2(battlePlayersIn, "battlePlayersIn");
 function oxygenState(room) {
   return {
     type: "oxygen-update",
@@ -94,7 +88,6 @@ function oxygenState(room) {
   };
 }
 __name(oxygenState, "oxygenState");
-__name2(oxygenState, "oxygenState");
 function distanceToSegmentSquared(px, py, x1, y1, x2, y2) {
   const dx = x2 - x1;
   const dy = y2 - y1;
@@ -112,7 +105,6 @@ function distanceToSegmentSquared(px, py, x1, y1, x2, y2) {
   return ox * ox + oy * oy;
 }
 __name(distanceToSegmentSquared, "distanceToSegmentSquared");
-__name2(distanceToSegmentSquared, "distanceToSegmentSquared");
 function battleShotCanHitTarget(shot, targetX, targetY, radius) {
   const aspectRatio = Number.isFinite(shot.aspectRatio) ? shot.aspectRatio : 1;
   const scaleX = Math.max(1, aspectRatio);
@@ -154,7 +146,6 @@ function battleShotCanHitTarget(shot, targetX, targetY, radius) {
   return false;
 }
 __name(battleShotCanHitTarget, "battleShotCanHitTarget");
-__name2(battleShotCanHitTarget, "battleShotCanHitTarget");
 function createRoomCode(existingRooms) {
   let code;
   do {
@@ -167,18 +158,16 @@ function createRoomCode(existingRooms) {
   return code;
 }
 __name(createRoomCode, "createRoomCode");
-__name2(createRoomCode, "createRoomCode");
 var GameServer = class extends DurableObject {
   static {
     __name(this, "GameServer");
   }
-  static {
-    __name2(this, "GameServer");
-  }
   constructor(ctx, env) {
     super(ctx, env);
+    this.env = env;
     this.ready = ctx.blockConcurrencyWhile(async () => {
       this.data = await ctx.storage.get("gameState") ?? createInitialState();
+      this.data.admins ??= {};
     });
   }
   async save() {
@@ -192,6 +181,21 @@ var GameServer = class extends DurableObject {
       ...this.getAttachment(socket),
       ...changes
     });
+  }
+  getAccountRole(socket) {
+    const accountId = this.getAttachment(socket).accountId;
+    if (!accountId) return "player";
+
+    if (
+      typeof this.env.OWNER_ACCOUNT_ID === "string" &&
+      accountId === this.env.OWNER_ACCOUNT_ID
+    ) {
+      return "owner";
+    }
+
+    return this.data.admins?.[accountId] === "standard"
+      ? "admin"
+      : "player";
   }
   getSocket(playerId) {
     return this.ctx.getWebSockets().find(
@@ -222,28 +226,141 @@ var GameServer = class extends DurableObject {
       playerId: attachment.playerId
     };
   }
+  async handleAuthenticate(socket, message) {
+    const attachment = this.getAttachment(socket);
+
+    if (attachment.authAttempted) {
+      this.send(socket, { type: "authenticated", success: false, reason: "duplicate_attempt" });
+      return;
+    }
+
+    this.updateAttachment(socket, { authAttempted: true });
+
+    if (attachment.queueKey || attachment.roomCode) {
+      this.send(socket, {
+        type: "authenticated",
+        success: false,
+        reason: "socket_already_in_use"
+      });
+      return;
+    }
+
+    const secret = this.env.MULTIPLAYER_TOKEN_SECRET;
+    const token = message.token;
+
+    if (
+      typeof secret !== "string" ||
+      new TextEncoder().encode(secret).length < 32 ||
+      typeof token !== "string" ||
+      token.length > 2048
+    ) {
+      this.send(socket, { type: "authenticated", success: false, reason: "configuration_or_token" });
+      return;
+    }
+
+    try {
+      const parts = token.split(".");
+      if (parts.length !== 2) throw new Error("Invalid token");
+
+      const decodeBase64Url = (value) => {
+        const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+        const padded = normalized + "=".repeat((4 - normalized.length % 4) % 4);
+        const binary = atob(padded);
+        return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+      };
+
+      const payloadBytes = decodeBase64Url(parts[0]);
+      const signatureBytes = decodeBase64Url(parts[1]);
+      const payload = JSON.parse(new TextDecoder().decode(payloadBytes));
+
+      const key = await crypto.subtle.importKey(
+        "raw",
+        new TextEncoder().encode(secret),
+        { name: "HMAC", hash: "SHA-256" },
+        false,
+        ["verify"]
+      );
+
+      const validSignature = await crypto.subtle.verify(
+        "HMAC",
+        key,
+        signatureBytes,
+        new TextEncoder().encode(parts[0])
+      );
+
+      const now = Math.floor(Date.now() / 1000);
+      const validPayload =
+        payload &&
+        payload.iss === "sniper-contamination" &&
+        typeof payload.sub === "string" &&
+        /^[0-9]+$/.test(payload.sub) &&
+        Number.isSafeInteger(payload.exp) &&
+        payload.exp > now &&
+        payload.exp <= now + 180 &&
+        typeof payload.username === "string" &&
+        /^[A-Za-z0-9_]{3,20}$/.test(payload.username);
+
+      if (!validSignature || !validPayload) {
+        this.send(socket, { type: "authenticated", success: false, reason: "signature_or_claims" });
+        return;
+      }
+
+      this.updateAttachment(socket, {
+        authenticated: true,
+        accountId: payload.sub,
+        username: payload.username
+      });
+
+      this.send(socket, {
+        type: "authenticated",
+        success: true,
+        username: payload.username,
+        role: this.getAccountRole(socket)
+      });
+    } catch {
+      this.send(socket, { type: "authenticated", success: false, reason: "verification_exception" });
+    }
+  }
+
   async handleChatMessage(socket, message) {
     const result = this.getRoomForSocket(socket);
     if (!result) return;
+
     const { room, playerId } = result;
     const player = room.players[playerId];
-    if (!player || room.startedAt === null || !["team", "battle"].includes(room.mode) || typeof message.text !== "string") {
+
+    if (
+      !player ||
+      room.startedAt === null ||
+      !["team", "battle"].includes(room.mode) ||
+      typeof message.text !== "string"
+    ) {
       return;
     }
+
     const now = Date.now();
     if (!room.lastChatAt) room.lastChatAt = {};
+
     const lastChatAt = room.lastChatAt[playerId] || 0;
     if (lastChatAt && now - lastChatAt < 700) return;
-    const text = message.text.replace(/[\x00-\x1F\x7F]/g, " ").trim().slice(0, 120);
+
+    const text = message.text
+      .replace(/[\x00-\x1F\x7F]/g, " ")
+      .trim()
+      .slice(0, 120);
+
     if (!text) return;
+
     room.lastChatAt[playerId] = now;
+
     this.broadcastPlayerIds(room.playerIds, {
       type: "chat-message",
       senderId: playerId,
-      senderName: `Player ${playerId.slice(0, 4)}`,
+      senderName: this.getAttachment(socket).username || `Player ${playerId.slice(0, 4)}`,
       text
     });
   }
+
   async handlePlayerState(socket, message) {
     const result = this.getRoomForSocket(socket);
     if (!result) return;
@@ -600,6 +717,9 @@ var GameServer = class extends DurableObject {
     }
     if (!data || typeof data.type !== "string") return;
     switch (data.type) {
+      case "authenticate":
+        await this.handleAuthenticate(socket, data);
+        break;
       case "ping":
         this.send(socket, {
           type: "pong",
@@ -1014,187 +1134,8 @@ var index_default = {
     return new Response("Sniper Contamination Cloudflare server");
   }
 };
-
-// ../../AppData/Local/npm-cache/_npx/32026684e21afda6/node_modules/wrangler/templates/middleware/middleware-ensure-req-body-drained.ts
-var drainBody = /* @__PURE__ */ __name(async (request, env, _ctx, middlewareCtx) => {
-  try {
-    return await middlewareCtx.next(request, env);
-  } finally {
-    try {
-      if (request.body !== null && !request.bodyUsed) {
-        const reader = request.body.getReader();
-        while (!(await reader.read()).done) {
-        }
-      }
-    } catch (e) {
-      console.error("Failed to drain the unused request body.", e);
-    }
-  }
-}, "drainBody");
-var middleware_ensure_req_body_drained_default = drainBody;
-
-// ../../AppData/Local/npm-cache/_npx/32026684e21afda6/node_modules/wrangler/templates/middleware/middleware-miniflare3-json-error.ts
-function reduceError(e) {
-  return {
-    name: e?.name,
-    message: e?.message ?? String(e),
-    stack: e?.stack,
-    cause: e?.cause === void 0 ? void 0 : reduceError(e.cause)
-  };
-}
-__name(reduceError, "reduceError");
-var jsonError = /* @__PURE__ */ __name(async (request, env, _ctx, middlewareCtx) => {
-  try {
-    return await middlewareCtx.next(request, env);
-  } catch (e) {
-    const error = reduceError(e);
-    const body = JSON.stringify(error);
-    const headers = {
-      "Content-Type": "application/json",
-      "MF-Experimental-Error-Stack": "true"
-    };
-    const encoded = encodeURIComponent(body);
-    if (encoded.length <= 8192) {
-      headers["MF-Experimental-Error-Stack-Payload"] = encoded;
-    }
-    return new Response(body, { status: 500, headers });
-  }
-}, "jsonError");
-var middleware_miniflare3_json_error_default = jsonError;
-
-// .wrangler/tmp/bundle-MqbDW8/middleware-insertion-facade.js
-var __INTERNAL_WRANGLER_MIDDLEWARE__ = [
-  middleware_ensure_req_body_drained_default,
-  middleware_miniflare3_json_error_default
-];
-var middleware_insertion_facade_default = index_default;
-
-// ../../AppData/Local/npm-cache/_npx/32026684e21afda6/node_modules/wrangler/templates/middleware/common.ts
-var __facade_middleware__ = [];
-function __facade_register__(...args) {
-  __facade_middleware__.push(...args.flat());
-}
-__name(__facade_register__, "__facade_register__");
-function __facade_invokeChain__(request, env, ctx, dispatch, middlewareChain) {
-  const [head, ...tail] = middlewareChain;
-  const middlewareCtx = {
-    dispatch,
-    next(newRequest, newEnv) {
-      return __facade_invokeChain__(newRequest, newEnv, ctx, dispatch, tail);
-    }
-  };
-  return head(request, env, ctx, middlewareCtx);
-}
-__name(__facade_invokeChain__, "__facade_invokeChain__");
-function __facade_invoke__(request, env, ctx, dispatch, finalMiddleware) {
-  return __facade_invokeChain__(request, env, ctx, dispatch, [
-    ...__facade_middleware__,
-    finalMiddleware
-  ]);
-}
-__name(__facade_invoke__, "__facade_invoke__");
-
-// .wrangler/tmp/bundle-MqbDW8/middleware-loader.entry.ts
-var __Facade_ScheduledController__ = class ___Facade_ScheduledController__ {
-  constructor(scheduledTime, cron, noRetry) {
-    this.scheduledTime = scheduledTime;
-    this.cron = cron;
-    this.#noRetry = noRetry;
-  }
-  scheduledTime;
-  cron;
-  static {
-    __name(this, "__Facade_ScheduledController__");
-  }
-  #noRetry;
-  noRetry() {
-    if (!(this instanceof ___Facade_ScheduledController__)) {
-      throw new TypeError("Illegal invocation");
-    }
-    this.#noRetry();
-  }
-};
-function wrapExportedHandler(worker) {
-  if (__INTERNAL_WRANGLER_MIDDLEWARE__ === void 0 || __INTERNAL_WRANGLER_MIDDLEWARE__.length === 0) {
-    return worker;
-  }
-  for (const middleware of __INTERNAL_WRANGLER_MIDDLEWARE__) {
-    __facade_register__(middleware);
-  }
-  const fetchDispatcher = /* @__PURE__ */ __name(function(request, env, ctx) {
-    if (worker.fetch === void 0) {
-      throw new Error("Handler does not export a fetch() function.");
-    }
-    return worker.fetch(request, env, ctx);
-  }, "fetchDispatcher");
-  return {
-    ...worker,
-    fetch(request, env, ctx) {
-      const dispatcher = /* @__PURE__ */ __name(function(type, init) {
-        if (type === "scheduled" && worker.scheduled !== void 0) {
-          const controller = new __Facade_ScheduledController__(
-            Date.now(),
-            init.cron ?? "",
-            () => {
-            }
-          );
-          return worker.scheduled(controller, env, ctx);
-        }
-      }, "dispatcher");
-      return __facade_invoke__(request, env, ctx, dispatcher, fetchDispatcher);
-    }
-  };
-}
-__name(wrapExportedHandler, "wrapExportedHandler");
-function wrapWorkerEntrypoint(klass) {
-  if (__INTERNAL_WRANGLER_MIDDLEWARE__ === void 0 || __INTERNAL_WRANGLER_MIDDLEWARE__.length === 0) {
-    return klass;
-  }
-  for (const middleware of __INTERNAL_WRANGLER_MIDDLEWARE__) {
-    __facade_register__(middleware);
-  }
-  return class extends klass {
-    #fetchDispatcher = /* @__PURE__ */ __name((request, env, ctx) => {
-      this.env = env;
-      this.ctx = ctx;
-      if (super.fetch === void 0) {
-        throw new Error("Entrypoint class does not define a fetch() function.");
-      }
-      return super.fetch(request);
-    }, "#fetchDispatcher");
-    #dispatcher = /* @__PURE__ */ __name((type, init) => {
-      if (type === "scheduled" && super.scheduled !== void 0) {
-        const controller = new __Facade_ScheduledController__(
-          Date.now(),
-          init.cron ?? "",
-          () => {
-          }
-        );
-        return super.scheduled(controller);
-      }
-    }, "#dispatcher");
-    fetch(request) {
-      return __facade_invoke__(
-        request,
-        this.env,
-        this.ctx,
-        this.#dispatcher,
-        this.#fetchDispatcher
-      );
-    }
-  };
-}
-__name(wrapWorkerEntrypoint, "wrapWorkerEntrypoint");
-var WRAPPED_ENTRY;
-if (typeof middleware_insertion_facade_default === "object") {
-  WRAPPED_ENTRY = wrapExportedHandler(middleware_insertion_facade_default);
-} else if (typeof middleware_insertion_facade_default === "function") {
-  WRAPPED_ENTRY = wrapWorkerEntrypoint(middleware_insertion_facade_default);
-}
-var middleware_loader_entry_default = WRAPPED_ENTRY;
 export {
   GameServer,
-  __INTERNAL_WRANGLER_MIDDLEWARE__,
-  middleware_loader_entry_default as default
+  index_default as default
 };
 //# sourceMappingURL=index.js.map

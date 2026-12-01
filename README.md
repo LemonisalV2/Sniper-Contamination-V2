@@ -89,6 +89,8 @@ If an asset is missing, the game still runs. The affected effect or sound is sim
 | --- | --- | --- |
 | `PORT` | `3000` | Port the server listens on |
 | `HOST` | `0.0.0.0` | Address the server listens on. The default lets other devices reach it when your network allows |
+| `DATABASE_URL` | — | Neon/PostgreSQL connection string used by account sign-in and sessions. Keep it in the server environment; never bundle it into the client. |
+| `MULTIPLAYER_TOKEN_SECRET` | — | 32-character minimum secret shared with the Cloudflare multiplayer Worker for authenticated player roles. Guests can still matchmake if account identity is unavailable. |
 
 Example (macOS / Linux):
 
@@ -103,9 +105,11 @@ $env:PORT = 8080
 npm.cmd start
 ```
 
-The browser connects to the multiplayer server over a WebSocket at the `/multiplayer` path of the same host that served the page (`ws://` for `http://` pages and `wss://` for `https://` pages). If you put the game behind a reverse proxy, make sure it forwards WebSocket upgrades for that path.
+The multiplayer client connects to the deployed Cloudflare Worker over `wss://sniper-contamination-server.lemonisalgd-86.workers.dev/multiplayer`. If you self-host multiplayer, point the client at your WebSocket server and make sure your proxy forwards WebSocket upgrades for `/multiplayer`.
 
 The game server supports **up to ten players in a match**.
+
+The account UI caches only the account ID and username so it can remain visible offline; passwords and session tokens are never stored in browser storage. Sign-in, account changes, and admin actions still require the account service and Neon to be reachable. Open the game through the server (`http://localhost:3000`), not by opening `index.html` directly, for account features.
 
 ---
 

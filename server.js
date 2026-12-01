@@ -33,6 +33,7 @@ const contentTypes = {
     '.mp3': 'audio/mpeg'
 };
 
+const OWNER_ACCOUNT_ID = String(process.env.OWNER_ACCOUNT_ID || '3');
 const SESSION_COOKIE_NAME = 'sc_session';
 const SESSION_DURATION_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -240,9 +241,30 @@ async function handleAccountApi(request, response) {
                 return true;
             }
 
+            await pool.query(`
+                CREATE TABLE IF NOT EXISTS account_admins (
+                    account_id BIGINT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                )
+            `);
+
+            const accountId = String(account.id);
+            let role = 'player';
+
+            if (accountId === OWNER_ACCOUNT_ID) {
+                role = 'owner';
+            } else {
+                const adminResult = await pool.query(
+                    'SELECT 1 FROM account_admins WHERE account_id = $1 LIMIT 1',
+                    [account.id]
+                );
+                if (adminResult.rows.length) role = 'admin';
+            }
+
             const payload = {
-                sub: String(account.id),
+                sub: accountId,
                 username: account.username,
+                role,
                 exp: Math.floor(Date.now() / 1000) + 120,
                 iss: 'sniper-contamination'
             };
@@ -259,6 +281,85 @@ async function handleAccountApi(request, response) {
                 success: true,
                 token: `${encodedPayload}.${signature}`,
                 expiresIn: 120
+            });
+            return true;
+        }
+        if (route === '/api/admins' && ['GET', 'POST'].includes(request.method)) {
+            const account = await getAuthenticatedAccount(request);
+
+            if (!account || String(account.id) !== OWNER_ACCOUNT_ID) {
+                sendJson(response, 403, { error: 'Owner permission required.' });
+                return true;
+            }
+
+            await pool.query(`
+                CREATE TABLE IF NOT EXISTS account_admins (
+                    account_id BIGINT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                )
+            `);
+
+            if (request.method === 'GET') {
+                const result = await pool.query(`
+                    SELECT accounts.id, accounts.username, account_admins.created_at
+                    FROM account_admins
+                    JOIN accounts ON accounts.id = account_admins.account_id
+                    ORDER BY accounts.username_normalized
+                `);
+
+                sendJson(response, 200, {
+                    success: true,
+                    admins: result.rows
+                });
+                return true;
+            }
+
+            const body = await readJsonBody(request);
+            const action = String(body.action || '');
+            const username = String(body.username || '').trim();
+
+            if (!['grant', 'revoke'].includes(action) ||
+                !/^[A-Za-z0-9_]{3,20}$/.test(username)) {
+                sendJson(response, 400, { error: 'Invalid action or username.' });
+                return true;
+            }
+
+            const targetResult = await pool.query(`
+                SELECT id, username
+                FROM accounts
+                WHERE username_normalized = $1
+                LIMIT 1
+            `, [username.toLowerCase()]);
+
+            const target = targetResult.rows[0];
+
+            if (!target) {
+                sendJson(response, 404, { error: 'Account not found.' });
+                return true;
+            }
+
+            if (String(target.id) === OWNER_ACCOUNT_ID) {
+                sendJson(response, 403, { error: 'The owner role cannot be changed.' });
+                return true;
+            }
+
+            if (action === 'grant') {
+                await pool.query(`
+                    INSERT INTO account_admins (account_id)
+                    VALUES ($1)
+                    ON CONFLICT (account_id) DO NOTHING
+                `, [target.id]);
+            } else {
+                await pool.query(
+                    'DELETE FROM account_admins WHERE account_id = $1',
+                    [target.id]
+                );
+            }
+
+            sendJson(response, 200, {
+                success: true,
+                action,
+                account: { id: String(target.id), username: target.username }
             });
             return true;
         }
@@ -284,12 +385,28 @@ async function handleAccountApi(request, response) {
         console.error('Account API error:', error.message);
 
         if (!response.headersSent) {
-            sendJson(response, error.status || 500, {
+            const databaseUnavailable = (
+                typeof error.code === 'string'
+                && (error.code.startsWith('08') || [
+                    'ECONNRESET',
+                    'ETIMEDOUT',
+                    'ECONNREFUSED',
+                    'ENOTFOUND',
+                    'EAI_AGAIN',
+                    '57P01',
+                    '57P02',
+                    '57P03'
+                ].includes(error.code))
+            ) || /connection terminated due to connection timeout|ECONNRESET|ETIMEDOUT|ECONNREFUSED|ENOTFOUND|EAI_AGAIN/i
+                .test(String(error.message || ''));
+            sendJson(response, error.status || (databaseUnavailable ? 503 : 500), {
                 error: error.status === 413
                     ? 'Request too large.'
                     : error.status === 400
                         ? 'Invalid request.'
-                        : 'An account service error occurred.'
+                        : databaseUnavailable
+                            ? 'The account database is temporarily unavailable. Try again when connected.'
+                            : 'An account service error occurred.'
             });
         }
 

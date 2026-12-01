@@ -1735,6 +1735,174 @@
             overflow-wrap: anywhere;
         }
 
+        .adminConsoleContent {
+            width: min(94vw, 36rem);
+            max-height: min(88vh, 52rem);
+            overflow-y: auto;
+            border-color: rgba(0, 255, 102, .82);
+            background: radial-gradient(ellipse at 50% 0%, rgba(0, 255, 102, .14), transparent 60%), rgba(1, 10, 12, .98);
+            box-shadow: 0 0 42px rgba(0, 255, 102, .26), inset 0 0 26px rgba(0, 255, 102, .08);
+        }
+
+        .adminConsoleContent .menuActionTitle {
+            color: #a4ffbd;
+            text-shadow: 0 0 14px rgba(0, 255, 102, .7);
+        }
+
+        .adminConsoleSection {
+            margin: 1rem 0;
+            padding: 1rem;
+            border: 1px solid rgba(0, 255, 102, .32);
+            border-radius: 18px;
+            background: rgba(0, 18, 12, .76);
+            text-align: left;
+        }
+
+        .adminConsoleSection h3 {
+            margin: 0 0 .75rem;
+            color: #9effb8;
+            font-size: .92rem;
+            letter-spacing: .1rem;
+            text-transform: uppercase;
+        }
+
+        .adminConsoleActions,
+        .adminAccountRow {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: .55rem;
+        }
+
+        .adminAccountRow {
+            justify-content: space-between;
+            padding: .5rem 0;
+            border-bottom: 1px solid rgba(0, 255, 102, .16);
+            color: #dcffe6;
+        }
+
+        .adminAccountRow:last-child {
+            border-bottom: 0;
+        }
+
+        .adminConsoleCommands {
+            margin: 0;
+            color: #c9f2ff;
+            font: .9rem/1.7 ui-monospace, Consolas, monospace;
+            overflow-wrap: anywhere;
+        }
+
+        .soloAdminLauncher {
+            position: absolute;
+            top: max(1rem, env(safe-area-inset-top));
+            right: max(1rem, env(safe-area-inset-right));
+            z-index: 20;
+            padding: .55rem 1rem;
+        }
+
+        .soloAdminOverlay {
+            position: absolute;
+            inset: 0;
+            z-index: 40;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+            background: rgba(0, 7, 8, .82);
+            backdrop-filter: blur(8px);
+        }
+
+        .soloAdminPanel {
+            width: min(94vw, 38rem);
+            max-height: min(88vh, 52rem);
+            overflow-y: auto;
+            padding: 1.4rem;
+            border: 1px solid rgba(0, 255, 102, .82);
+            border-radius: 24px;
+            background: radial-gradient(ellipse at 50% 0%, rgba(0, 255, 102, .14), transparent 60%), rgba(1, 10, 12, .99);
+            box-shadow: 0 0 42px rgba(0, 255, 102, .3), inset 0 0 26px rgba(0, 255, 102, .08);
+            color: #dcffe6;
+        }
+
+        .soloAdminPanel h2 {
+            margin: 0 0 .35rem;
+            color: #a4ffbd;
+            text-align: center;
+            text-shadow: 0 0 14px rgba(0, 255, 102, .7);
+        }
+
+        .soloAdminNotice,
+        .soloAdminStatus {
+            margin: .55rem 0 1rem;
+            color: #b6ffd0;
+            text-align: center;
+        }
+
+        .soloAdminNotice {
+            color: #8bdcff;
+            font-size: .88rem;
+        }
+
+        .soloAdminControls {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+            gap: .65rem;
+            margin: 1rem 0;
+        }
+
+        .soloAdminSpeedRow {
+            display: grid;
+            grid-template-columns: auto 1fr auto;
+            align-items: center;
+            gap: .8rem;
+            margin: 1rem 0;
+            padding: .8rem 1rem;
+            border: 1px solid rgba(0, 170, 255, .36);
+            border-radius: 16px;
+            background: rgba(0, 14, 24, .8);
+            color: #c9f2ff;
+        }
+
+        .soloAdminSpeedRow input {
+            width: 100%;
+            accent-color: #00aaff;
+        }
+
+        .soloAdminCommandRow {
+            display: flex;
+            gap: .55rem;
+        }
+
+        .soloAdminCommandRow .accountInput {
+            min-width: 0;
+            flex: 1;
+            font-family: ui-monospace, Consolas, monospace;
+        }
+
+        .soloAdminHelp {
+            margin: .7rem 0 1rem;
+            color: #c9f2ff;
+            font: .82rem/1.7 ui-monospace, Consolas, monospace;
+            overflow-wrap: anywhere;
+        }
+
+        @media (max-width: 520px) {
+            .soloAdminPanel {
+                padding: 1rem;
+            }
+
+            .soloAdminCommandRow {
+                flex-direction: column;
+            }
+        }
+
+        .adminConsoleStatus {
+            min-height: 1.4em;
+            margin: .65rem 0;
+            color: #b6ffd0;
+            text-align: left;
+        }
+
         .menuActionContent {
             width: min(92vw, 40rem);
             padding: 2rem;
@@ -2835,7 +3003,7 @@
         }
 
         .empButton::after {
-            content: "ϟ";
+            content: "ÏŸ";
         }
 
         .phaseButton {
@@ -3724,6 +3892,47 @@
             transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
         }
 
+        @media (prefers-color-scheme: dark) {
+            #gameContainer button {
+                --button-accent: #00ff66;
+                --button-ink: #caffdc;
+                border: 1px solid var(--button-accent);
+                border-radius: 999px;
+                background: rgba(0, 18, 16, .96);
+                color: var(--button-ink);
+                box-shadow: 0 0 12px color-mix(in srgb, var(--button-accent) 42%, transparent), inset 0 0 12px color-mix(in srgb, var(--button-accent) 12%, transparent);
+            }
+
+            #gameContainer button.btnPlay,
+            #gameContainer button.btnNeonGreen,
+            #gameContainer button.btnNeonSave {
+                --button-accent: #00ff66;
+                --button-ink: #caffdc;
+            }
+
+            #gameContainer button.btnBlue,
+            #gameContainer button.btnNeon {
+                --button-accent: #00aaff;
+                --button-ink: #c9f2ff;
+            }
+
+            #gameContainer button.btnNeonRed {
+                --button-accent: #ff334f;
+                --button-ink: #ffd0d8;
+            }
+
+            #gameContainer button.btnNeonYellow {
+                --button-accent: #ffe066;
+                --button-ink: #fff3bd;
+            }
+
+            #gameContainer button.btnNeonGrey,
+            #gameContainer button.btnSettings {
+                --button-accent: #9eabb8;
+                --button-ink: #edf4fa;
+            }
+        }
+
         button .buttonIcon {
             display: inline-block;
             width: 1em;
@@ -4171,12 +4380,39 @@
 
                     <div id="accountSignedIn" class="hidden">
                         <div id="accountWelcome" class="menuActionStatus"></div>
+                        <button id="btnOpenAdminConsole" class="btn btnNeonGreen hidden" type="button">
+                            <span class="buttonLabel">Admin Console</span>
+                        </button>
                         <button id="btnAccountLogout" class="btn btnNeonRed" type="button"><span
                                 class="buttonLabel">Logout</span></button>
                     </div>
 
                     <button id="btnAccountBack" class="btn btnNeonGrey" type="button"><span
                             class="buttonLabel">Back</span></button>
+                </div>
+            </div>
+            <div id="adminConsoleOverlay" class="menuActionOverlay hidden" aria-hidden="true">
+                <div class="menuActionContent adminConsoleContent" role="dialog" aria-modal="true"
+                    aria-labelledby="adminConsoleTitle">
+                    <div id="adminConsoleTitle" class="menuActionTitle">OWNER ADMIN CONSOLE</div>
+                    <div class="adminConsoleSection">
+                        <h3>Account access</h3>
+                        <label class="accountLabel" for="adminAccountUsername">Account username</label>
+                        <input id="adminAccountUsername" class="accountInput" type="text" minlength="3" maxlength="20"
+                            autocomplete="off" placeholder="3–20 characters" />
+                        <div class="adminConsoleActions">
+                            <button id="btnGrantAdmin" class="btn btnNeonGreen" type="button">Grant admin</button>
+                            <button id="btnRefreshAdmins" class="btn btnBlue" type="button">Refresh list</button>
+                        </div>
+                        <div id="adminConsoleStatus" class="adminConsoleStatus" aria-live="polite"></div>
+                        <div id="adminAccountList" aria-live="polite"></div>
+                    </div>
+                    <div class="adminConsoleSection">
+                        <h3>Multiplayer slash commands</h3>
+                        <p class="adminConsoleCommands">/adminhelp · /god on|off · /announce message · /players · /room
+                        </p>
+                    </div>
+                    <button id="btnCloseAdminConsole" class="btn btnNeonGrey" type="button">Close</button>
                 </div>
             </div>
             <div id="onlineLobbyOverlay" class="menuActionOverlay hidden" aria-hidden="true">
@@ -4565,6 +4801,40 @@
             <div id="survivedStopwatch" class="survivedStopwatch hidden">00.0</div>
             <button id="pauseButton" class="pauseButton hidden">II</button>
         </div>
+        <button id="btnSoloAdminLauncher" class="btn btnNeonGreen soloAdminLauncher hidden" type="button"
+            aria-label="Open owner solo controls">OWNER TOOLS</button>
+        <div id="soloAdminOverlay" class="soloAdminOverlay hidden" aria-hidden="true">
+            <section class="soloAdminPanel" role="dialog" aria-modal="true" aria-labelledby="soloAdminTitle">
+                <h2 id="soloAdminTitle">SOLO CONTROL DECK</h2>
+                <p class="soloAdminNotice">Owner-only local tools. Press Right Shift to show or hide. Disabled online.
+                </p>
+                <div class="soloAdminControls">
+                    <button id="btnSoloInvincible" class="btn btnNeonGreen" type="button">Invulnerability: OFF</button>
+                    <button id="btnSoloFreeze" class="btn btnBlue" type="button">Freeze self: OFF</button>
+                    <button id="btnSoloAimAssist" class="btn btnNeon" type="button">Sniper assist: OFF</button>
+                </div>
+                <label class="soloAdminSpeedRow" for="soloAdminSpeed">
+                    <span>Move speed</span>
+                    <input id="soloAdminSpeed" type="range" min="0.5" max="2" step="0.1" value="1" />
+                    <output id="soloAdminSpeedValue" for="soloAdminSpeed">1.0×</output>
+                </label>
+                <div id="soloAdminStatus" class="soloAdminStatus" aria-live="polite">Ready for solo testing.</div>
+                <div class="adminConsoleSection">
+                    <h3>Solo slash commands</h3>
+                    <p class="soloAdminHelp">/adminhelp · /god on|off · /freeze on|off · /speed 0.5–2 · /aimassist
+                        on|off · /reset · /kill</p>
+                    <div class="soloAdminCommandRow">
+                        <input id="soloAdminCommand" class="accountInput" type="text" maxlength="40" autocomplete="off"
+                            spellcheck="false" aria-label="Solo admin command" placeholder="/speed 1.5" />
+                        <button id="btnRunSoloAdminCommand" class="btn btnNeonGreen" type="button">Run command</button>
+                    </div>
+                </div>
+                <div class="soloAdminControls">
+                    <button id="btnResetSoloAdmin" class="btn btnNeonGrey" type="button">Reset tools</button>
+                    <button id="btnCloseSoloAdmin" class="btn btnNeonRed" type="button">Close controls</button>
+                </div>
+            </section>
+        </div>
         <div id="explodeCooldownDisplay" class="explodeCooldownDisplay">
             <span id="shootSlotLine" class="abilityCooldownLine selected">1 · SUPERNOVA PISTOL</span>
             <span id="explodeCooldownLine" class="abilityCooldownLine">2 · GRENADE: READY</span>
@@ -4749,7 +5019,6 @@
                 sw: { ...baseText, settingsTitle: "Mipangilio", labelLanguage: "Lugha", labelFPS: "Mode ya Utendaji", labelEQ: "Sauti", fpsDescription: "FPS yako ni sawa na kasi ya kufufua ya kompyuta yako.", perfNote: "Haiwezi kubadilishwa kwa kidhibiti", oxygenWarning: "Oksijeni yako inakaribia kuisha...", paused: "IMESITISHWA", resume: "Endelea", youDied: "UMEKUFIA", deathSurvived: "Ulisurvives {s} sekunde", restart: "Anza tena", settings: "Mipangilio", mainMenu: "Menyu Kuu", play: "Cheza", menuSettings: "Mipangilio", back: "Rudi", progress: "Maendeleo: {s} sekunde ulizostahili", tutKeyboard: "Sogeza ukitumia WASD au vitufe vya mshale.\nBahati nzuri!", tutTouch: "Sogeza ukitumia joystick.\nBahati nzuri!", tutController: "Sogeza ukitumia stick ya kushoto.\nBahati nzuri!", controllerConnected: "KIDHIBITI KIMEKUNJWA: {name}", controllerDisconnected: "KIDHIBITI KIMEKATA: {name}", rumbleTest: "Mtihani wa Tetemeko" },
                 cy: { ...baseText, settingsTitle: "Gosodiadau", labelLanguage: "Iaith", labelFPS: "Mod Perfformiad", labelEQ: "Sain", fpsDescription: "Mae eich FPS yr un peth â chyfradd adnewyddu eich cyfrifiadur.", perfNote: "Methu ei newid gyda rheolydd", oxygenWarning: "Mae ocsigen yn dod i ben...", paused: "SEFYL", resume: "Parhau", youDied: "CHI WEDI MARW", deathSurvived: "Rydych wedi goroesi {s} eiliad", restart: "Ailgychwyn", settings: "Gosodiadau", mainMenu: "Prif Ddewislen", play: "Chwarae", menuSettings: "Gosodiadau", back: "Nôl", progress: "Cynnydd: {s} eiliad wedi goroesi", tutKeyboard: "Symudwch gyda WASD neu saethau.\nPob lwc!", tutTouch: "Symudwch gyda'r joystick.\nPob lwc!", tutController: "Symudwch gyda'r stic analog chwith.\nPob lwc!", controllerConnected: "RHEOLYDD WEDI CYSYLLTU: {name}", controllerDisconnected: "RHEOLYDD WEDI DATGYSYLLTU: {name}", rumbleTest: "Prawf Dirgryniad" }
             };
-
             const ONLINE_NETWORK_TEXT = {
                 en: { status: "Ping: {ping} ms" },
                 zh: { status: "延迟：{ping} 毫秒" },
@@ -4765,7 +5034,6 @@
                 hi: { status: "पिंग: {ping} मि.से." },
                 nl: { status: "Ping: {ping} ms" }
             };
-
             const GAMEPLAY_SETTINGS_TRANSLATIONS = {
                 en: { gameplaySettings: "Gameplay", crosshairStyle: "Crosshair Style", crosshairColor: "Crosshair Color", crosshairSize: "Crosshair Size", toggleSprint: "Toggle Sprint", showBatteryInGame: "Show Battery In-Game", crosshairCross: "Cross", crosshairDot: "Dot", crosshairCircle: "Circle", colorGreen: "Green", colorWhite: "White", colorCyan: "Cyan", colorYellow: "Yellow", enabled: "On", disabled: "Off" },
                 zh: { gameplaySettings: "游戏设置", crosshairStyle: "准星样式", crosshairColor: "准星颜色", crosshairSize: "准星大小", toggleSprint: "切换冲刺", showBatteryInGame: "在游戏中显示电量", crosshairCross: "十字", crosshairDot: "点", crosshairCircle: "圆圈", colorGreen: "绿色", colorWhite: "白色", colorCyan: "青色", colorYellow: "黄色", enabled: "开", disabled: "关" },
@@ -4829,7 +5097,6 @@
                 mn: { gameplaySettings: "Тоглоом", crosshairStyle: "Онионы хэлбэр", crosshairColor: "Онионы өнгө", crosshairSize: "Онионы хэмжээ", toggleSprint: "Гүйлтийг сэлгэх", showBatteryInGame: "Тоглоомд батарей харуулах", crosshairCross: "Загалмай", crosshairDot: "Цэг", crosshairCircle: "Тойрог", colorGreen: "Ногоон", colorWhite: "Цагаан", colorCyan: "Цэнхэр", colorYellow: "Шар", enabled: "Асаах", disabled: "Унтраах" },
                 ne: { gameplaySettings: "गेमप्ले", crosshairStyle: "क्रसहेयर शैली", crosshairColor: "क्रसहेयर रङ", crosshairSize: "क्रसहेयर आकार", toggleSprint: "स्प्रिन्ट टगल", showBatteryInGame: "खेलमा ब्याट्री देखाउनुहोस्", crosshairCross: "क्रस", crosshairDot: "थोप्लो", crosshairCircle: "वृत्त", colorGreen: "हरियो", colorWhite: "सेतो", colorCyan: "सियान", colorYellow: "पहेंलो", enabled: "चालु", disabled: "बन्द" }
             };
-
             const CROSSHAIR_EXTRA_TRANSLATIONS = {
                 en: { customColor: "Custom Color", thickness: "Crosshair Thickness", gap: "Crosshair Gap", opacity: "Crosshair Opacity", preview: "Preview", outline: "Outline", outlineThickness: "Outline Thickness", centerDot: "Center Dot", reset: "Reset" },
                 zh: { customColor: "自定义颜色", thickness: "准星粗细", gap: "准星间距", opacity: "准星不透明度", preview: "预览", outline: "轮廓", outlineThickness: "轮廓粗细", centerDot: "中心点", reset: "重置" },
@@ -4893,7 +5160,6 @@
                 sw: { customColor: "Rangi maalum", thickness: "Unene wa alama ya kulenga", gap: "Nafasi ya alama ya kulenga", opacity: "Uwazi wa alama ya kulenga", preview: "Hakiki", outline: "Mpaka", outlineThickness: "Unene wa mpaka", centerDot: "Nukta ya katikati", reset: "Weka upya" },
                 cy: { customColor: "Lliw personol", thickness: "Trwch y croeswallt", gap: "Bwlch y croeswallt", opacity: "Didreiddedd y croeswallt", preview: "Rhagolwg", outline: "Amlinelliad", outlineThickness: "Trwch amlinelliad", centerDot: "Dot canol", reset: "Ailosod" }
             };
-
             const CROSSHAIR_SECTION_TRANSLATIONS = {
                 en: ["Fine-tuning", "Other Gameplay Options"],
                 zh: ["准星微调", "其他游戏选项"],
@@ -4957,7 +5223,6 @@
                 sw: ["Marekebisho madogo", "Chaguo nyingine za mchezo"],
                 cy: ["Addasiad manwl", "Mwy o ddewisiadau gêm"]
             };
-
             const ONLINE_TEXT = {
                 en: {
                     playTitle: "Choose how to play", solo: "Solo", online: "Online", back: "Back",
@@ -5218,7 +5483,6 @@
                     roomStatus: "Kamercode: {code}\nVerbonden spelers: {count}. {message}"
                 }
             };
-
             const ONLINE_MODE_TEXT_KEYS = [
                 'playTitle', 'solo', 'online', 'back', 'queueTitle', 'chooseMatchType',
                 'battleMode', 'teamMode', 'chooseBattleSize', 'chooseTeamSize',
@@ -5286,7 +5550,6 @@
                 sw: ["Chagua jinsi ya kucheza", "Mchezaji mmoja", "Mtandaoni", "Rudi", "Chagua hali ya mtandaoni", "Chagua aina ya mechi", "HALI YA VITA", "HALI YA TIMU", "Chagua ukubwa wa vita", "Chagua ukubwa wa timu", "Tumia silaha za kawaida. Kila mtu ana HP 100; wa kwanza kushinda raundi tano ndiye mshindi wa mechi.", "Fanyeni kazi pamoja na mshiriki oksijeni kama katika mchezo wa ushirikiano mtandaoni."],
                 cy: ["Dewiswch sut i chwarae", "Unigol", "Ar-lein", "Nôl", "Dewiswch fodd ar-lein", "Dewiswch fath y gêm", "MODD BRWYDRO", "MODD TÎM", "Dewiswch faint y frwydr", "Dewiswch faint y tîm", "Defnyddiwch arfau safonol. Mae gan bawb 100 HP; y cyntaf i ennill pum rownd sy'n ennill y gêm.", "Cydweithiwch a rhannwch ocsigen, fel yn y modd cydweithredol ar-lein."]
             };
-
             const ONLINE_QUEUE_TEXT_KEYS = [
                 'cancelSearch', 'connecting', 'queued', 'queueCancelled', 'matchFound',
                 'loadingMatch', 'loadingPlayers', 'countdown', 'matchCancelled'
@@ -5353,7 +5616,6 @@
                 sw: ["Ghairi utafutaji", "Inaunganisha kwenye seva ya wachezaji wengi...", "KATIKA FOLENI • {time} • WACHEZAJI {players}/{required}", "Utafutaji wa mechi umeghairiwa.", "MECHI IMEPATIKANA — UTASAFIRISHWA HIVI KARIBUNI", "INAANDAA MECHI", "Wachezaji {loaded}/{required} wamepakuliwa\nInasubiri wachezaji wengine {remaining}...", "MECHI INAANZA", "Mchezaji ameondoka kabla upakiaji haujakamilika. Tafuta tena."],
                 cy: ["Canslo chwilio", "Yn cysylltu â'r gweinydd aml-chwaraewr...", "MEWN CIW • {time} • {players}/{required} CHWARAEWR", "Canslwyd y chwilio am gêm.", "CANFUWYD GÊM — TELEPORTIO'N FUAN", "PARATOI'R GÊM", "Llwythwyd {loaded}/{required} o chwaraewyr\nYn aros am {remaining} chwaraewr(chwaraewyr) arall...", "GÊM YN DECHRAU", "Gadawodd chwaraewr cyn i'r llwytho orffen. Chwiliwch eto."]
             };
-
             const ONLINE_QUEUE_ERROR_TEXT_KEYS = [
                 'noInternet', 'serverUnavailable', 'connectionTimeout', 'connectionClosed',
                 'connectionLost', 'serverError', 'invalidResponse'
@@ -5420,7 +5682,6 @@
                 sw: ["Hakuna muunganisho wa intaneti. Unganisha intaneti kisha ujaribu tena.", "Haikuwezekana kufikia seva ya wachezaji wengi. Hakikisha inafanya kazi kisha ujaribu tena.", "Seva ya wachezaji wengi haikujibu. Hakikisha inafanya kazi kisha ujaribu tena.", "Muunganisho umefungwa. Hakikisha seva bado inafanya kazi kisha ujaribu tena.", "Muunganisho wa wachezaji wengi umepotea. Inarudi kwenye menyu kuu.", "Seva ya wachezaji wengi imeripoti hitilafu.", "Jibu lisilo sahihi limepokelewa kutoka kwa seva ya wachezaji wengi."],
                 cy: ["Dim cysylltiad rhyngrwyd. Cysylltwch â'r rhyngrwyd a rhowch gynnig arall arni.", "Methu cyrraedd y gweinydd aml-chwaraewr. Gwiriwch ei fod yn rhedeg a rhowch gynnig arall arni.", "Ni wnaeth y gweinydd aml-chwaraewr ymateb. Gwiriwch ei fod yn rhedeg a rhowch gynnig arall arni.", "Cafodd y cysylltiad ei gau. Gwiriwch fod y gweinydd yn dal i redeg a rhowch gynnig arall arni.", "Collwyd y cysylltiad aml-chwaraewr. Yn dychwelyd i'r brif ddewislen.", "Adroddodd y gweinydd aml-chwaraewr wall.", "Cafwyd ymateb annilys gan y gweinydd aml-chwaraewr."]
             };
-
             const BATTLE_TEXT = {
                 en: { battleRound: "ROUND {round}", battleScore: "ROUNDS WON • YOU {you} — OPPONENT {opponent}", battleHealth: "{hp}/100 HP", battleRoundWon: "ROUND WON", battleRoundLost: "ROUND LOST", battleTieRound: "ROUND DRAW", battleMatchWon: "MATCH WON", battleMatchLost: "MATCH LOST", battleFinalScore: "FINAL SCORE\nYOU {you} — OPPONENT {opponent}", battleMainMenu: "MAIN MENU", battleEliminated: "YOU HAVE BEEN ELIMINATED", battleEliminatedWaiting: "Waiting for the round to finish..." },
                 zh: { battleRound: "第 {round} 回合", battleScore: "回合胜利 • 你 {you} — 对手 {opponent}", battleHealth: "{hp}/100 生命值", battleRoundWon: "回合胜利", battleRoundLost: "回合失败", battleTieRound: "回合平局", battleMatchWon: "比赛胜利", battleMatchLost: "比赛失败", battleFinalScore: "最终比分\n你 {you} — 对手 {opponent}", battleMainMenu: "主菜单", battleEliminated: "你已被淘汰", battleEliminatedWaiting: "等待本回合结束……" },
@@ -5483,7 +5744,6 @@
                 sw: { battleRoundWon: "UMESHINDA RAUNDI", battleRoundLost: "UMEPOTEZA RAUNDI", battleEliminated: "UMEONDOLEWA", battleEliminatedWaiting: "Inasubiri raundi imalizike..." },
                 cy: { battleRoundWon: "ROWND WEDI'I HENNILL", battleRoundLost: "ROWND WEDI'I CHOLLI", battleEliminated: "RWYT TI WEDI CAEL DYDDU", battleEliminatedWaiting: "Yn aros i'r rownd ddod i ben..." }
             };
-
             const BATTLE_MATCH_TEXT = {
                 sv: ["MATCH VUNNEN", "MATCH FÖRLORAD"], bn: ["ম্যাচে জয়ী", "ম্যাচে পরাজিত"],
                 tr: ["MAÇ KAZANILDI", "MAÇ KAYBEDİLDİ"], pl: ["MECZ WYGRANY", "MECZ PRZEGRANY"],
@@ -5514,19 +5774,15 @@
                 BATTLE_TEXT[locale].battleMatchWon = matchWon;
                 BATTLE_TEXT[locale].battleMatchLost = matchLost;
             }
-
             const TITLE_TRANSLATIONS = {
                 en: "SNIPER CONTAMINATION", zh: "狙击手污染", es: "CONTAMINACIÓN DE FRANCOTIRADORES", it: "CONTAMINAZIONE DEI CECCHINI", fr: "CONTAMINATION DE SNIPERS", ru: "ЗАРАЖЕНИЕ СНАЙПЕРАМИ", ja: "スナイパー・コンタミネーション", de: "SCHÜTZENKONTAMINATION", pt: "CONTAMINAÇÃO DE SNIPERS", ko: "스나이퍼 오염", ar: "تلوث القناصة", hi: "स्नाइपर संदूषण", bn: "স্নাইপার দূষণ", tr: "KESKİN NİŞANCI KİRLİLİĞİ", nl: "SNIPERBESMETTING", sv: "PRICKSKYTTEKONTAMINATION", pl: "SKAŻENIE SNAJPERÓW", uk: "ЗАРАЖЕННЯ СНАЙПЕРАМИ", cs: "KONTAMINACE OSTŘELOVAČŮ", el: "ΜΟΛΥΝΣΗ ΕΛΕΥΘΕΡΩΝ ΣΚΟΠΕΥΤΩΝ", he: "זיהום צלפים", th: "การปนเปื้อนสไนเปอร์", vi: "NHIỄM BẨN XẠ THỦ", id: "KONTAMINASI PENEMBAK JITU", ro: "CONTAMINARE CU LUNETIȘTI", hu: "MESTERLÖVÉSZ-SZENNYEZÉS", fi: "TARKKA-AMPUJAKONTAMINAATIO", da: "SNIPERKONTAMINERING", no: "SNIPERFORURENSNING", sk: "KONTAMINÁCIA OSTREĽOVAČOV", sl: "PREPROSTA KONTAMINACIJA OSTROSTRELCEV", sr: "КОНТАМИНАЦИЈА СНАЈПЕРИМА", hr: "KONTAMINACIJA SNIPERA", bg: "ЗАМЪРСЯВАНЕ ОТ СНАЙПЕРИ", lt: "SNAIPERIŲ UŽTERŠTUMAS", lv: "SNAIPERU PIESĀRŅOJUMS", et: "SNAIPRITE SAASTUMINE", is: "LEYNISKOTSMENGUN", af: "SLUIPERBESMETTING", sq: "NDOTJE E SNIPERËVE", hy: "Դիպուկահարների վարակում", az: "SNAYPER ÇİRKLƏNMƏSİ", be: "ЗАБРУДЖВАННЕ СНАЙПЕРАМІ", bs: "KONTAMINACIJA SNIPERA", ca: "CONTAMINACIÓ DE FRANCTIRADORS", ceb: "KONTAMINASYON SA SNIPER", eu: "FRANKOTIRATZAILEEN KUTSADURA", gl: "CONTAMINACIÓN DE FRANCOTIRADORES", ka: "სნაიპერების დაბინძურება", gu: "સ્નાઇપર દૂષણ", ht: "KONTAMINASYON TIRÈ", km: "ការបំពុលអ្នកលបបាញ់", lo: "ການປົນເປື້ອນສະໄນເປີ", mk: "КОНТАМИНАЦИЈА СО СНАЈПЕРИ", ml: "സ്നൈപ്പർ മലിനീകരണം", mr: "स्नायपर दूषण", mn: "МЭРГЭЧДИЙН БОХИРДОЛ", ne: "स्नाइपर प्रदूषण", ur: "سنائپر آلودگی", sw: "UCHAFUZI WA SNIPER", cy: "HALOGI SNIPER"
             };
-
             const ELECTROCUTED_TRANSLATIONS = {
                 en: "YOU GOT ELECTROCUTED", zh: "你被电击了", es: "TE ELECTROCUTASTE", it: "SEI STATO FULMINATO", fr: "VOUS AVEZ ÉTÉ ÉLECTROCUTÉ", ru: "ВАС УДАРИЛО ТОКОМ", ja: "感電しました", de: "DU WURDEST ELEKTROKUTIERT", pt: "VOCÊ FOI ELETROCUTADO", ko: "감전되었습니다", ar: "لقد تعرضت للصعق الكهربائي", hi: "आपको बिजली का झटका लगा", bn: "আপনি বিদ্যুৎস্পৃষ্ট হয়েছেন", tr: "ELEKTRİĞE ÇARPILDIN", nl: "JE BENT GEËLEKTROCUTEERD", sv: "DU FICK EN ELEKTRISK STÖT", pl: "PORAŻIŁ CIĘ PRĄD", uk: "ВАС УРАЗИЛО СТРУМОМ", cs: "ZASÁHL TĚ ELEKTRICKÝ PROUD", el: "ΠΑΘΑΤΕ ΗΛΕΚΤΡΟΠΛΗΞΙΑ", he: "התחשמלת", th: "คุณถูกไฟฟ้าช็อต", vi: "BẠN BỊ ĐIỆN GIẬT", id: "ANDA TERSENGAT LISTRIK", ro: "AI FOST ELECTROCUTAT", hu: "MEGRÁZOTT AZ ÁRAM", fi: "SAIT SÄHKÖISKUN", da: "DU FIK ELEKTRISK STØD", no: "DU FIKK ELEKTRISK STØT", sk: "ZASIAHOL ŤA ELEKTRICKÝ PRÚD", sl: "ZARADI ELEKTRIČNEGA UDARA", sr: "СТРУЈА ТЕ ЈЕ УДАРИЛА", hr: "UDARIO TE JE STRUJNI UDAR", bg: "ВИ УДАРИ ТОК", lt: "JUS NUTRENKĖ ELEKTRA", lv: "TEVI IESITA ELEKTRISKĀ STRĀVA", et: "SAID ELEKTRILÖÖGI", is: "ÞÚ FÉKKST RAFLOST", af: "JY IS GEELEKTROKUTEER", sq: "TË GODITI RRYMA", az: "SİZİ ELEKTRİK VURDU", be: "ВАС УДАРЫЛА ТОКАМ", bs: "UDARIO TE JE STRUJNI UDAR", ca: "T'HAS ELECTROCUTAT", eu: "ELEKTRIZITATEAK JO ZAITU", gl: "ELECTROCUTÁCHES", ka: "დენმა დაგარტყათ", gu: "તમને વીજળીનો ઝટકો લાગ્યો", ht: "KOURAN ELEKTRIK FRAPE W", km: "អ្នកត្រូវបានឆក់អគ្គិសនី", lo: "ເຈົ້າຖືກໄຟຟ້າຊອດ", mk: "ВЕ УДРИ СТРУЈА", ml: "നിങ്ങൾക്ക് വൈദ്യുതാഘാതമേറ്റു", mr: "तुम्हाला विजेचा धक्का बसला", mn: "ЦАХИЛГААНД ЦОХИУЛЛАА", ne: "तपाईंलाई विद्युतीय झट्का लाग्यो", ur: "آپ کو بجلی کا جھٹکا لگا", sw: "UMEPIGWA NA UMEME", cy: "CETOST TI EI SI"
             };
-
             const DISPLAY_LABELS = {
                 en: { fps: 'FPS', oxygen: 'Oxygen' }, zh: { fps: '帧率', oxygen: '氧气' }, es: { fps: 'FPS', oxygen: 'Oxígeno' }, it: { fps: 'FPS', oxygen: 'Ossigeno' }, fr: { fps: 'FPS', oxygen: 'Oxygène' }, ru: { fps: 'Кадры/с', oxygen: 'Кислород' }, ja: { fps: 'FPS', oxygen: '酸素' }, de: { fps: 'FPS', oxygen: 'Sauerstoff' }, pt: { fps: 'FPS', oxygen: 'Oxigênio' }, ko: { fps: 'FPS', oxygen: '산소' }, ar: { fps: 'إطارات/ث', oxygen: 'الأكسجين' }, hi: { fps: 'FPS', oxygen: 'ऑक्सीजन' }, bn: { fps: 'FPS', oxygen: 'অক্সিজেন' }, tr: { fps: 'FPS', oxygen: 'Oksijen' }, nl: { fps: 'FPS', oxygen: 'Zuurstof' }, sv: { fps: 'FPS', oxygen: 'Syre' }, pl: { fps: 'FPS', oxygen: 'Tlen' }, uk: { fps: 'Кадрів/с', oxygen: 'Кисень' }, cs: { fps: 'FPS', oxygen: 'Kyslik' }, el: { fps: 'FPS', oxygen: 'Οξυγόνο' }, he: { fps: 'FPS', oxygen: 'חמצן' }, th: { fps: 'FPS', oxygen: 'ออกซิเจน' }, vi: { fps: 'FPS', oxygen: 'Oxy' }, id: { fps: 'FPS', oxygen: 'Oksigen' }, ro: { fps: 'FPS', oxygen: 'Oxigen' }, hu: { fps: 'FPS', oxygen: 'Oxigén' }, fi: { fps: 'FPS', oxygen: 'Happi' }, da: { fps: 'FPS', oxygen: 'Ilt' }, no: { fps: 'FPS', oxygen: 'Oksygen' }, sk: { fps: 'FPS', oxygen: 'Kyslík' }, sl: { fps: 'FPS', oxygen: 'Kisik' }, sr: { fps: 'FPS', oxygen: 'Кисеоник' }, hr: { fps: 'FPS', oxygen: 'Kisik' }, bg: { fps: 'FPS', oxygen: 'Кислород' }, lt: { fps: 'FPS', oxygen: 'Deguonis' }, lv: { fps: 'FPS', oxygen: 'Skābeklis' }, et: { fps: 'FPS', oxygen: 'Hapnik' }, is: { fps: 'FPS', oxygen: 'Súrefni' }, af: { fps: 'FPS', oxygen: 'Suurstof' }, sq: { fps: 'FPS', oxygen: 'Oksigjen' }, hy: { fps: 'FPS', oxygen: 'Թթվածին' }, az: { fps: 'FPS', oxygen: 'Oksigen' }, be: { fps: 'FPS', oxygen: 'Кісларод' }, bs: { fps: 'FPS', oxygen: 'Kisik' }, ca: { fps: 'FPS', oxygen: 'Oxigen' }, ceb: { fps: 'FPS', oxygen: 'Oksiheno' }, eu: { fps: 'FPS', oxygen: 'Oxigenoa' }, gl: { fps: 'FPS', oxygen: 'Osíxeno' }, ka: { fps: 'FPS', oxygen: 'ჟანგბადი' }, gu: { fps: 'FPS', oxygen: 'ઓક્સિજન' }, ht: { fps: 'FPS', oxygen: 'Oksijèn' }, km: { fps: 'FPS', oxygen: 'អុកស៊ីសែន' }, lo: { fps: 'FPS', oxygen: 'ອົກຊີເຈນ' }, mk: { fps: 'FPS', oxygen: 'Кислород' }, ml: { fps: 'FPS', oxygen: 'ഓക്സിജൻ' }, mr: { fps: 'FPS', oxygen: 'ऑक्सिजन' }, mn: { fps: 'FPS', oxygen: 'Хүчилтөрөгч' }, ne: { fps: 'FPS', oxygen: 'अक्सिजन' }, ur: { fps: 'FPS', oxygen: 'آکسیجن' }, sw: { fps: 'FPS', oxygen: 'Oksijeni' }, cy: { fps: 'FPS', oxygen: 'Ocsigen' }
             };
-
             const GRAPHICS_QUALITY_TITLE = {
                 en: 'Graphics Quality',
                 zh: '图像质量',
@@ -5590,7 +5846,6 @@
                 sw: 'Ubora wa grafu',
                 cy: 'Ansawdd Graffig'
             };
-
             const GRAPHICS_QUALITY_LABELS = {
                 en: ['LOW', 'HIGH'],
                 zh: ['低', '高'],
@@ -5654,7 +5909,6 @@
                 sw: ['CHINI', 'JUU'],
                 cy: ['IS', 'UCHAF']
             };
-
             const BATTERY_STATUS_TEXT = {
                 ar: { charging: 'الشحن: {percent}%', removed: 'تم إزالة الشاحن أو إيقافه عند: {percent}%' },
                 ur: { charging: 'چارج ہو رہی ہے: {percent}%', removed: 'چارجر ہٹا لیا گیا یا بند کر دیا گیا: {percent}%' }
@@ -5665,11 +5919,9 @@
             const SPRINT_LABELS = {
                 en: ['Sprint', 'Sprinting'], zh: ['冲刺', '冲刺中'], es: ['Correr', 'Corriendo'], it: ['Scatto', 'Scatto in corso'], fr: ['Sprint', 'Sprint en cours'], ru: ['Спринт', 'Спринт'], ja: ['ダッシュ', 'ダッシュ中'], de: ['Sprint', 'Sprint läuft'], pt: ['Correr', 'Correndo'], ko: ['질주', '질주 중'], ar: ['ركض سريع', 'جار الركض'], hi: ['दौड़', 'दौड़ रहे हैं'], bn: ['দৌড়', 'দৌড়াচ্ছেন'], tr: ['Sprint', 'Sprint yapılıyor'], nl: ['Sprint', 'Aan het sprinten'], sv: ['Sprint', 'Sprintar'], pl: ['Sprint', 'Sprintowanie'], uk: ['Спринт', 'Спринт'], cs: ['Sprint', 'Sprintování'], el: ['Σπριντ', 'Σπριντάρεις'], he: ['ספרינט', 'בספרינט'], th: ['วิ่งเร็ว', 'กำลังวิ่งเร็ว'], vi: ['Chạy nước rút', 'Đang chạy nước rút'], id: ['Sprint', 'Sedang sprint'], ro: ['Sprint', 'Sprint'], hu: ['Sprint', 'Sprintelés'], fi: ['Sprintti', 'Sprinttaa'], da: ['Sprint', 'Sprinter'], no: ['Sprint', 'Sprinter'], sk: ['Šprint', 'Šprintujete'], sl: ['Sprint', 'Sprint'], sr: ['Спринт', 'Спринт'], hr: ['Sprint', 'Sprintaš'], bg: ['Спринт', 'Спринтирате'], lt: ['Sprintas', 'Sprintuojate'], lv: ['Sprints', 'Sprintē'], et: ['Sprint', 'Sprindid'], is: ['Sprettur', 'Sprettur'], af: ['Sprint', 'Sprint'], sq: ['Sprint', 'Duke vrapuar'], hy: ['Սպրինտ', 'Սպրինտում'], az: ['Sprint', 'Sprint edir'], be: ['Спрынт', 'Спрынт'], bs: ['Sprint', 'Sprintaš'], ca: ['Esprint', 'Esprintant'], ceb: ['Sprint', 'Nag-sprint'], eu: ['Esprinta', 'Esprintatzen'], gl: ['Carreira', 'Correndo'], ka: ['სპრინტი', 'სპრინტავს'], gu: ['દોડ', 'દોડી રહ્યા છો'], ht: ['Sprint', 'Ap sprint'], km: ['រត់លឿន', 'កំពុងរត់លឿន'], lo: ['ແລ່ນໄວ', 'ກຳລັງແລ່ນໄວ'], mk: ['Спринт', 'Спринтува'], ml: ['സ്പ്രിന്റ്', 'സ്പ്രിന്റ് ചെയ്യുന്നു'], mr: ['धावणे', 'धावत आहे'], mn: ['Спринт', 'Спринт хийж байна'], ne: ['दौड', 'दौडिँदै'], ur: ['تیز دوڑ', 'تیز دوڑ رہے ہیں'], sw: ['Sprinti', 'Unasprinti'], cy: ['Sbrint', 'Yn sbrintio']
             };
-
             const COOLDOWN_LABELS = {
                 en: ['GRENADE', 'READY'], zh: ['爆炸', '就绪'], es: ['EXPLOTAR', 'LISTO'], it: ['ESPLODI', 'PRONTO'], fr: ['EXPLOSER', 'PRÊT'], ru: ['ВЗРЫВ', 'ГОТОВО'], ja: ['爆発', '準備完了'], de: ['EXPLODIEREN', 'BEREIT'], pt: ['EXPLODIR', 'PRONTO'], ko: ['폭발', '준비 완료'], ar: ['انفجار', 'جاهز'], hi: ['विस्फोट', 'तैयार'], bn: ['বিস্ফোরণ', 'প্রস্তুত'], tr: ['PATLAT', 'HAZIR'], nl: ['ONTPLOFFEN', 'GEREED'], sv: ['EXPLODERA', 'REDO'], pl: ['EKSPLOZJA', 'GOTOWE'], uk: ['ВИБУХ', 'ГОТОВО'], cs: ['VÝBUCH', 'PŘIPRAVENO'], el: ['ΕΚΡΗΞΗ', 'ΕΤΟΙΜΟ'], he: ['פיצוץ', 'מוכן'], th: ['ระเบิด', 'พร้อม'], vi: ['NỔ', 'SẴN SÀNG'], id: ['LEDAKKAN', 'SIAP'], ro: ['EXPLODEAZĂ', 'GATA'], hu: ['ROBBANTÁS', 'KÉSZ'], fi: ['RÄJÄYTÄ', 'VALMIS'], da: ['EKSPLODÉR', 'KLAR'], no: ['EKSPLODER', 'KLAR'], sk: ['VÝBUCH', 'PRIPRAVENÉ'], sl: ['EKSPLOZIJA', 'PRIPRAVLJENO'], sr: ['ЕКСПЛОЗИЈА', 'СПРЕМНО'], hr: ['EKSPLOZIJA', 'SPREMNO'], bg: ['ВЗРИВ', 'ГОТОВО'], lt: ['SPROGDINTI', 'PARUOŠTA'], lv: ['SPRĀDZIENS', 'GATAVS'], et: ['PLAHVATUS', 'VALMIS'], is: ['SPRENGJA', 'TILBÚIÐ'], af: ['ONTPLOF', 'GEREED'], sq: ['SHPËRTHIM', 'GATI'], hy: ['ՊԱՅԹՅՈՒՆ', 'ՊԱՏՐԱՍՏ'], az: ['PARTLAT', 'HAZIR'], be: ['ВЫБУХ', 'ГАТОВА'], bs: ['EKSPLOZIJA', 'SPREMNO'], ca: ['EXPLOSIÓ', 'A PUNT'], ceb: ['PABUTO', 'ANDAM NA'], eu: ['LEHERTU', 'PREST'], gl: ['EXPLOTAR', 'LISTO'], ka: ['აფეთქება', 'მზადაა'], gu: ['વિસ્ફોટ', 'તૈયાર'], ht: ['EKSploze', 'PARE'], km: ['ផ្ទុះ', 'រួចរាល់'], lo: ['ລະເບີດ', 'ພ້ອມ'], mk: ['ЕКСПЛОЗИЈА', 'ПОДГОТВЕНО'], ml: ['സ്ഫോടനം', 'തയ്യാർ'], mr: ['स्फोट', 'तयार'], mn: ['ТЭСЛЭХ', 'БЭЛЭН'], ne: ['विस्फोट', 'तयार'], ur: ['دھماکہ', 'تیار'], sw: ['MLIPUKO', 'TAYARI'], cy: ['FFRŴYDIAD', 'YN BAROD']
             };
-
             const WEAPON_LABELS = {
                 en: ['Supernova Pistol', 'Grenade'],
                 zh: ['超新星手枪', '手榴弹'],
@@ -5733,7 +5985,6 @@
                 sw: ['Bastola ya Supernova', 'Bomu la mkono'],
                 cy: ['Pistol uwchnofa', 'Grenâd llaw']
             };
-
             const ABILITY_LABELS = {
                 en: ['EMP PULSE', 'PHASE SHIFT'], zh: ['电磁脉冲', '相位转移'], es: ['PULSO EMP', 'CAMBIO DE FASE'],
                 it: ['IMPULSO EMP', 'CAMBIO DI FASE'], fr: ['IMPULSION IEM', 'DÉPHASAGE'], ru: ['ИМП ЭМИ', 'СДВИГ ФАЗЫ'],
@@ -5760,7 +6011,6 @@
                 ur: ['ای ایم پی پلس', 'فیز شفٹ'], sw: ['MPIGO WA EMP', 'KUHAMA AWAMU'],
                 cy: ['PWLS EMP', 'NEWID CAM']
             };
-
             const LANGUAGE_LABELS = {
                 en: 'English', zh: '中文', es: 'Español', it: 'Italiano', fr: 'Français', ru: 'Русский', ja: '日本語',
                 de: 'Deutsch', pt: 'Português', ko: '한국어', ar: 'العربية', hi: 'हिन्दी', bn: 'বাংলা', tr: 'Türkçe', nl: 'Nederlands',
@@ -5771,7 +6021,6 @@
                 gl: 'Galego', ka: 'ქართული', gu: 'ગુજરાતી', ht: 'Kreyòl', km: 'ភាសាខ្មែរ', lo: 'ລາວ', mk: 'Македонски', ml: 'മലയാളം', mr: 'मराठी',
                 mn: 'Монгол', ne: 'नेपाली', ur: 'اردو', sw: 'Kiswahili', cy: 'Cymraeg'
             };
-
             const QUIT_TEXT = {
                 en: ['Are you sure you want to quit?', 'Quit', 'Save and Quit', 'Cancel', 'Continue', 'Could not save this run.'],
                 zh: ['你确定要退出吗？', '退出', '保存并退出', '取消', '继续游戏', '无法保存本次游戏。'],
@@ -5835,7 +6084,6 @@
                 sw: ['Unataka kutoka?', 'Toka', 'Hifadhi na utoke', 'Ghairi', 'Endelea', 'Mchezo haukuweza kuhifadhiwa.'],
                 cy: ['Ydych chi am adael?', 'Gadael', 'Cadw a gadael', 'Canslo', 'Parhau', 'Nid oedd modd cadw’r gêm.']
             };
-
             const SAVED_RUN_TEXT = {
                 en: ['You have a saved game! Do you want to play it?\nStarting a new game will erase your saved game.', 'Yes', 'No, Start a new game', 'Cancel'],
                 zh: ['你有一个已保存的游戏！要继续吗？\n开始新游戏将会删除已保存的游戏。', '是', '否，开始新游戏', '取消'],
@@ -5899,7 +6147,6 @@
                 sw: ['Una mchezo uliohifadhiwa! Unataka kuendelea nao?\nUkianza mchezo mpya, mchezo uliohifadhiwa utafutwa.', 'Ndiyo', 'Hapana, anza mchezo mpya', 'Ghairi'],
                 cy: ['Mae gennych gêm wedi’i chadw! Ydych chi am ei chwarae?\nBydd dechrau gêm newydd yn dileu’r gêm sydd wedi’i chadw.', 'Iawn', 'Na, dechrau gêm newydd', 'Canslo']
             };
-
             const LANGUAGE_ORDER = Object.keys(LANG);
 
             function renderLanguageButtons() {
@@ -6139,6 +6386,14 @@
             const btnAccountRegister = document.getElementById('btnAccountRegister');
             const btnAccountLogout = document.getElementById('btnAccountLogout');
             const btnAccountBack = document.getElementById('btnAccountBack');
+            const btnOpenAdminConsole = document.getElementById('btnOpenAdminConsole');
+            const adminConsoleOverlay = document.getElementById('adminConsoleOverlay');
+            const adminAccountUsername = document.getElementById('adminAccountUsername');
+            const adminConsoleStatus = document.getElementById('adminConsoleStatus');
+            const adminAccountList = document.getElementById('adminAccountList');
+            const btnGrantAdmin = document.getElementById('btnGrantAdmin');
+            const btnRefreshAdmins = document.getElementById('btnRefreshAdmins');
+            const btnCloseAdminConsole = document.getElementById('btnCloseAdminConsole');
             const btnSettingsBack = document.getElementById('btnSettingsBack');
             const languageButtons = document.getElementById('languageButtons');
             renderLanguageButtons();
@@ -6186,6 +6441,18 @@
             const fpsDisplay = document.getElementById('fpsDisplay');
             const survivedStopwatch = document.getElementById('survivedStopwatch');
             const pauseButton = document.getElementById('pauseButton');
+            const btnSoloAdminLauncher = document.getElementById('btnSoloAdminLauncher');
+            const soloAdminOverlay = document.getElementById('soloAdminOverlay');
+            const btnSoloInvincible = document.getElementById('btnSoloInvincible');
+            const btnSoloFreeze = document.getElementById('btnSoloFreeze');
+            const btnSoloAimAssist = document.getElementById('btnSoloAimAssist');
+            const soloAdminSpeed = document.getElementById('soloAdminSpeed');
+            const soloAdminSpeedValue = document.getElementById('soloAdminSpeedValue');
+            const soloAdminStatus = document.getElementById('soloAdminStatus');
+            const soloAdminCommand = document.getElementById('soloAdminCommand');
+            const btnRunSoloAdminCommand = document.getElementById('btnRunSoloAdminCommand');
+            const btnResetSoloAdmin = document.getElementById('btnResetSoloAdmin');
+            const btnCloseSoloAdmin = document.getElementById('btnCloseSoloAdmin');
             const oxygenBarContainer = document.getElementById('oxygenBarContainer');
             const oxygenBarFill = document.getElementById('oxygenBarFill');
             const oxygenText = document.getElementById('oxygenText');
@@ -6681,6 +6948,12 @@
                 swirlSpinSpeed: 0,
                 visible: true
             };
+
+            let ownerInvincible = false;
+            let ownerFrozen = false;
+            let ownerSpeedMultiplier = 1;
+            let ownerAimAssist = false;
+            let soloAdminResumeOnClose = true;
 
             const greenSnipers = [];
             const redSnipers = [];
@@ -8915,30 +9188,115 @@
                         onlineMode = false;
                         socket.close();
                     }, 60000);
-                    socket.addEventListener('open', () => {
+                    socket.addEventListener('open', async () => {
                         if (onlineSocket !== socket) return;
                         sendOnlinePing();
                         onlinePingInterval = setInterval(sendOnlinePing, 2000);
-                        const sent = action === 'queue'
-                            ? sendOnlineMessage({
-                                type: 'queue-join',
-                                mode: matchOptions.mode,
-                                requiredPlayers: matchOptions.requiredPlayers
-                            })
-                            : sendOnlineMessage(action === 'create'
-                                ? { type: 'create-room' }
-                                : { type: 'join-room', code });
-                        if (!sent) {
+                        try {
+                            let tokenData = null;
+                            try {
+                                const tokenResponse = await fetch('/api/multiplayer-token', {
+                                    method: 'GET',
+                                    credentials: 'same-origin',
+                                    cache: 'no-store'
+                                });
+
+                                if (onlineSocket !== socket || socket.readyState !== WebSocket.OPEN) {
+                                    socket.close();
+                                    return;
+                                }
+
+                                if (tokenResponse.status !== 401 && tokenResponse.ok) {
+                                    const responseData = await tokenResponse.json();
+                                    if (responseData && typeof responseData.token === 'string') {
+                                        tokenData = responseData;
+                                    } else {
+                                        throw new Error('Invalid identity response.');
+                                    }
+                                } else if (tokenResponse.status !== 401) {
+                                    throw new Error(`Identity service returned ${tokenResponse.status}.`);
+                                }
+                            } catch (error) {
+                                console.warn('Identity service unavailable; joining as a guest.', error);
+                            }
+
+                            if (onlineSocket !== socket || socket.readyState !== WebSocket.OPEN) {
+                                socket.close();
+                                return;
+                            }
+
+                            if (tokenData) {
+                                const authResult = await new Promise((resolve, reject) => {
+                                    let timeoutId = null;
+
+                                    const cleanup = () => {
+                                        if (timeoutId !== null) clearTimeout(timeoutId);
+                                        socket.removeEventListener('message', onAuthMessage);
+                                    };
+
+                                    const onAuthMessage = event => {
+                                        let response;
+
+                                        try {
+                                            response = JSON.parse(event.data);
+                                        } catch {
+                                            return;
+                                        }
+
+                                        if (!response || response.type !== 'authenticated') return;
+
+                                        cleanup();
+                                        resolve(response);
+                                    };
+
+                                    socket.addEventListener('message', onAuthMessage);
+
+                                    timeoutId = setTimeout(() => {
+                                        cleanup();
+                                        reject(new Error('Identity verification timed out.'));
+                                    }, 10000);
+
+                                    if (!sendOnlineMessage({
+                                        type: 'authenticate',
+                                        token: tokenData.token
+                                    })) {
+                                        cleanup();
+                                        reject(new Error('Unable to send identity token.'));
+                                    }
+                                });
+
+                                if (!authResult.success) {
+                                    throw new Error('Identity verification failed.');
+                                }
+                            }
+
+                            const sent = action === 'queue'
+                                ? sendOnlineMessage({
+                                    type: 'queue-join',
+                                    mode: matchOptions.mode,
+                                    requiredPlayers: matchOptions.requiredPlayers
+                                })
+                                : sendOnlineMessage(action === 'create'
+                                    ? { type: 'create-room' }
+                                    : { type: 'join-room', code });
+
+                            if (!sent) {
+                                throw new Error('Unable to start matchmaking.');
+                            }
+
+                            if (action === 'queue') {
+                                renderQueueStatus();
+                                queueElapsedInterval = setInterval(renderQueueStatus, 1000);
+                            }
+                        } catch (error) {
+                            if (onlineSocket !== socket) return;
+
                             clearOnlineConnectionTimeout();
                             setOnlineLobbyStatus('serverUnavailable');
                             showOnlineNotification('serverUnavailable');
                             onlineSocket = null;
+                            updateNetworkStatus();
                             socket.close();
-                            return;
-                        }
-                        if (action === 'queue') {
-                            renderQueueStatus();
-                            queueElapsedInterval = setInterval(renderQueueStatus, 1000);
                         }
                     });
                     socket.addEventListener('message', event => {
@@ -9040,6 +9398,8 @@
             function showMenu() {
                 leaveOnlineRoom();
                 clearBattleResultNotification();
+                soloAdminOverlay.classList.add('hidden');
+                soloAdminOverlay.setAttribute('aria-hidden', 'true');
                 battleResultOverlay.classList.add('hidden');
                 battleResultOverlay.setAttribute('aria-hidden', 'true');
                 menu.classList.remove('hidden');
@@ -9078,6 +9438,7 @@
                 running = false;
                 paused = false;
                 dead = false;
+                updateSoloAdminVisibility();
                 updateCursorVisibility();
                 if (audioCtx) audioCtx.suspend();
                 mainMenuIndex = 0;
@@ -9320,7 +9681,191 @@
             btnLoadSavedRun.addEventListener('click', () => startFromSavedRunChoice(true));
             btnStartNewRun.addEventListener('click', () => startFromSavedRunChoice(false));
             btnCancelSavedRun.addEventListener('click', closeSavedRunPrompt);
+            const OWNER_ACCOUNT_ID = '3';
+            const ACCOUNT_PROFILE_CACHE_KEY = 'sniperContaminationAccountProfileV1';
             let currentAccount = null;
+
+            function isOwnerSoloSession() {
+                return Boolean(currentAccount
+                    && String(currentAccount.id) === OWNER_ACCOUNT_ID
+                    && running
+                    && !onlineMode
+                    && !onlineRoomCode
+                    && !onlineMatchType);
+            }
+
+            function updateSoloAdminControls() {
+                btnSoloInvincible.textContent = `Invulnerability: ${ownerInvincible ? 'ON' : 'OFF'}`;
+                btnSoloFreeze.textContent = `Freeze self: ${ownerFrozen ? 'ON' : 'OFF'}`;
+                btnSoloAimAssist.textContent = `Sniper assist: ${ownerAimAssist ? 'ON' : 'OFF'}`;
+                soloAdminSpeed.value = String(ownerSpeedMultiplier);
+                soloAdminSpeedValue.textContent = `${ownerSpeedMultiplier.toFixed(1)}×`;
+            }
+
+            function updateSoloAdminVisibility() {
+                const canShow = isOwnerSoloSession() && !paused && !dead;
+                btnSoloAdminLauncher.classList.toggle('hidden', !canShow);
+                if ((!isOwnerSoloSession() || dead) && !soloAdminOverlay.classList.contains('hidden')) {
+                    soloAdminOverlay.classList.add('hidden');
+                    soloAdminOverlay.setAttribute('aria-hidden', 'true');
+                }
+            }
+
+            function openSoloAdminOverlay() {
+                if (!isOwnerSoloSession() || dead) return;
+                soloAdminResumeOnClose = !paused;
+                if (!paused) setPaused(true);
+                soloAdminOverlay.classList.remove('hidden');
+                soloAdminOverlay.setAttribute('aria-hidden', 'false');
+                updateSoloAdminControls();
+                soloAdminCommand.focus({ preventScroll: true });
+            }
+
+            function closeSoloAdminOverlay(resumeGame = soloAdminResumeOnClose) {
+                soloAdminOverlay.classList.add('hidden');
+                soloAdminOverlay.setAttribute('aria-hidden', 'true');
+                if (resumeGame && paused && running && !dead) setPaused(false);
+                updateSoloAdminVisibility();
+            }
+
+            function setSoloInvincibility(enabled) {
+                ownerInvincible = enabled;
+                if (enabled && isOwnerSoloSession()) {
+                    oxygen = 100;
+                    if (oxygenLoss) cancelOxygenLoss();
+                    touchDeathActive = false;
+                    touchDeathTimer = 0;
+                    touchBreakTriggered = false;
+                    player.visible = true;
+                    electroFlashTimer = 0;
+                    electroFlash.classList.add('hidden');
+                    electroFlash.style.opacity = '0';
+                }
+                updateSoloAdminControls();
+                soloAdminStatus.textContent = `Solo invulnerability ${enabled ? 'enabled' : 'disabled'}.`;
+            }
+
+            function resetSoloAdminTools() {
+                ownerInvincible = false;
+                ownerFrozen = false;
+                ownerSpeedMultiplier = 1;
+                ownerAimAssist = false;
+                updateSoloAdminControls();
+                soloAdminStatus.textContent = 'Solo controls reset.';
+            }
+
+            function runSoloAdminCommand() {
+                if (!isOwnerSoloSession()) {
+                    soloAdminStatus.textContent = 'Owner solo session required; online matches are not supported.';
+                    return;
+                }
+
+                const [command, ...args] = soloAdminCommand.value.trim().split(/\s+/);
+                if (!command) return;
+                const normalizedCommand = command.toLowerCase();
+                const setting = args[0]?.toLowerCase();
+
+                if (normalizedCommand === '/adminhelp') {
+                    soloAdminStatus.textContent = '/god on|off · /freeze on|off · /speed 0.5–2 · /aimassist on|off · /reset · /kill';
+                } else if (normalizedCommand === '/god' && args.length === 1 && ['on', 'off'].includes(setting)) {
+                    setSoloInvincibility(setting === 'on');
+                } else if (normalizedCommand === '/freeze' && args.length === 1 && ['on', 'off'].includes(setting)) {
+                    ownerFrozen = setting === 'on';
+                    updateSoloAdminControls();
+                    soloAdminStatus.textContent = `Self freeze ${setting}.`;
+                } else if (normalizedCommand === '/aimassist' && args.length === 1 && ['on', 'off'].includes(setting)) {
+                    ownerAimAssist = setting === 'on';
+                    updateSoloAdminControls();
+                    soloAdminStatus.textContent = `Visible sniper assist ${setting}.`;
+                } else if (normalizedCommand === '/speed' && args.length === 1) {
+                    const speed = Number(args[0]);
+                    if (!Number.isFinite(speed) || speed < 0.5 || speed > 2) {
+                        soloAdminStatus.textContent = 'Usage: /speed 0.5–2';
+                    } else {
+                        ownerSpeedMultiplier = Math.round(speed * 10) / 10;
+                        updateSoloAdminControls();
+                        soloAdminStatus.textContent = `Move speed set to ${ownerSpeedMultiplier.toFixed(1)}×.`;
+                    }
+                } else if (normalizedCommand === '/reset' && args.length === 0) {
+                    resetSoloAdminTools();
+                } else if (normalizedCommand === '/kill' && args.length === 0) {
+                    ownerInvincible = false;
+                    closeSoloAdminOverlay(true);
+                    triggerDeathImmediate();
+                } else {
+                    soloAdminStatus.textContent = 'Unknown or invalid command. Use /adminhelp.';
+                }
+
+                soloAdminCommand.value = '';
+            }
+
+            btnSoloAdminLauncher.addEventListener('click', () => {
+                openSoloAdminOverlay();
+            });
+            btnSoloInvincible.addEventListener('click', () => setSoloInvincibility(!ownerInvincible));
+            btnSoloFreeze.addEventListener('click', () => {
+                ownerFrozen = !ownerFrozen;
+                updateSoloAdminControls();
+                soloAdminStatus.textContent = `Self freeze ${ownerFrozen ? 'enabled' : 'disabled'}.`;
+            });
+            btnSoloAimAssist.addEventListener('click', () => {
+                ownerAimAssist = !ownerAimAssist;
+                updateSoloAdminControls();
+                soloAdminStatus.textContent = `Visible sniper assist ${ownerAimAssist ? 'enabled' : 'disabled'}.`;
+            });
+            soloAdminSpeed.addEventListener('input', () => {
+                ownerSpeedMultiplier = Number(soloAdminSpeed.value);
+                updateSoloAdminControls();
+                soloAdminStatus.textContent = `Move speed set to ${ownerSpeedMultiplier.toFixed(1)}×.`;
+            });
+            btnRunSoloAdminCommand.addEventListener('click', runSoloAdminCommand);
+            soloAdminCommand.addEventListener('keydown', event => {
+                if (event.key === 'Enter') {
+                    event.preventDefault();
+                    runSoloAdminCommand();
+                }
+            });
+            btnResetSoloAdmin.addEventListener('click', resetSoloAdminTools);
+            btnCloseSoloAdmin.addEventListener('click', () => closeSoloAdminOverlay());
+
+            function readCachedAccountProfile() {
+                try {
+                    const cached = JSON.parse(localStorage.getItem(ACCOUNT_PROFILE_CACHE_KEY) || 'null');
+                    if (!cached || !/^\d+$/.test(String(cached.id || ''))
+                        || typeof cached.username !== 'string'
+                        || !/^[A-Za-z0-9_]{3,20}$/.test(cached.username)) {
+                        return null;
+                    }
+                    return { id: String(cached.id), username: cached.username };
+                } catch (error) {
+                    console.warn('Could not read the saved account profile.', error);
+                    return null;
+                }
+            }
+
+            function saveCachedAccountProfile(account) {
+                if (!account || !/^\d+$/.test(String(account.id || ''))
+                    || typeof account.username !== 'string'
+                    || !/^[A-Za-z0-9_]{3,20}$/.test(account.username)) {
+                    return;
+                }
+                try {
+                    localStorage.setItem(ACCOUNT_PROFILE_CACHE_KEY, JSON.stringify({
+                        id: String(account.id),
+                        username: account.username
+                    }));
+                } catch (error) {
+                    console.warn('Could not save the account profile for offline use.', error);
+                }
+            }
+
+            function clearCachedAccountProfile() {
+                try {
+                    localStorage.removeItem(ACCOUNT_PROFILE_CACHE_KEY);
+                } catch (error) {
+                    console.warn('Could not clear the saved account profile.', error);
+                }
+            }
 
             function setAccountStatus(message) {
                 accountStatus.textContent = message;
@@ -9328,9 +9873,13 @@
 
             function updateAccountDisplay(account) {
                 currentAccount = account || null;
+                if (currentAccount) saveCachedAccountProfile(currentAccount);
 
                 accountForm.classList.toggle('hidden', !!currentAccount);
                 accountSignedIn.classList.toggle('hidden', !currentAccount);
+                const isOwner = String(currentAccount?.id || '') === OWNER_ACCOUNT_ID;
+                btnOpenAdminConsole.classList.toggle('hidden', !isOwner);
+                updateSoloAdminVisibility();
 
                 if (currentAccount) {
                     accountWelcome.textContent = `Signed in as ${currentAccount.username}`;
@@ -9340,7 +9889,74 @@
                 }
             }
 
+            function closeAdminConsole() {
+                adminConsoleOverlay.classList.add('hidden');
+                adminConsoleOverlay.setAttribute('aria-hidden', 'true');
+            }
+
+            function setAdminConsoleStatus(message) {
+                adminConsoleStatus.textContent = message;
+            }
+
+            async function loadAdminAccounts() {
+                setAdminConsoleStatus('Loading admin accounts...');
+                adminAccountList.replaceChildren();
+
+                const data = await accountApiRequest('/api/admins');
+                if (!Array.isArray(data.admins)) {
+                    throw new Error('The admin account response was invalid.');
+                }
+
+                if (!data.admins.length) {
+                    setAdminConsoleStatus('No additional admin accounts are configured.');
+                    return;
+                }
+
+                setAdminConsoleStatus(`${data.admins.length} admin account(s).`);
+                for (const account of data.admins) {
+                    const row = document.createElement('div');
+                    row.className = 'adminAccountRow';
+                    const identity = document.createElement('span');
+                    identity.textContent = `${account.username} · ID ${account.id}`;
+                    const revokeButton = document.createElement('button');
+                    revokeButton.type = 'button';
+                    revokeButton.className = 'btn btnNeonRed';
+                    revokeButton.textContent = 'Revoke';
+                    revokeButton.addEventListener('click', () => changeAdminAccess('revoke', account.username));
+                    row.append(identity, revokeButton);
+                    adminAccountList.appendChild(row);
+                }
+            }
+
+            async function changeAdminAccess(action, username) {
+                if (!currentAccount || String(currentAccount.id) !== OWNER_ACCOUNT_ID) {
+                    setAdminConsoleStatus('Owner permission required.');
+                    return;
+                }
+
+                btnGrantAdmin.disabled = true;
+                btnRefreshAdmins.disabled = true;
+                setAdminConsoleStatus(`${action === 'grant' ? 'Granting' : 'Revoking'} admin access...`);
+
+                try {
+                    const data = await accountApiRequest('/api/admins', 'POST', { action, username });
+                    const resultMessage = `Admin access ${action === 'grant' ? 'granted to' : 'revoked from'} ${data.account.username}.`;
+                    if (action === 'grant') adminAccountUsername.value = '';
+                    await loadAdminAccounts();
+                    setAdminConsoleStatus(resultMessage);
+                } catch (error) {
+                    setAdminConsoleStatus(error.message || 'Could not update admin access.');
+                } finally {
+                    btnGrantAdmin.disabled = false;
+                    btnRefreshAdmins.disabled = false;
+                }
+            }
+
             async function accountApiRequest(endpoint, method = 'GET', body = null) {
+                if (location.protocol === 'file:') {
+                    throw new Error('Sign-in requires the game server. Launch the app or open http://localhost:3000.');
+                }
+
                 const options = {
                     method,
                     credentials: 'same-origin',
@@ -9362,10 +9978,31 @@
                 }
 
                 if (!response.ok) {
-                    throw new Error(data.error || `Request failed (${response.status}).`);
+                    const error = new Error(data.error || `Request failed (${response.status}).`);
+                    error.status = response.status;
+                    throw error;
                 }
 
                 return data;
+            }
+
+            function handleAccountSessionFailure(error) {
+                if (error.status === 401) {
+                    clearCachedAccountProfile();
+                    updateAccountDisplay(null);
+                    setAccountStatus('Sign in to your account.');
+                    return;
+                }
+
+                const cachedAccount = currentAccount || readCachedAccountProfile();
+                if (cachedAccount) {
+                    updateAccountDisplay(cachedAccount);
+                    setAccountStatus('Using your saved account profile. Account updates need the service to reconnect.');
+                    return;
+                }
+
+                updateAccountDisplay(null);
+                setAccountStatus(error.message || 'Account service is unavailable. Try again when connected.');
             }
 
             async function submitAccountForm(endpoint) {
@@ -9410,6 +10047,48 @@
                 }
             });
 
+            btnOpenAdminConsole.addEventListener('click', async () => {
+                adminConsoleOverlay.classList.remove('hidden');
+                adminConsoleOverlay.setAttribute('aria-hidden', 'false');
+                adminAccountUsername.focus({ preventScroll: true });
+
+                try {
+                    await loadAdminAccounts();
+                } catch (error) {
+                    setAdminConsoleStatus(error.message || 'Could not load admin accounts.');
+                }
+            });
+
+            btnGrantAdmin.addEventListener('click', () => {
+                const username = adminAccountUsername.value.trim();
+                if (!username) {
+                    setAdminConsoleStatus('Enter an account username.');
+                    adminAccountUsername.focus({ preventScroll: true });
+                    return;
+                }
+                changeAdminAccess('grant', username);
+            });
+
+            adminAccountUsername.addEventListener('keydown', event => {
+                if (event.key === 'Enter') {
+                    event.preventDefault();
+                    btnGrantAdmin.click();
+                }
+            });
+
+            btnRefreshAdmins.addEventListener('click', async () => {
+                try {
+                    await loadAdminAccounts();
+                } catch (error) {
+                    setAdminConsoleStatus(error.message || 'Could not load admin accounts.');
+                }
+            });
+
+            btnCloseAdminConsole.addEventListener('click', () => {
+                closeAdminConsole();
+                btnOpenAdminConsole.focus({ preventScroll: true });
+            });
+
             btnAccountLogin.addEventListener('click', () => {
                 submitAccountForm('/api/login');
             });
@@ -9438,6 +10117,8 @@
 
                 try {
                     await accountApiRequest('/api/logout', 'POST');
+                    closeAdminConsole();
+                    clearCachedAccountProfile();
                     updateAccountDisplay(null);
                     accountPassword.value = '';
                     setAccountStatus('You have been signed out.');
@@ -9457,7 +10138,18 @@
 
             accountApiRequest('/api/me')
                 .then(data => updateAccountDisplay(data.account))
-                .catch(() => updateAccountDisplay(null));
+                .catch(handleAccountSessionFailure);
+
+            window.addEventListener('offline', () => {
+                if (currentAccount) {
+                    setAccountStatus('Offline. Your saved account profile remains available locally.');
+                }
+            });
+            window.addEventListener('online', () => {
+                accountApiRequest('/api/me')
+                    .then(data => updateAccountDisplay(data.account))
+                    .catch(handleAccountSessionFailure);
+            });
 
             btnMenuSettings.addEventListener('click', () => {
                 settingsFromDeath = false;
@@ -9621,6 +10313,14 @@
             })();
 
             function resetGameState() {
+                ownerInvincible = false;
+                ownerFrozen = false;
+                ownerSpeedMultiplier = 1;
+                ownerAimAssist = false;
+                soloAdminResumeOnClose = true;
+                soloAdminOverlay.classList.add('hidden');
+                soloAdminOverlay.setAttribute('aria-hidden', 'true');
+                updateSoloAdminControls();
                 player.x = canvas.width / 2;
                 player.y = canvas.height / 2;
                 player.vx = 0;
@@ -9740,6 +10440,8 @@
                 running = true;
                 paused = false;
                 dead = false;
+                updateSoloAdminControls();
+                updateSoloAdminVisibility();
                 updateOxygenUI();
                 updateBattleHealthUI();
                 updateSprintButtonState();
@@ -9814,6 +10516,7 @@
                 }
                 if (!running || dead) return;
                 paused = p;
+                updateSoloAdminVisibility();
                 updateCursorVisibility();
                 const t = LANG[language] || LANG.en;
                 if (paused) {
@@ -9909,6 +10612,18 @@
                 }
             });
             window.addEventListener('keydown', (e) => {
+                const isRightShift = e.code === 'ShiftRight' || (e.key === 'Shift' && e.location === 2);
+                if (isRightShift && isOwnerSoloSession()) {
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                    if (e.repeat) return;
+                    if (soloAdminOverlay.classList.contains('hidden')) {
+                        openSoloAdminOverlay();
+                    } else {
+                        closeSoloAdminOverlay();
+                    }
+                    return;
+                }
                 if (e.key === 'Tab' && onlineMode && onlineMatchType === 'battle'
                     && running && !dead && !battleRoundPaused) {
                     e.preventDefault();
@@ -9921,6 +10636,15 @@
                 if (isMultiplayerSession() && running && ['Escape', '+', '-'].includes(e.key)) {
                     e.preventDefault();
                     e.stopImmediatePropagation();
+                    return;
+                }
+                if (e.key === 'Escape' && !soloAdminOverlay.classList.contains('hidden')) {
+                    closeSoloAdminOverlay();
+                    return;
+                }
+                if (e.key === 'Escape' && !adminConsoleOverlay.classList.contains('hidden')) {
+                    closeAdminConsole();
+                    btnOpenAdminConsole.focus({ preventScroll: true });
                     return;
                 }
                 if (e.key === 'Escape' && !accountOverlay.classList.contains('hidden')) {
@@ -9962,6 +10686,7 @@
             });
 
             window.addEventListener('keydown', (e) => {
+                if (!e || typeof e.key !== 'string') return;
                 keys[e.key.toLowerCase()] = true;
                 if (e.key === 'Shift') {
                     if (onlineMatchType === 'battle') {
@@ -10009,6 +10734,7 @@
                 updateSettingsButtonsVisibility();
             });
             window.addEventListener('keyup', (e) => {
+                if (!e || typeof e.key !== 'string') return;
                 keys[e.key.toLowerCase()] = false;
                 if (e.key === 'Tab' && battleScoreboardOpen) {
                     battleScoreboardOpen = false;
@@ -10391,13 +11117,15 @@
             }
 
             function getActiveMenuControls() {
-                const overlay = !accountOverlay.classList.contains('hidden')
-                    ? accountOverlay
-                    : !onlineLobbyOverlay.classList.contains('hidden')
-                        ? onlineLobbyOverlay
-                        : !playModeOverlay.classList.contains('hidden')
-                            ? playModeOverlay
-                            : null;
+                const overlay = !adminConsoleOverlay.classList.contains('hidden')
+                    ? adminConsoleOverlay
+                    : !accountOverlay.classList.contains('hidden')
+                        ? accountOverlay
+                        : !onlineLobbyOverlay.classList.contains('hidden')
+                            ? onlineLobbyOverlay
+                            : !playModeOverlay.classList.contains('hidden')
+                                ? playModeOverlay
+                                : null;
                 if (!overlay) return [];
                 return [...overlay.querySelectorAll('button, input')]
                     .filter(control => !control.closest('.hidden') && !control.disabled);
@@ -10405,7 +11133,7 @@
 
             function updateActiveMenuFocus() {
                 const controls = getActiveMenuControls();
-                [...playModeOverlay.querySelectorAll('button, input'), ...onlineLobbyOverlay.querySelectorAll('button, input'), ...accountOverlay.querySelectorAll('button, input')]
+                [...playModeOverlay.querySelectorAll('button, input'), ...onlineLobbyOverlay.querySelectorAll('button, input'), ...accountOverlay.querySelectorAll('button, input'), ...adminConsoleOverlay.querySelectorAll('button, input')]
                     .forEach(control => control.classList.remove('btnFocused'));
                 if (!controls.length) return;
                 actionMenuIndex = Math.max(0, Math.min(actionMenuIndex, controls.length - 1));
@@ -11266,6 +11994,10 @@
             }
 
             function enterOxygenLoss() {
+                if (ownerInvincible && isOwnerSoloSession()) {
+                    oxygen = 100;
+                    return;
+                }
                 if (oxygenLoss || touchDeathActive) return;
                 oxygenLoss = true;
                 oxygenLossStartTime = elapsedGameTime;
@@ -11466,6 +12198,7 @@
                 deathTriggered = true;
                 dead = true;
                 running = false;
+                updateSoloAdminVisibility();
                 setMobileActionButtonsVisible(false);
                 updateCursorVisibility();
                 survivedStopwatch.classList.add('hidden');
@@ -11495,6 +12228,7 @@
                 deathTriggered = true;
                 dead = true;
                 running = false;
+                updateSoloAdminVisibility();
                 setMobileActionButtonsVisible(false);
                 updateCursorVisibility();
                 survivedStopwatch.classList.add('hidden');
@@ -11517,6 +12251,7 @@
             }
 
             function startTouchDeath() {
+                if (ownerInvincible && isOwnerSoloSession()) return;
                 if (touchDeathActive || dead) return;
                 deathCause = 'electrocuted';
                 touchDeathActive = true;
@@ -11600,6 +12335,47 @@
                 bullets.push(bullet);
                 broadcastOnlineProjectile('shot', bullet);
                 playPewSound(false);
+            }
+
+            function getNearestSoloSniper() {
+                const sniperSets = [
+                    greenSnipers,
+                    redSnipers,
+                    orangeSnipers,
+                    purpleTriangleSnipers,
+                    blueSnipers,
+                    yellowStarSnipers
+                ];
+                let nearest = null;
+                let nearestDistanceSquared = Infinity;
+                for (const sniperSet of sniperSets) {
+                    for (const sniper of sniperSet) {
+                        if (sniper.hp <= 0) continue;
+                        const distanceSquared = dist2(player.x, player.y, sniper.x, sniper.y);
+                        if (distanceSquared < nearestDistanceSquared) {
+                            nearest = sniper;
+                            nearestDistanceSquared = distanceSquared;
+                        }
+                    }
+                }
+                return nearest;
+            }
+
+            function steerSoloPlayerBullet(bullet, dt) {
+                if (!ownerAimAssist || !isOwnerSoloSession() || bullet.projectileType !== 'whitePlayer') return;
+                const target = getNearestSoloSniper();
+                if (!target) return;
+                const speed = Math.hypot(bullet.vx, bullet.vy);
+                if (!speed) return;
+                const currentAngle = Math.atan2(bullet.vy, bullet.vx);
+                const targetAngle = Math.atan2(target.y - bullet.y, target.x - bullet.x);
+                const angleDelta = Math.atan2(
+                    Math.sin(targetAngle - currentAngle),
+                    Math.cos(targetAngle - currentAngle)
+                );
+                const nextAngle = currentAngle + Math.max(-1.1 * dt, Math.min(1.1 * dt, angleDelta));
+                bullet.vx = Math.cos(nextAngle) * speed;
+                bullet.vy = Math.sin(nextAngle) * speed;
             }
 
             function updateAbilityCooldownButton(button, cooldown, maxCooldown, label, statusLine) {
@@ -12812,13 +13588,18 @@
                     && !battleCountdownLocked) {
                     activateSelectedAbility();
                 }
-                if (onlineMatchType !== 'battle' && !onlineMode && !oxygenLoss && !touchDeathActive) {
+                const ownerProtected = ownerInvincible && isOwnerSoloSession();
+                if (ownerProtected) {
+                    oxygen = 100;
+                    if (oxygenLoss) cancelOxygenLoss();
+                }
+                if (!ownerProtected && onlineMatchType !== 'battle' && !onlineMode && !oxygenLoss && !touchDeathActive) {
                     oxygen -= 1 * dt;
                     if (oxygen <= 0) {
                         oxygen = 0;
                         enterOxygenLoss();
                     }
-                } else if (oxygenLoss) {
+                } else if (!ownerProtected && oxygenLoss) {
                     const elapsedLoss = elapsedGameTime - oxygenLossStartTime;
                     fadeProgress = Math.min(1, elapsedLoss / 10);
                     fadeOverlay.style.opacity = fadeProgress.toString();
@@ -12875,7 +13656,13 @@
                         fireWhitePlayerBullet(aimX, aimY);
                         playerShotCooldown = 0.06;
                     }
-                    const movementSpeed = player.speed * (sprinting ? 1.75 : 1);
+                    const soloFrozen = ownerFrozen && isOwnerSoloSession();
+                    if (soloFrozen) {
+                        moveX = 0;
+                        moveY = 0;
+                    }
+                    const speedMultiplier = isOwnerSoloSession() ? ownerSpeedMultiplier : 1;
+                    const movementSpeed = player.speed * speedMultiplier * (sprinting ? 1.75 : 1);
                     player.vx = moveX * movementSpeed;
                     player.vy = moveY * movementSpeed;
 
@@ -12904,8 +13691,8 @@
                         player.knockTime = knockDuration;
                     }
 
-                    const totalVx = player.vx + player.knockVx;
-                    const totalVy = player.vy + player.knockVy;
+                    const totalVx = soloFrozen ? 0 : player.vx + player.knockVx;
+                    const totalVy = soloFrozen ? 0 : player.vy + player.knockVy;
 
                     player.x += totalVx * dt;
                     player.y += totalVy * dt;
@@ -13001,6 +13788,7 @@
                         }
                         continue;
                     }
+                    steerSoloPlayerBullet(b, dt);
                     const previousX = b.x;
                     const previousY = b.y;
                     b.x += b.vx * dt;
@@ -13174,7 +13962,8 @@
                         continue;
                     }
                     if (onlineMode && b.targetPlayerId && b.targetPlayerId !== onlinePlayerId) continue;
-                    if (!touchDeathActive && player.visible && phaseShiftTimer <= 0) {
+                    if (!(ownerInvincible && isOwnerSoloSession())
+                        && !touchDeathActive && player.visible && phaseShiftTimer <= 0) {
                         const r2 = (player.radius + b.radius) ** 2;
                         if (dist2(player.x, player.y, b.x, b.y) < r2) {
                             vibrateHit();
@@ -13219,7 +14008,8 @@
                     }
                 }
 
-                if (!touchDeathActive && player.visible && phaseShiftTimer <= 0) {
+                if (!(ownerInvincible && isOwnerSoloSession())
+                    && !touchDeathActive && player.visible && phaseShiftTimer <= 0) {
                     const enemySets = [greenSnipers, redSnipers, orangeSnipers, purpleTriangleSnipers, blueSnipers, yellowStarSnipers];
                     for (const enemySet of enemySets) {
                         for (const s of enemySet) {

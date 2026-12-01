@@ -10,7 +10,7 @@ var BATTLE_HIT_COOLDOWN_MS = 50;
 var GAME_UPDATE_INTERVAL_MS = 1e3;
 var ROOM_CODE_CHARACTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 function createInitialState() {
-  return { queues: {}, rooms: {} };
+  return { queues: {}, rooms: {}, admins: {} };
 }
 __name(createInitialState, "createInitialState");
 function createPlayer() {
@@ -31,6 +31,7 @@ function createPlayer() {
     teamScore: 0,
     connected: true,
     hp: 100,
+    invincible: false,
     roundWins: 0,
     matchScore: 0
   };
@@ -164,8 +165,10 @@ var GameServer = class extends DurableObject {
   }
   constructor(ctx, env) {
     super(ctx, env);
+    this.env = env;
     this.ready = ctx.blockConcurrencyWhile(async () => {
       this.data = await ctx.storage.get("gameState") ?? createInitialState();
+      this.data.admins ??= {};
     });
   }
   async save() {
@@ -179,6 +182,15 @@ var GameServer = class extends DurableObject {
       ...this.getAttachment(socket),
       ...changes
     });
+  }
+  getAccountRole(socket) {
+    const accountId = this.getAttachment(socket).accountId;
+    if (!accountId) return "player";
+
+    if (accountId === "3") return "owner";
+
+    const signedRole = this.getAttachment(socket).role;
+    return signedRole === "admin" ? "admin" : "player";
   }
   getSocket(playerId) {
     return this.ctx.getWebSockets().find(
@@ -209,6 +221,105 @@ var GameServer = class extends DurableObject {
       playerId: attachment.playerId
     };
   }
+  async handleAuthenticate(socket, message) {
+    const attachment = this.getAttachment(socket);
+
+    if (attachment.authAttempted) {
+      this.send(socket, { type: "authenticated", success: false, reason: "duplicate_attempt" });
+      return;
+    }
+
+    this.updateAttachment(socket, { authAttempted: true });
+
+    if (attachment.queueKey || attachment.roomCode) {
+      this.send(socket, {
+        type: "authenticated",
+        success: false,
+        reason: "socket_already_in_use"
+      });
+      return;
+    }
+
+    const secret = this.env.MULTIPLAYER_TOKEN_SECRET;
+    const token = message.token;
+
+    if (
+      typeof secret !== "string" ||
+      new TextEncoder().encode(secret).length < 32 ||
+      typeof token !== "string" ||
+      token.length > 2048
+    ) {
+      this.send(socket, { type: "authenticated", success: false, reason: "configuration_or_token" });
+      return;
+    }
+
+    try {
+      const parts = token.split(".");
+      if (parts.length !== 2) throw new Error("Invalid token");
+
+      const decodeBase64Url = (value) => {
+        const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+        const padded = normalized + "=".repeat((4 - normalized.length % 4) % 4);
+        const binary = atob(padded);
+        return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+      };
+
+      const payloadBytes = decodeBase64Url(parts[0]);
+      const signatureBytes = decodeBase64Url(parts[1]);
+      const payload = JSON.parse(new TextDecoder().decode(payloadBytes));
+
+      const key = await crypto.subtle.importKey(
+        "raw",
+        new TextEncoder().encode(secret),
+        { name: "HMAC", hash: "SHA-256" },
+        false,
+        ["verify"]
+      );
+
+      const validSignature = await crypto.subtle.verify(
+        "HMAC",
+        key,
+        signatureBytes,
+        new TextEncoder().encode(parts[0])
+      );
+
+      const now = Math.floor(Date.now() / 1000);
+      const validPayload =
+        payload &&
+        payload.iss === "sniper-contamination" &&
+        typeof payload.sub === "string" &&
+        /^[0-9]+$/.test(payload.sub) &&
+        Number.isSafeInteger(payload.exp) &&
+        payload.exp > now &&
+        payload.exp <= now + 180 &&
+        typeof payload.username === "string" &&
+        /^[A-Za-z0-9_]{3,20}$/.test(payload.username) &&
+        ["owner", "admin", "player"].includes(payload.role) &&
+        (payload.sub === "3" ? payload.role === "owner" : payload.role !== "owner");
+
+      if (!validSignature || !validPayload) {
+        this.send(socket, { type: "authenticated", success: false, reason: "signature_or_claims" });
+        return;
+      }
+
+      this.updateAttachment(socket, {
+        authenticated: true,
+        accountId: payload.sub,
+        username: payload.username,
+        role: payload.role
+      });
+
+      this.send(socket, {
+        type: "authenticated",
+        success: true,
+        username: payload.username,
+        role: this.getAccountRole(socket)
+      });
+    } catch {
+      this.send(socket, { type: "authenticated", success: false, reason: "verification_exception" });
+    }
+  }
+
   async handleChatMessage(socket, message) {
     const result = this.getRoomForSocket(socket);
     if (!result) return;
@@ -238,12 +349,115 @@ var GameServer = class extends DurableObject {
 
     if (!text) return;
 
+    if (text.startsWith("/")) {
+      const [command] = text.split(/\s+/);
+      const normalizedCommand = command.toLowerCase();
+      const role = this.getAccountRole(socket);
+
+      const reply = (content) => {
+        this.send(socket, {
+          type: "chat-message",
+          senderId: "server",
+          senderName: "SERVER",
+          text: content
+        });
+      };
+
+      if (normalizedCommand === "/adminhelp" || normalizedCommand === "/help") {
+        if (role === "player") {
+          reply("Admin access required.");
+        } else {
+          reply("ADMIN COMMANDS: /god on|off | /announce message | /players | /room");
+        }
+        return;
+      }
+
+      if (normalizedCommand === "/players" || normalizedCommand === "/room") {
+        if (role === "player") {
+          reply("Admin access required.");
+          return;
+        }
+
+        if (normalizedCommand === "/players") {
+          const names = room.playerIds.map((id) => {
+            const playerSocket = this.getSocket(id);
+            return playerSocket
+              ? this.getAttachment(playerSocket).username || `Player ${id.slice(0, 4)}`
+              : null;
+          }).filter(Boolean);
+          reply(`PLAYERS (${names.length}/${room.playerIds.length}): ${names.join(", ")}`);
+        } else {
+          reply(`ROOM: ${room.mode.toUpperCase()} MODE · ${room.playerIds.length} PLAYER(S)`);
+        }
+        return;
+      }
+
+      if (normalizedCommand === "/god") {
+        if (role === "player") {
+          reply("Admin access required.");
+          return;
+        }
+
+        const setting = text.slice(command.length).trim().toLowerCase();
+
+        if (setting !== "on" && setting !== "off") {
+          reply("Usage: /god on or /god off");
+          return;
+        }
+
+        player.invincible = setting === "on";
+
+        if (room.mode === "battle") {
+          this.broadcastPlayerIds(room.playerIds, {
+            type: "battle-state",
+            players: battlePlayersIn(room),
+            round: room.battleRound
+          });
+        } else {
+          this.broadcastPlayerIds(room.playerIds, {
+            type: "room-update",
+            hostId: room.hostId,
+            players: playersIn(room)
+          });
+        }
+
+        await this.save();
+        reply("Invincibility " + (player.invincible ? "enabled." : "disabled."));
+        return;
+      }
+
+      if (normalizedCommand === "/announce") {
+        if (role === "player") {
+          reply("Admin access required.");
+          return;
+        }
+
+        const announcement = text.slice(command.length).trim().slice(0, 100);
+
+        if (!announcement) {
+          reply("Usage: /announce message");
+          return;
+        }
+
+        this.broadcastPlayerIds(room.playerIds, {
+          type: "chat-message",
+          senderId: "server",
+          senderName: "ANNOUNCEMENT",
+          text: announcement
+        });
+
+        return;
+      }
+
+      reply("Unknown command. Use /adminhelp to see available commands.");
+      return;
+    }
     room.lastChatAt[playerId] = now;
 
     this.broadcastPlayerIds(room.playerIds, {
       type: "chat-message",
       senderId: playerId,
-      senderName: `Player ${playerId.slice(0, 4)}`,
+      senderName: this.getAttachment(socket).username || `Player ${playerId.slice(0, 4)}`,
       text
     });
   }
@@ -384,6 +598,19 @@ var GameServer = class extends DurableObject {
     }
     room.resolvedBattleShots.push(message.shotId);
     room.lastBattleHitAt[playerId] = now;
+    if (target.invincible === true) {
+      this.broadcastPlayerIds(room.playerIds, {
+        type: "battle-state",
+        players: battlePlayersIn(room),
+        round: room.battleRound
+      });
+      this.sendToPlayer(target.id, {
+        type: "battle-hit-confirmed",
+        hp: target.hp
+      });
+      await this.save();
+      return;
+    }
     target.hp = Math.max(0, target.hp - BATTLE_HIT_DAMAGE);
     if (target.hp === 0) {
       target.alive = false;
@@ -604,6 +831,9 @@ var GameServer = class extends DurableObject {
     }
     if (!data || typeof data.type !== "string") return;
     switch (data.type) {
+      case "authenticate":
+        await this.handleAuthenticate(socket, data);
+        break;
       case "ping":
         this.send(socket, {
           type: "pong",

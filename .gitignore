@@ -4,3 +4,6 @@ release/
 win-unpacked/
 *.log
 .env
+# Local development secrets
+.dev.vars
+.dev.vars.*
