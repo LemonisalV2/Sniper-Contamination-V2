@@ -39,6 +39,13 @@ const contentTypes = {
 const OWNER_ACCOUNT_ID = String(process.env.OWNER_ACCOUNT_ID || '3');
 const SESSION_COOKIE_NAME = 'sc_session';
 const SESSION_DURATION_MS = 30 * 24 * 60 * 60 * 1000;
+const DATABASE_REQUIRED_ROUTES = new Set([
+    '/api/register',
+    '/api/login',
+    '/api/me',
+    '/api/multiplayer-token',
+    '/api/admins'
+]);
 
 function hashToken(token) {
     return createHash('sha256').update(token).digest('hex');
@@ -116,6 +123,13 @@ async function handleAccountApi(request, response) {
     const route = url.pathname;
 
     if (!route.startsWith('/api/')) return false;
+
+    if (DATABASE_REQUIRED_ROUTES.has(route) && !process.env.DATABASE_URL) {
+        sendJson(response, 503, {
+            error: 'The account service is not configured. Set DATABASE_URL in the server environment or the installed app account.env file.'
+        });
+        return true;
+    }
 
     try {
         if (route === '/api/register' && request.method === 'POST') {

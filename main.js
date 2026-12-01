@@ -3,6 +3,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { spawn } = require('node:child_process');
 const net = require('node:net');
+const dotenv = require('dotenv');
 
 // Fix: Updated the application name casing to match your new branding
 app.setName('Sniper Contamination');
@@ -114,7 +115,18 @@ function startServer() {
   });
 }
 
+function loadPackagedServerConfig() {
+  if (!app.isPackaged) return;
+
+  const configPath = path.join(app.getPath('userData'), 'account.env');
+  if (fs.existsSync(configPath)) {
+    dotenv.config({ path: configPath });
+  }
+}
+
 async function createWindow() {
+  loadPackagedServerConfig();
+
   const alreadyRunning = await isServerReady();
 
   if (!alreadyRunning) {

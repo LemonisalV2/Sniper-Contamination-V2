@@ -1891,6 +1891,24 @@
             font-family: ui-monospace, Consolas, monospace;
         }
 
+        .soloAdminCommandButtons {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+            gap: .5rem;
+            margin: .75rem 0;
+        }
+
+        .soloAdminCommandButtons button {
+            padding: .55rem .65rem;
+            font: .78rem/1.3 ui-monospace, Consolas, monospace;
+            overflow-wrap: anywhere;
+        }
+
+        .soloAdminOverlay:not(.battleAdminMode) .battleAdminCommandButton,
+        .soloAdminOverlay.battleAdminMode .soloOnlyCommandButton {
+            display: none;
+        }
+
         .soloAdminHelp {
             margin: .7rem 0 1rem;
             color: #c9f2ff;
@@ -4894,11 +4912,49 @@
                 <div class="adminConsoleSection">
                     <h3>Solo and battle slash commands</h3>
                     <p class="soloAdminHelp">Solo: /adminhelp · /god on|off · /freeze on|off · /speed 0.5–2 ·
-                        /aimassist on|off · /refill · /clear · /reset · /kill<br />Battle: /adminhelp · /god on|off ·
+                        /aimassist on|off · /refill · /clear · /reset · /kill<br />Battle: /adminhelp · /status ·
+                        /players · /room · /snipers · /god on|off ·
                         /freeze on|off · /speed 0.5–2 · /aimassist on|off (solo only) · /refill · /clear · /reset ·
                         /kill ·
                         /heal [player] · /resetround · /endmatch · /spectate [player|off] ·
                         /setscore &lt;teamA|teamB&gt; &lt;0–5&gt; · /announce message</p>
+                    <p class="soloAdminHelp">Select a command to fill the box, edit any arguments, then run it.</p>
+                    <div id="soloAdminCommandButtons" class="soloAdminCommandButtons" aria-label="Available admin commands">
+                        <button class="btn btnNeonGrey" type="button" data-command="/adminhelp">/adminhelp</button>
+                        <button class="btn btnNeonGrey" type="button" data-command="/god on">/god on</button>
+                        <button class="btn btnNeonGrey" type="button" data-command="/god off">/god off</button>
+                        <button class="btn btnNeonGrey" type="button" data-command="/freeze on">/freeze on</button>
+                        <button class="btn btnNeonGrey" type="button" data-command="/freeze off">/freeze off</button>
+                        <button class="btn btnNeonGrey" type="button" data-command="/speed 1.5">/speed 1.5</button>
+                        <button class="btn btnNeonGrey soloOnlyCommandButton" type="button"
+                            data-command="/aimassist on">/aimassist on</button>
+                        <button class="btn btnNeonGrey soloOnlyCommandButton" type="button"
+                            data-command="/aimassist off">/aimassist off</button>
+                        <button class="btn btnNeonGrey" type="button" data-command="/refill">/refill</button>
+                        <button class="btn btnNeonGrey" type="button" data-command="/clear">/clear</button>
+                        <button class="btn btnNeonGrey" type="button" data-command="/reset">/reset</button>
+                        <button class="btn btnNeonGrey" type="button" data-command="/kill">/kill</button>
+                        <button class="btn btnNeonGrey battleAdminCommandButton" type="button"
+                            data-command="/status">/status</button>
+                        <button class="btn btnNeonGrey battleAdminCommandButton" type="button"
+                            data-command="/players">/players</button>
+                        <button class="btn btnNeonGrey battleAdminCommandButton" type="button"
+                            data-command="/room">/room</button>
+                        <button class="btn btnNeonGrey battleAdminCommandButton" type="button"
+                            data-command="/snipers">/snipers</button>
+                        <button class="btn btnNeonGrey battleAdminCommandButton" type="button"
+                            data-command="/announce message">/announce message</button>
+                        <button class="btn btnNeonGrey battleAdminCommandButton" type="button"
+                            data-command="/heal">/heal</button>
+                        <button class="btn btnNeonGrey battleAdminCommandButton" type="button"
+                            data-command="/resetround">/resetround</button>
+                        <button class="btn btnNeonGrey battleAdminCommandButton" type="button"
+                            data-command="/endmatch">/endmatch</button>
+                        <button class="btn btnNeonGrey battleAdminCommandButton" type="button"
+                            data-command="/spectate player">/spectate player</button>
+                        <button class="btn btnNeonGrey battleAdminCommandButton" type="button"
+                            data-command="/setscore teamA 0">/setscore teamA 0</button>
+                    </div>
                     <div class="soloAdminCommandRow">
                         <input id="soloAdminCommand" class="accountInput" type="text" maxlength="120" autocomplete="off"
                             spellcheck="false" aria-label="Solo admin command" placeholder="/speed 1.5" />
@@ -6537,6 +6593,7 @@
             const soloAdminSpeedValue = document.getElementById('soloAdminSpeedValue');
             const soloAdminStatus = document.getElementById('soloAdminStatus');
             const soloAdminCommand = document.getElementById('soloAdminCommand');
+            const soloAdminCommandButtons = document.getElementById('soloAdminCommandButtons');
             const btnRunSoloAdminCommand = document.getElementById('btnRunSoloAdminCommand');
             const btnResetSoloAdmin = document.getElementById('btnResetSoloAdmin');
             const btnCloseSoloAdmin = document.getElementById('btnCloseSoloAdmin');
@@ -10330,6 +10387,17 @@
                     event.preventDefault();
                     runSoloAdminCommand();
                 }
+            });
+            soloAdminCommandButtons.addEventListener('click', event => {
+                const button = event.target.closest('button[data-command]');
+                if (!button) return;
+                soloAdminCommand.value = button.dataset.command;
+                soloAdminCommand.focus({ preventScroll: true });
+                soloAdminCommand.setSelectionRange(
+                    soloAdminCommand.value.length,
+                    soloAdminCommand.value.length
+                );
+                soloAdminStatus.textContent = 'Command prepared. Edit any arguments, then run it.';
             });
             btnResetSoloAdmin.addEventListener('click', resetSoloAdminTools);
             btnCloseSoloAdmin.addEventListener('click', () => closeSoloAdminOverlay());

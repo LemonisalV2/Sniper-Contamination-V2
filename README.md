@@ -92,6 +92,8 @@ If an asset is missing, the game still runs. The affected effect or sound is sim
 | `DATABASE_URL` | — | Neon/PostgreSQL connection string used by account sign-in and sessions. Keep it in the server environment; never bundle it into the client. |
 | `MULTIPLAYER_TOKEN_SECRET` | — | 32-character minimum secret shared with the Cloudflare multiplayer Worker when using that Worker for authenticated player roles. Guests can still matchmake if account identity is unavailable. |
 
+For an installed Windows app, create `%APPDATA%\Sniper Contamination\account.env` with `DATABASE_URL` and `MULTIPLAYER_TOKEN_SECRET` entries. The app reads this per-user file before starting its local server; it is not included in the installer. Use the same multiplayer token secret configured on the Cloudflare Worker. Do not share or package this file.
+
 Example (macOS / Linux):
 
 ```bash
