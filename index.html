@@ -2215,6 +2215,22 @@
             grid-template-columns: 1fr;
         }
 
+        .battleSpectateBanner {
+            position: absolute;
+            top: 1rem;
+            left: 50%;
+            z-index: 20;
+            transform: translateX(-50%);
+            padding: 0.55rem 0.9rem;
+            border: 1px solid rgba(0, 170, 255, 0.9);
+            border-radius: 999px;
+            background: rgba(0, 8, 16, 0.92);
+            box-shadow: 0 0 16px rgba(0, 170, 255, 0.55);
+            color: #d9f7ff;
+            font-weight: 900;
+            pointer-events: none;
+        }
+
         #battleHudRound {
             color: #e9fbff;
             font-size: 1.2rem;
@@ -2263,6 +2279,11 @@
         .battleHudPlayer.eliminated {
             opacity: 0.48;
             text-decoration: line-through;
+        }
+
+        .battleHudPlayer.spectating {
+            color: #ffffff;
+            text-shadow: 0 0 8px #00aaff;
         }
 
         .battleDisconnectIcon {
@@ -3947,11 +3968,9 @@
             #gameContainer button.btnNeonYellow,
             #gameContainer button.btnNeonGrey,
             #gameContainer button.btnBlue {
-                background: linear-gradient(
-                    145deg,
-                    color-mix(in srgb, var(--button-accent) 24%, rgba(0, 18, 16, .96)),
-                    rgba(0, 10, 14, .98)
-                );
+                background: linear-gradient(145deg,
+                        color-mix(in srgb, var(--button-accent) 24%, rgba(0, 18, 16, .96)),
+                        rgba(0, 10, 14, .98));
                 box-shadow:
                     0 0 14px color-mix(in srgb, var(--button-accent) 30%, transparent),
                     inset 0 0 18px color-mix(in srgb, var(--button-accent) 18%, transparent);
@@ -3960,11 +3979,9 @@
             #gameContainer #playModeOverlay #btnSoloMode,
             #gameContainer #playModeOverlay #btnOnlineMode,
             #gameContainer #playModeOverlay #btnCancelPlayMode {
-                background: linear-gradient(
-                    145deg,
-                    color-mix(in srgb, var(--button-accent) 24%, rgba(0, 18, 16, .96)),
-                    rgba(0, 10, 14, .98)
-                );
+                background: linear-gradient(145deg,
+                        color-mix(in srgb, var(--button-accent) 24%, rgba(0, 18, 16, .96)),
+                        rgba(0, 10, 14, .98));
                 color: var(--button-ink);
                 box-shadow:
                     0 0 18px color-mix(in srgb, var(--button-accent) 34%, transparent),
@@ -4451,10 +4468,19 @@
                     </div>
                     <div class="adminConsoleSection">
                         <h3>Multiplayer slash commands</h3>
-                        <p class="adminConsoleCommands">/adminhelp · /status · /announce message · /players · /room
+                        <p class="adminConsoleCommands">/adminhelp · /status · /announce message · /players · /room ·
+                            /snipers<br />Battle: /god on|off · /freeze on|off · /speed 0.5–2 · /aimassist on|off (solo
+                            only) ·
+                            /refill · /clear · /reset · /kill · /heal [player] · /resetround · /endmatch ·
+                            /spectate [player|off] · /setscore &lt;teamA|teamB&gt; &lt;0–5&gt;
+                            <br />/announce message — Broadcast · /heal [player] — Restore health · /resetround —
+                            Restart round ·
+                            /endmatch — End match · /spectate player — Watch battle · /adminhelp — Show commands ·
+                            /setscore team score — Adjust match score
                         </p>
                     </div>
-                    <button id="btnCloseAdminConsole" class="btn btnNeonGrey" type="button" data-icon="close">Close</button>
+                    <button id="btnCloseAdminConsole" class="btn btnNeonGrey" type="button"
+                        data-icon="close">Close</button>
                 </div>
             </div>
             <div id="onlineLobbyOverlay" class="menuActionOverlay hidden" aria-hidden="true">
@@ -4524,6 +4550,7 @@
                 </div>
             </div>
         </div>
+        <div id="battleSpectateBanner" class="battleSpectateBanner hidden" aria-live="polite"></div>
         <div id="battleResultOverlay" class="battleResultOverlay hidden" aria-hidden="true" role="dialog"
             aria-modal="true" aria-labelledby="battleResultTitle">
             <div id="battleResultContent" class="battleResultContent">
@@ -4860,9 +4887,13 @@
                 </label>
                 <div id="soloAdminStatus" class="soloAdminStatus" aria-live="polite">Ready for solo testing.</div>
                 <div class="adminConsoleSection">
-                    <h3>Solo slash commands</h3>
-                    <p class="soloAdminHelp">/adminhelp · /god on|off · /freeze on|off · /speed 0.5–2 · /aimassist
-                        on|off · /refill · /clear · /reset · /kill</p>
+                    <h3>Solo and battle slash commands</h3>
+                    <p class="soloAdminHelp">Solo: /adminhelp · /god on|off · /freeze on|off · /speed 0.5–2 ·
+                        /aimassist on|off · /refill · /clear · /reset · /kill<br />Battle: /adminhelp · /god on|off ·
+                        /freeze on|off · /speed 0.5–2 · /aimassist on|off (solo only) · /refill · /clear · /reset ·
+                        /kill ·
+                        /heal [player] · /resetround · /endmatch · /spectate [player|off] ·
+                        /setscore &lt;teamA|teamB&gt; &lt;0–5&gt; · /announce message</p>
                     <div class="soloAdminCommandRow">
                         <input id="soloAdminCommand" class="accountInput" type="text" maxlength="40" autocomplete="off"
                             spellcheck="false" aria-label="Solo admin command" placeholder="/speed 1.5" />
@@ -6412,6 +6443,7 @@
             const battleHudTeamBScore = document.getElementById('battleHudTeamBScore');
             const battleHudTeamAPlayers = document.getElementById('battleHudTeamAPlayers');
             const battleHudTeamBPlayers = document.getElementById('battleHudTeamBPlayers');
+            const battleSpectateBanner = document.getElementById('battleSpectateBanner');
             const battleResultOverlay = document.getElementById('battleResultOverlay');
             const battleRoundCountdown = document.getElementById('battleRoundCountdown');
             const battleResultContent = document.getElementById('battleResultContent');
@@ -6759,6 +6791,7 @@
             let onlineBattleRemaining = 0;
             let onlineBattleRound = 0;
             let onlineBattleHealth = 100;
+            let onlineSpectatingPlayerId = '';
             let battleRoundPaused = false;
             let battleCountdownLocked = false;
             let battleScoreboardOpen = false;
@@ -7004,6 +7037,7 @@
             let ownerFrozen = false;
             let ownerSpeedMultiplier = 1;
             let ownerAimAssist = false;
+            let onlineAdminControlsEnabled = false;
             let soloAdminResumeOnClose = true;
 
             const greenSnipers = [];
@@ -8431,6 +8465,9 @@
                     for (const [index, state] of players.entries()) {
                         const playerLabel = document.createElement('span');
                         playerLabel.className = 'battleHudPlayer';
+                        if (state.id === onlineSpectatingPlayerId) {
+                            playerLabel.classList.add('spectating');
+                        }
                         if (!state.connected || state.alive === false || state.hp <= 0) {
                             playerLabel.classList.add('eliminated');
                         }
@@ -9244,6 +9281,38 @@
                     showOnlineChatMessage(message);
                     return;
                 }
+                if (message.type === 'battle-admin-setting') {
+                    onlineAdminControlsEnabled = true;
+                    if (message.setting === 'god' && typeof message.value === 'boolean') {
+                        ownerInvincible = message.value;
+                    } else if (message.setting === 'freeze' && typeof message.value === 'boolean') {
+                        ownerFrozen = message.value;
+                    } else if (message.setting === 'speed' && Number.isFinite(message.value)) {
+                        ownerSpeedMultiplier = Math.max(0.5, Math.min(2, message.value));
+                    } else if (message.setting === 'aimassist' && typeof message.value === 'boolean') {
+                        ownerAimAssist = message.value;
+                    } else if (message.setting === 'reset') {
+                        ownerInvincible = false;
+                        ownerFrozen = false;
+                        ownerSpeedMultiplier = 1;
+                        ownerAimAssist = false;
+                        onlineAdminControlsEnabled = false;
+                    }
+                    updateSoloAdminControls();
+                    return;
+                }
+                if (message.type === 'battle-spectate') {
+                    onlineSpectatingPlayerId = typeof message.playerId === 'string' ? message.playerId : '';
+                    battleSpectateBanner.classList.toggle('hidden', !onlineSpectatingPlayerId);
+                    battleSpectateBanner.textContent = onlineSpectatingPlayerId
+                        ? `SPECTATING ${message.playerName || 'PLAYER'} · /spectate off TO RETURN`
+                        : '';
+                    return;
+                }
+                if (message.type === 'battle-clear-projectiles') {
+                    bullets.length = 0;
+                    return;
+                }
 
                 if (message.type === 'queue-status') {
                     clearOnlineConnectionTimeout();
@@ -9414,6 +9483,28 @@
                 }
                 if (message.type === 'battle-player-eliminated') {
                     handleBattlePlayerEliminated(message);
+                    return;
+                }
+                if (message.type === 'battle-player-healed') {
+                    if (typeof message.playerId !== 'string') return;
+                    eliminatedBattlePlayerIds.delete(message.playerId);
+                    const healedState = onlinePlayerStates.get(message.playerId);
+                    if (healedState) {
+                        healedState.hp = Number.isFinite(message.hp) ? message.hp : 100;
+                        healedState.alive = true;
+                    }
+                    if (message.playerId === onlinePlayerId) {
+                        battleEliminated = false;
+                        player.visible = true;
+                        if (healedState) {
+                            player.x = healedState.x * canvas.width;
+                            player.y = healedState.y * canvas.height;
+                        }
+                        battleEliminatedNotice.classList.add('hidden');
+                        onlineBattleHealth = Number.isFinite(message.hp) ? message.hp : 100;
+                        updateBattleHealthUI();
+                    }
+                    updateMatchHud();
                     return;
                 }
                 if (message.type === 'battle-round-over') {
@@ -9681,6 +9772,7 @@
             }
 
             function leaveOnlineRoom() {
+                const leavingBattle = onlineMatchType === 'battle';
                 clearOnlineConnectionTimeout();
                 clearMatchmakingTimers();
                 clearBattleRoundCountdown();
@@ -9694,6 +9786,17 @@
                 onlineRoomCode = '';
                 onlineMatchType = '';
                 onlineRequiredPlayers = 0;
+                onlineAdminControlsEnabled = false;
+                onlineSpectatingPlayerId = '';
+                battleSpectateBanner.classList.add('hidden');
+                battleSpectateBanner.textContent = '';
+                if (leavingBattle) {
+                    ownerInvincible = false;
+                    ownerFrozen = false;
+                    ownerSpeedMultiplier = 1;
+                    ownerAimAssist = false;
+                    updateSoloAdminControls();
+                }
                 onlineBattleScore = 0;
                 onlineBattleRemaining = 0;
                 onlineBattleScores.clear();
@@ -10017,6 +10120,10 @@
                     && !onlineMode
                     && !onlineRoomCode
                     && !onlineMatchType);
+            }
+
+            function isBattleAdminSession() {
+                return Boolean(onlineAdminControlsEnabled && onlineMode && onlineMatchType === 'battle' && running);
             }
 
             function updateSoloAdminControls() {
@@ -10665,6 +10772,10 @@
                 ownerFrozen = false;
                 ownerSpeedMultiplier = 1;
                 ownerAimAssist = false;
+                onlineAdminControlsEnabled = false;
+                onlineSpectatingPlayerId = '';
+                battleSpectateBanner.classList.add('hidden');
+                battleSpectateBanner.textContent = '';
                 soloAdminResumeOnClose = true;
                 soloAdminOverlay.classList.add('hidden');
                 soloAdminOverlay.setAttribute('aria-hidden', 'true');
@@ -13209,6 +13320,15 @@
                     );
                     if (isBattle) {
                         ctx.save();
+                        if (remote.id === onlineSpectatingPlayerId) {
+                            ctx.strokeStyle = '#ffffff';
+                            ctx.lineWidth = 3;
+                            ctx.shadowColor = '#00aaff';
+                            ctx.shadowBlur = 18 * getGlowMultiplier();
+                            ctx.beginPath();
+                            ctx.arc(x, y, player.radius * 1.8, 0, Math.PI * 2);
+                            ctx.stroke();
+                        }
                         ctx.font = 'bold 12px "Trebuchet MS", sans-serif';
                         ctx.textAlign = 'center';
                         ctx.fillStyle = remoteTeamColor;
@@ -14074,12 +14194,14 @@
                         fireWhitePlayerBullet(aimX, aimY);
                         playerShotCooldown = 0.06;
                     }
-                    const soloFrozen = ownerFrozen && isOwnerSoloSession();
+                    const soloFrozen = ownerFrozen && (isOwnerSoloSession() || isBattleAdminSession());
                     if (soloFrozen) {
                         moveX = 0;
                         moveY = 0;
                     }
-                    const speedMultiplier = isOwnerSoloSession() ? ownerSpeedMultiplier : 1;
+                    const speedMultiplier = isOwnerSoloSession() || isBattleAdminSession()
+                        ? ownerSpeedMultiplier
+                        : 1;
                     const movementSpeed = player.speed * speedMultiplier * (sprinting ? 1.75 : 1);
                     player.vx = moveX * movementSpeed;
                     player.vy = moveY * movementSpeed;

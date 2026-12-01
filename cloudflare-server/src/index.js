@@ -370,9 +370,250 @@ var GameServer = class extends DurableObject {
         if (role === "player") {
           reply("Admin access required.");
         } else {
-          reply("ADMIN COMMANDS: /status | /players | /room | /snipers | /announce message");
+          reply("ADMIN: /status | /players | /room | /snipers | /announce message. BATTLE: /god on|off | /freeze on|off | /speed 0.5–2 | /aimassist on|off (unsupported) | /refill | /clear | /reset | /kill | /heal [player] | /resetround | /endmatch | /spectate [player|off] | /setscore <teamA|teamB> <0–5>");
         }
         return;
+      }
+
+      if (["/god", "/freeze", "/speed", "/aimassist", "/refill", "/clear", "/reset", "/kill", "/heal", "/resetround", "/endmatch", "/spectate", "/setscore"].includes(normalizedCommand)) {
+        if (role === "player") {
+          reply("Admin access required.");
+          return;
+        }
+        if (room.mode !== "battle") {
+          reply("These commands are only available in battle mode.");
+          return;
+        }
+        if (room.battleEnded && normalizedCommand !== "/endmatch") {
+          reply("The match has already ended.");
+          return;
+        }
+
+        const args = text.trim().split(/\s+/).slice(1);
+        const setting = args[0]?.toLowerCase();
+        const requester = room.players[playerId];
+        const sendSetting = (name, value) => this.send(socket, {
+          type: "battle-admin-setting",
+          setting: name,
+          value
+        });
+        const broadcastBattleState = () => this.broadcastPlayerIds(room.playerIds, {
+          type: "battle-state",
+          players: battlePlayersIn(room),
+          round: room.battleRound
+        });
+
+        if (normalizedCommand === "/god") {
+          if (args.length !== 1 || !["on", "off"].includes(setting)) {
+            reply("Usage: /god on|off");
+          } else {
+            requester.invincible = setting === "on";
+            sendSetting("god", requester.invincible);
+            broadcastBattleState();
+            await this.save();
+            reply(`Battle invulnerability ${setting}.`);
+          }
+          return;
+        }
+        if (normalizedCommand === "/freeze") {
+          if (args.length !== 1 || !["on", "off"].includes(setting)) {
+            reply("Usage: /freeze on|off");
+          } else {
+            sendSetting("freeze", setting === "on");
+            reply(`Battle movement freeze ${setting}.`);
+          }
+          return;
+        }
+        if (normalizedCommand === "/speed") {
+          const speed = Number(args[0]);
+          if (args.length !== 1 || !Number.isFinite(speed) || speed < 0.5 || speed > 2) {
+            reply("Usage: /speed 0.5–2");
+          } else {
+            const value = Math.round(speed * 10) / 10;
+            sendSetting("speed", value);
+            reply(`Battle movement speed set to ${value.toFixed(1)}×.`);
+          }
+          return;
+        }
+        if (normalizedCommand === "/aimassist") {
+          reply("Unsupported in battle mode. /aimassist is available in solo mode only.");
+          return;
+        }
+        if (normalizedCommand === "/refill" || normalizedCommand === "/heal") {
+          let targetId = playerId;
+          if (normalizedCommand === "/refill" && args.length !== 0) {
+            reply("Usage: /refill");
+            return;
+          }
+          if (args.length) {
+            const targetName = args.join(" ").toLowerCase();
+            targetId = room.playerIds.find((id) => {
+              const targetSocket = this.getSocket(id);
+              if (!targetSocket) return false;
+              const attachment = this.getAttachment(targetSocket);
+              return (attachment.username || `Player ${id.slice(0, 4)}`).toLowerCase() === targetName;
+            });
+            if (!targetId) {
+              reply("Player not found. Use /heal [player].");
+              return;
+            }
+          }
+          const targetPlayer = room.players[targetId];
+          if (!targetPlayer) {
+            reply("Player is no longer in the battle.");
+            return;
+          }
+          targetPlayer.hp = 100;
+          targetPlayer.alive = true;
+          targetPlayer.connected = true;
+          targetPlayer.lastStateAt = Date.now();
+          this.broadcastPlayerIds(room.playerIds, {
+            type: "battle-player-healed",
+            playerId: targetId,
+            hp: targetPlayer.hp
+          });
+          broadcastBattleState();
+          await this.save();
+          reply(normalizedCommand === "/refill"
+            ? "Your battle health was restored."
+            : `Battle health restored for ${this.getAttachment(this.getSocket(targetId))?.username || "player"}.`);
+          return;
+        }
+        if (normalizedCommand === "/clear") {
+          if (args.length) {
+            reply("Usage: /clear");
+            return;
+          }
+          room.battleShots = {};
+          room.resolvedBattleShots = [];
+          this.broadcastPlayerIds(room.playerIds, { type: "battle-clear-projectiles" });
+          await this.save();
+          reply("Battle projectiles cleared.");
+          return;
+        }
+        if (normalizedCommand === "/reset") {
+          if (args.length) {
+            reply("Usage: /reset");
+            return;
+          }
+          requester.invincible = false;
+          sendSetting("reset", true);
+          broadcastBattleState();
+          await this.save();
+          reply("Battle admin controls reset.");
+          return;
+        }
+        if (normalizedCommand === "/kill") {
+          if (args.length) {
+            reply("Usage: /kill");
+            return;
+          }
+          if (requester.hp > 0) {
+            requester.hp = 0;
+            requester.alive = false;
+            const remainingPlayers = Object.values(room.players)
+              .filter((member) => member.hp > 0 && member.connected);
+            this.broadcastPlayerIds(room.playerIds, {
+              type: "battle-player-eliminated",
+              playerId: requester.id,
+              x: requester.x,
+              y: requester.y,
+              remainingPlayers: remainingPlayers.length
+            });
+            const remainingTeams = new Set(remainingPlayers.map((member) => member.teamId));
+            if (remainingTeams.size <= 1) {
+              await this.finishBattleRound(room, remainingTeams.size ? [...remainingTeams][0] : null);
+            } else {
+              broadcastBattleState();
+              await this.save();
+            }
+          }
+          reply("You were eliminated from the battle round.");
+          return;
+        }
+        if (normalizedCommand === "/resetround") {
+          if (args.length) {
+            reply("Usage: /resetround");
+            return;
+          }
+          if (room.battleEnded) {
+            reply("The match has already ended.");
+            return;
+          }
+          room.battleRoundOverAt = null;
+          room.battleRoundResetAt = null;
+          room.battleRoundOver = false;
+          room.battleRoundReset = false;
+          for (const player of Object.values(room.battleRoster)) {
+            if (!player.connected) continue;
+            player.hp = 100;
+            player.alive = true;
+          }
+          this.startBattleRound(room);
+          await this.save();
+          await this.scheduleNextAlarm();
+          reply("Battle round restarted.");
+          return;
+        }
+        if (normalizedCommand === "/endmatch") {
+          if (args.length) {
+            reply("Usage: /endmatch");
+            return;
+          }
+          const winnerTeamId = room.teamScores[0] === room.teamScores[1]
+            ? null
+            : room.teamScores[0] > room.teamScores[1] ? 0 : 1;
+          await this.endBattleMatch(room, winnerTeamId);
+          reply("Battle match ended.");
+          return;
+        }
+        if (normalizedCommand === "/spectate") {
+          if (!args.length || args.length === 1 && setting === "off") {
+            this.send(socket, { type: "battle-spectate", playerId: null });
+            reply("Battle spectating is off.");
+            return;
+          }
+          const targetName = args.join(" ").toLowerCase();
+          const targetId = room.playerIds.find((id) => {
+            const targetSocket = this.getSocket(id);
+            if (!targetSocket) return false;
+            const attachment = this.getAttachment(targetSocket);
+            return (attachment.username || `Player ${id.slice(0, 4)}`).toLowerCase() === targetName;
+          });
+          if (!targetId) {
+            reply("Player not found. Use /spectate <player|off>.");
+            return;
+          }
+          const targetSocket = this.getSocket(targetId);
+          this.send(socket, {
+            type: "battle-spectate",
+            playerId: targetId,
+            playerName: this.getAttachment(targetSocket).username || `Player ${targetId.slice(0, 4)}`
+          });
+          reply(`Now spectating ${this.getAttachment(targetSocket).username || `Player ${targetId.slice(0, 4)}`}.`);
+          return;
+        }
+        if (normalizedCommand === "/setscore") {
+          const teamToken = setting;
+          const score = Number(args[1]);
+          const teamId = teamToken === "teama" ? 0 : teamToken === "teamb" ? 1 : -1;
+          if (args.length !== 2 || teamId < 0 || !Number.isInteger(score) || score < 0 || score > BATTLE_MAX_ROUND_WINS) {
+            reply("Usage: /setscore <teamA|teamB> <0–5>");
+            return;
+          }
+          room.teamScores[teamId] = score;
+          for (const battlePlayer of Object.values(room.battleRoster)) {
+            if (battlePlayer.teamId === teamId) battlePlayer.roundWins = score;
+          }
+          if (score === BATTLE_MAX_ROUND_WINS) {
+            await this.endBattleMatch(room, teamId);
+          } else {
+            broadcastBattleState();
+            await this.save();
+          }
+          reply(`Team ${teamId === 0 ? "A" : "B"} score set to ${score}.`);
+          return;
+        }
       }
 
       if (normalizedCommand === "/players" || normalizedCommand === "/room"
@@ -404,16 +645,6 @@ var GameServer = class extends DurableObject {
           const connectedCount = room.playerIds.filter((id) => this.getSocket(id)).length;
           reply(`STATUS: ${room.mode.toUpperCase()} MODE · ${connectedCount}/${room.playerIds.length} PLAYER(S) CONNECTED · YOUR ROLE: ${role.toUpperCase()}`);
         }
-        return;
-      }
-
-      if (normalizedCommand === "/god") {
-        if (role === "player") {
-          reply("Admin access required.");
-          return;
-        }
-
-        reply("Online invincibility is disabled. Use the owner controls in offline solo mode.");
         return;
       }
 
@@ -888,6 +1119,21 @@ var GameServer = class extends DurableObject {
     } else {
       room.battleRoundOverAt = Date.now() + 3e3;
     }
+    await this.save();
+    await this.scheduleNextAlarm();
+  }
+  async endBattleMatch(room, winnerTeamId = null) {
+    if (room.battleEnded) return;
+    room.battleRoundOverAt = null;
+    room.battleRoundResetAt = null;
+    room.battleEnded = true;
+    room.battleRoundOver = true;
+    this.broadcastPlayerIds(room.playerIds, {
+      type: "battle-match-ended",
+      winnerTeamId,
+      teamScores: room.teamScores,
+      players: battlePlayersIn(room)
+    });
     await this.save();
     await this.scheduleNextAlarm();
   }

@@ -1139,6 +1139,20 @@ function finishBattleRound(room, winningTeamId, forfeit = false) {
     }, 3000);
 }
 
+function endBattleMatch(room, winnerTeamId = null) {
+    if (room.battleEnded) return;
+    clearTimeout(room.battleRoundTimeout);
+    room.battleRoundTimeout = null;
+    room.battleEnded = true;
+    room.battleRoundOver = true;
+    broadcast(room, {
+        type: 'battle-match-ended',
+        winnerTeamId,
+        teamScores: room.teamScores,
+        players: battlePlayersIn(room)
+    });
+}
+
 function distanceToSegmentSquared(pointX, pointY, startX, startY, endX, endY) {
     const segmentX = endX - startX;
     const segmentY = endY - startY;
@@ -1215,6 +1229,11 @@ function applyBattleHit(client, message) {
 
     room.resolvedBattleShots.add(message.shotId);
     room.lastBattleHitAt.set(client, Date.now());
+    if (targetPlayer.invincible === true) {
+        broadcast(room, { type: 'battle-state', players: battlePlayersIn(room), round: room.battleRound });
+        send(targetClient, { type: 'battle-hit-confirmed', hp: targetPlayer.hp });
+        return;
+    }
     targetPlayer.hp = Math.max(0, targetPlayer.hp - BATTLE_HIT_DAMAGE);
     if (targetPlayer.hp === 0) {
         targetPlayer.alive = false;
@@ -1348,8 +1367,244 @@ socketServer.on('connection', (client, request) => {
                 if (normalizedCommand === '/adminhelp' || normalizedCommand === '/help') {
                     reply(role === 'player'
                         ? 'Admin access required.'
-                        : 'ADMIN COMMANDS: /status | /players | /room | /snipers | /announce message');
+                        : 'ADMIN: /status | /players | /room | /snipers | /announce message. BATTLE: /god on|off | /freeze on|off | /speed 0.5–2 | /aimassist on|off (unsupported) | /refill | /clear | /reset | /kill | /heal [player] | /resetround | /endmatch | /spectate [player|off] | /setscore <teamA|teamB> <0–5>');
                     return;
+                }
+
+                if (normalizedCommand === '/god' || normalizedCommand === '/freeze'
+                    || normalizedCommand === '/speed' || normalizedCommand === '/aimassist'
+                    || normalizedCommand === '/refill' || normalizedCommand === '/clear'
+                    || normalizedCommand === '/reset' || normalizedCommand === '/kill'
+                    || normalizedCommand === '/heal' || normalizedCommand === '/resetround'
+                    || normalizedCommand === '/endmatch' || normalizedCommand === '/spectate'
+                    || normalizedCommand === '/setscore') {
+                    if (role === 'player') {
+                        reply('Admin access required.');
+                        return;
+                    }
+                    if (room.mode !== 'battle') {
+                        reply('These commands are only available in battle mode.');
+                        return;
+                    }
+                    if (room.battleEnded && normalizedCommand !== '/endmatch') {
+                        reply('The match has already ended.');
+                        return;
+                    }
+
+                    const args = text.trim().split(/\s+/).slice(1);
+                    const setting = args[0]?.toLowerCase();
+                    const requester = player;
+                    const sendSetting = (name, value) => send(client, {
+                        type: 'battle-admin-setting',
+                        setting: name,
+                        value
+                    });
+                    const broadcastBattleState = () => broadcast(room, {
+                        type: 'battle-state',
+                        players: battlePlayersIn(room),
+                        round: room.battleRound
+                    });
+
+                    if (normalizedCommand === '/god') {
+                        if (args.length !== 1 || !['on', 'off'].includes(setting)) {
+                            reply('Usage: /god on|off');
+                        } else {
+                            requester.invincible = setting === 'on';
+                            sendSetting('god', requester.invincible);
+                            broadcastBattleState();
+                            reply(`Battle invulnerability ${setting}.`);
+                        }
+                        return;
+                    }
+                    if (normalizedCommand === '/freeze') {
+                        if (args.length !== 1 || !['on', 'off'].includes(setting)) {
+                            reply('Usage: /freeze on|off');
+                        } else {
+                            sendSetting('freeze', setting === 'on');
+                            reply(`Battle movement freeze ${setting}.`);
+                        }
+                        return;
+                    }
+                    if (normalizedCommand === '/speed') {
+                        const speed = Number(args[0]);
+                        if (args.length !== 1 || !Number.isFinite(speed) || speed < 0.5 || speed > 2) {
+                            reply('Usage: /speed 0.5–2');
+                        } else {
+                            const value = Math.round(speed * 10) / 10;
+                            sendSetting('speed', value);
+                            reply(`Battle movement speed set to ${value.toFixed(1)}×.`);
+                        }
+                        return;
+                    }
+                    if (normalizedCommand === '/aimassist') {
+                        reply('Unsupported in battle mode. /aimassist is available in solo mode only.');
+                        return;
+                    }
+                    if (normalizedCommand === '/refill' || normalizedCommand === '/heal') {
+                        let targetClient = client;
+                        if (normalizedCommand === '/refill' && args.length !== 0) {
+                            reply('Usage: /refill');
+                            return;
+                        }
+                        if (args.length) {
+                            const targetName = args.join(' ').toLowerCase();
+                            const matchingPlayers = await Promise.all([...room.players.entries()].map(async ([peer]) => ({
+                                peer,
+                                username: (await peer.accountPromise)?.username || `Player ${room.players.get(peer).id.slice(0, 4)}`
+                            })));
+                            targetClient = matchingPlayers.find(entry =>
+                                entry.username.toLowerCase() === targetName)?.peer;
+                            if (!targetClient) {
+                                reply('Player not found. Use /heal [player].');
+                                return;
+                            }
+                        }
+                        const targetPlayer = room.players.get(targetClient);
+                        if (!targetPlayer) {
+                            reply('Player is no longer in the battle.');
+                            return;
+                        }
+                        targetPlayer.hp = 100;
+                        targetPlayer.alive = true;
+                        targetPlayer.connected = true;
+                        targetPlayer.lastStateAt = Date.now();
+                        broadcast(room, { type: 'battle-player-healed', playerId: targetPlayer.id, hp: targetPlayer.hp });
+                        broadcastBattleState();
+                        reply(normalizedCommand === '/refill'
+                            ? 'Your battle health was restored.'
+                            : `Battle health restored for ${(await targetClient.accountPromise)?.username || 'player'}.`);
+                        return;
+                    }
+                    if (normalizedCommand === '/clear') {
+                        if (args.length) {
+                            reply('Usage: /clear');
+                            return;
+                        }
+                        room.battleShots.clear();
+                        room.resolvedBattleShots.clear();
+                        broadcast(room, { type: 'battle-clear-projectiles' });
+                        reply('Battle projectiles cleared.');
+                        return;
+                    }
+                    if (normalizedCommand === '/reset') {
+                        if (args.length) {
+                            reply('Usage: /reset');
+                            return;
+                        }
+                        requester.invincible = false;
+                        sendSetting('reset', true);
+                        broadcastBattleState();
+                        reply('Battle admin controls reset.');
+                        return;
+                    }
+                    if (normalizedCommand === '/kill') {
+                        if (args.length) {
+                            reply('Usage: /kill');
+                            return;
+                        }
+                        if (requester.hp > 0) {
+                            requester.hp = 0;
+                            requester.alive = false;
+                            broadcast(room, {
+                                type: 'battle-player-eliminated',
+                                playerId: requester.id,
+                                x: requester.x,
+                                y: requester.y,
+                                remainingPlayers: [...room.players.values()]
+                                    .filter(member => member.hp > 0 && member.connected).length
+                            });
+                            const remainingTeams = new Set([...room.players.values()]
+                                .filter(member => member.hp > 0 && member.connected)
+                                .map(member => member.teamId));
+                            if (remainingTeams.size <= 1) {
+                                finishBattleRound(room, remainingTeams.size ? [...remainingTeams][0] : null);
+                            } else {
+                                broadcastBattleState();
+                            }
+                        }
+                        reply('You were eliminated from the battle round.');
+                        return;
+                    }
+                    if (normalizedCommand === '/resetround') {
+                        if (args.length) {
+                            reply('Usage: /resetround');
+                            return;
+                        }
+                        if (room.battleEnded) {
+                            reply('The match has already ended.');
+                            return;
+                        }
+                        clearTimeout(room.battleRoundTimeout);
+                        room.battleRoundTimeout = null;
+                        room.battleRoundOver = false;
+                        room.battleRoundReset = false;
+                        for (const battlePlayer of room.battleRoster.values()) {
+                            if (!battlePlayer.connected) continue;
+                            battlePlayer.hp = 100;
+                            battlePlayer.alive = true;
+                        }
+                        startBattleRound(room);
+                        reply('Battle round restarted.');
+                        return;
+                    }
+                    if (normalizedCommand === '/endmatch') {
+                        if (args.length) {
+                            reply('Usage: /endmatch');
+                            return;
+                        }
+                        const winnerTeamId = room.teamScores[0] === room.teamScores[1]
+                            ? null
+                            : room.teamScores[0] > room.teamScores[1] ? 0 : 1;
+                        endBattleMatch(room, winnerTeamId);
+                        reply('Battle match ended.');
+                        return;
+                    }
+                    if (normalizedCommand === '/spectate') {
+                        if (!args.length || (args.length === 1 && setting === 'off')) {
+                            send(client, { type: 'battle-spectate', playerId: null });
+                            reply('Battle spectating is off.');
+                            return;
+                        }
+                        const targetName = args.join(' ').toLowerCase();
+                        const matchingPlayers = await Promise.all([...room.players.entries()].map(async ([peer, member]) => ({
+                            peer,
+                            id: member.id,
+                            username: (await peer.accountPromise)?.username || `Player ${member.id.slice(0, 4)}`
+                        })));
+                        const target = matchingPlayers.find(entry =>
+                            entry.username.toLowerCase() === targetName);
+                        if (!target) {
+                            reply('Player not found. Use /spectate <player|off>.');
+                            return;
+                        }
+                        send(client, {
+                            type: 'battle-spectate',
+                            playerId: target.id,
+                            playerName: target.username
+                        });
+                        reply(`Now spectating ${target.username}.`);
+                        return;
+                    }
+                    if (normalizedCommand === '/setscore') {
+                        const teamToken = setting;
+                        const score = Number(args[1]);
+                        const teamId = teamToken === 'teama' ? 0 : teamToken === 'teamb' ? 1 : -1;
+                        if (args.length !== 2 || teamId < 0 || !Number.isInteger(score) || score < 0 || score > BATTLE_MAX_ROUND_WINS) {
+                            reply('Usage: /setscore <teamA|teamB> <0–5>');
+                            return;
+                        }
+                        room.teamScores[teamId] = score;
+                        for (const battlePlayer of room.battleRoster.values()) {
+                            if (battlePlayer.teamId === teamId) battlePlayer.roundWins = score;
+                        }
+                        if (score === BATTLE_MAX_ROUND_WINS) {
+                            endBattleMatch(room, teamId);
+                        } else {
+                            broadcastBattleState();
+                        }
+                        reply(`Team ${teamId === 0 ? 'A' : 'B'} score set to ${score}.`);
+                        return;
+                    }
                 }
 
                 if (['/players', '/room', '/status', '/snipers'].includes(normalizedCommand)) {
@@ -1379,13 +1634,6 @@ socketServer.on('connection', (client, request) => {
                             .filter(peer => peer.readyState === WebSocket.OPEN).length;
                         reply(`STATUS: ${room.mode.toUpperCase()} MODE · ${connectedCount}/${room.players.size} PLAYER(S) CONNECTED · YOUR ROLE: ${role.toUpperCase()}`);
                     }
-                    return;
-                }
-
-                if (normalizedCommand === '/god') {
-                    reply(role === 'player'
-                        ? 'Admin access required.'
-                        : 'Online invincibility is disabled. Use the owner controls in offline solo mode.');
                     return;
                 }
 
