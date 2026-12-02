@@ -3425,6 +3425,54 @@
             animation: notifIn 0.35s ease-out;
         }
 
+        #adminAccessNotification {
+            position: fixed;
+            z-index: 2147483647;
+            max-width: min(94vw, 40rem);
+            font-weight: 900;
+            letter-spacing: .04em;
+        }
+
+        #adminAccessNotification.adminAccessGranted {
+            border-color: #ffffff;
+            background: linear-gradient(90deg, #ff334f, #ff9f1a, #ffe066, #00ff66, #00aaff, #a855f7, #ff334f);
+            background-size: 250% 100%;
+            color: #ffffff;
+            box-shadow: 0 0 24px rgba(255, 255, 255, .8), 0 0 46px rgba(255, 0, 170, .65);
+        }
+
+        #adminAccessNotification.adminAccessGranted.show {
+            animation: notifIn .35s ease-out, adminAccessRainbowShift 2.4s linear infinite;
+        }
+
+        #adminAccessNotification.adminAccessRevoked {
+            border-color: #ff334f;
+            background: rgba(165, 0, 24, .98);
+            color: #ffe5e9;
+            box-shadow: 0 0 24px rgba(255, 0, 51, .95);
+        }
+
+        #adminAccessConfettiCanvas {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 2147483646;
+            pointer-events: none;
+        }
+
+        @keyframes adminAccessRainbowShift {
+            to {
+                background-position: 100% center;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            #adminAccessNotification.adminAccessGranted.show {
+                animation: notifIn .01ms linear;
+            }
+        }
+
         .screenTransition {
             position: absolute;
             top: -12%;
@@ -5054,6 +5102,8 @@
             <span id="onlineNotificationText"></span>
             <span id="battleRoundNotificationScore" hidden></span>
         </div>
+        <div id="adminAccessNotification" class="controllerNotification hidden"
+            role="status" aria-live="polite" aria-atomic="true"></div>
         <div id="screenTransition" class="screenTransition"></div>
     </div>
     <script>
@@ -6510,6 +6560,7 @@
             const networkStatus = document.getElementById('networkStatus');
             const onlineNotification = document.getElementById('onlineNotification');
             const onlineNotificationText = document.getElementById('onlineNotificationText');
+            const adminAccessNotification = document.getElementById('adminAccessNotification');
             const battleRoundNotificationScore = document.getElementById('battleRoundNotificationScore');
             const matchLoadingOverlay = document.getElementById('matchLoadingOverlay');
             const matchLoadingTitle = document.getElementById('matchLoadingTitle');
@@ -9675,7 +9726,7 @@
                 leaveOnlineRoom();
                 onlineMatchType = matchOptions ? matchOptions.mode : '';
                 onlineIdentityRole = 'guest';
-                onlineIdentityFailure = 'Sign in to the owner account before joining the battle.';
+                onlineIdentityFailure = 'Sign in to an account with admin access to use battle commands.';
                 onlineRequiredPlayers = matchOptions ? matchOptions.requiredPlayers : 0;
                 queueStartedAt = matchOptions ? Date.now() : 0;
                 queuedPlayerCount = 1;
@@ -9722,7 +9773,7 @@
                                     }
 
                                     if (tokenResponse.status === 401) {
-                                        onlineIdentityFailure = 'Sign in to the owner account, then reconnect.';
+                                        onlineIdentityFailure = 'Sign in to an account with admin access, then reconnect.';
                                     } else if (tokenResponse.ok) {
                                         const responseData = await tokenResponse.json();
                                         if (responseData && typeof responseData.token === 'string') {
@@ -9805,9 +9856,9 @@
                                         onlineIdentityRole = typeof authResult.role === 'string'
                                             ? authResult.role
                                             : 'player';
-                                        onlineIdentityFailure = onlineIdentityRole === 'owner'
+                                        onlineIdentityFailure = ['owner', 'admin'].includes(onlineIdentityRole)
                                             ? ''
-                                            : 'This account does not have owner access to battle commands.';
+                                            : 'This account does not have admin access to battle commands.';
                                     } else {
                                         onlineIdentityFailure = `Online account verification failed (${authResult.reason || 'unknown reason'}).`;
                                         console.warn(
@@ -9816,6 +9867,7 @@
                                         );
                                     }
                                 }
+                                updateSoloAdminVisibility();
                             }
 
                             const sent = action === 'queue'
@@ -10245,6 +10297,13 @@
             const OWNER_ACCOUNT_ID = '3';
             const ACCOUNT_PROFILE_CACHE_KEY = 'sniperContaminationAccountProfileV1';
             let currentAccount = null;
+            let adminAccessNotificationQueue = [];
+            let adminAccessNotificationTimer = null;
+            let adminAccessNotificationHideTimer = null;
+            let adminAccessNotificationPollInFlight = false;
+            const ADMIN_ACCESS_NOTIFICATION_POLL_INTERVAL_MS = 15000;
+            let adminAccessConfettiCanvas = null;
+            let adminAccessConfettiFrame = null;
 
             function isOwnerSoloSession() {
                 return Boolean(currentAccount
@@ -10255,16 +10314,14 @@
                     && !onlineMatchType);
             }
 
-            function isOwnerBattleSession() {
+            function isBattleAdminSession() {
                 return Boolean(currentAccount
-                    && String(currentAccount.id) === OWNER_ACCOUNT_ID
                     && running
                     && onlineMode
-                    && onlineMatchType === 'battle');
-            }
-
-            function isBattleAdminSession() {
-                return Boolean(onlineAdminControlsEnabled && onlineMode && onlineMatchType === 'battle' && running);
+                    && onlineMatchType === 'battle'
+                    && (String(currentAccount.id) === OWNER_ACCOUNT_ID
+                        || onlineIdentityRole === 'owner'
+                        || onlineIdentityRole === 'admin'));
             }
 
             function updateSoloAdminControls() {
@@ -10290,7 +10347,7 @@
             }
 
             function updateSoloAdminVisibility() {
-                if ((!isOwnerSoloSession() && !isOwnerBattleSession() || dead)
+                if ((!isOwnerSoloSession() && !isBattleAdminSession() || dead)
                     && !soloAdminOverlay.classList.contains('hidden')) {
                     soloAdminOverlay.classList.add('hidden');
                     soloAdminOverlay.setAttribute('aria-hidden', 'true');
@@ -10301,14 +10358,14 @@
             }
 
             function openSoloAdminOverlay() {
-                const battleAdmin = isOwnerBattleSession();
+                const battleAdmin = isBattleAdminSession();
                 if ((!isOwnerSoloSession() && !battleAdmin) || dead) return;
                 soloAdminResumeOnClose = !battleAdmin && !paused;
                 if (!battleAdmin && !paused) setPaused(true);
                 soloAdminOverlay.classList.toggle('battleAdminMode', battleAdmin);
                 soloAdminTitle.textContent = battleAdmin ? 'BATTLE ADMIN CONSOLE' : 'SOLO CONTROL DECK';
                 soloAdminNotice.textContent = battleAdmin
-                    ? 'Owner battle commands. Enter a slash command below. Press Right Shift to close.'
+                    ? 'Admin battle commands. Enter a slash command below. Press Right Shift to close.'
                     : 'Owner-only local tools. Press Right Shift to show or hide. Disabled online.';
                 soloAdminOverlay.classList.remove('hidden');
                 soloAdminOverlay.setAttribute('aria-hidden', 'false');
@@ -10316,9 +10373,9 @@
                 if (battleAdmin) soloAdminCommand.placeholder = '/adminhelp';
                 else soloAdminCommand.placeholder = '/speed 1.5';
                 soloAdminCommand.setAttribute('aria-label', battleAdmin ? 'Battle admin command' : 'Solo admin command');
-                if (battleAdmin && onlineIdentityRole !== 'owner') {
+                if (battleAdmin && !['owner', 'admin'].includes(onlineIdentityRole)) {
                     soloAdminStatus.textContent = onlineIdentityFailure
-                        || 'Owner authentication is unavailable. Sign in, then reconnect to the battle.';
+                        || 'Admin authentication is unavailable. Sign in, then reconnect to the battle.';
                 }
                 soloAdminCommand.focus({ preventScroll: true });
             }
@@ -10363,10 +10420,10 @@
             }
 
             function runSoloAdminCommand() {
-                if (isOwnerBattleSession()) {
-                    if (onlineIdentityRole !== 'owner') {
+                if (isBattleAdminSession()) {
+                    if (!['owner', 'admin'].includes(onlineIdentityRole)) {
                         soloAdminStatus.textContent = onlineIdentityFailure
-                            || 'Owner authentication is unavailable. Sign in, then reconnect to the battle.';
+                            || 'Admin authentication is unavailable. Sign in, then reconnect to the battle.';
                         return;
                     }
                     const commandText = soloAdminCommand.value.trim();
@@ -10457,10 +10514,10 @@
                 soloAdminStatus.textContent = `Visible sniper assist ${ownerAimAssist ? 'enabled' : 'disabled'}.`;
             });
             btnBattleAimAssist.addEventListener('click', () => {
-                if (!isOwnerBattleSession()) return;
-                if (onlineIdentityRole !== 'owner') {
+                if (!isBattleAdminSession()) return;
+                if (!['owner', 'admin'].includes(onlineIdentityRole)) {
                     soloAdminStatus.textContent = onlineIdentityFailure
-                        || 'Owner authentication is unavailable. Sign in, then reconnect to the battle.';
+                        || 'Admin authentication is unavailable. Sign in, then reconnect to the battle.';
                     return;
                 }
                 const setting = ownerAimAssist ? 'off' : 'on';
@@ -10473,10 +10530,10 @@
             function setBattleAimAssistMouseHeld(held) {
                 if (held === battleAimAssistMouseHeld) return;
                 if (held) {
-                    if (!battleAimAssistHoldEnabled || !isOwnerBattleSession()) return;
-                    if (onlineIdentityRole !== 'owner') {
+                    if (!battleAimAssistHoldEnabled || !isBattleAdminSession()) return;
+                    if (!['owner', 'admin'].includes(onlineIdentityRole)) {
                         soloAdminStatus.textContent = onlineIdentityFailure
-                            || 'Owner authentication is unavailable. Sign in, then reconnect to the battle.';
+                            || 'Admin authentication is unavailable. Sign in, then reconnect to the battle.';
                         return;
                     }
                     if (!sendOnlineMessage({ type: 'chat-message', text: '/aimassist on' })) {
@@ -10487,7 +10544,7 @@
                     ownerAimAssist = true;
                 } else {
                     battleAimAssistMouseHeld = false;
-                    if (isOwnerBattleSession() && onlineIdentityRole === 'owner'
+                    if (isBattleAdminSession() && ['owner', 'admin'].includes(onlineIdentityRole)
                         && !sendOnlineMessage({ type: 'chat-message', text: '/aimassist off' })) {
                         soloAdminStatus.textContent = 'Battle server is not connected.';
                     }
@@ -10496,10 +10553,10 @@
                 updateSoloAdminControls();
             }
             btnBattleAimAssistHold.addEventListener('click', () => {
-                if (!isOwnerBattleSession()) return;
-                if (onlineIdentityRole !== 'owner') {
+                if (!isBattleAdminSession()) return;
+                if (!['owner', 'admin'].includes(onlineIdentityRole)) {
                     soloAdminStatus.textContent = onlineIdentityFailure
-                        || 'Owner authentication is unavailable. Sign in, then reconnect to the battle.';
+                        || 'Admin authentication is unavailable. Sign in, then reconnect to the battle.';
                     return;
                 }
                 battleAimAssistHoldEnabled = !battleAimAssistHoldEnabled;
@@ -10576,7 +10633,159 @@
                 accountStatus.textContent = message;
             }
 
+            function stopAdminAccessConfetti() {
+                if (adminAccessConfettiFrame !== null) {
+                    cancelAnimationFrame(adminAccessConfettiFrame);
+                    adminAccessConfettiFrame = null;
+                }
+                if (adminAccessConfettiCanvas) {
+                    adminAccessConfettiCanvas.remove();
+                    adminAccessConfettiCanvas = null;
+                }
+            }
+
+            function clearAdminAccessNotification() {
+                if (adminAccessNotificationTimer !== null) {
+                    clearTimeout(adminAccessNotificationTimer);
+                    adminAccessNotificationTimer = null;
+                }
+                if (adminAccessNotificationHideTimer !== null) {
+                    clearTimeout(adminAccessNotificationHideTimer);
+                    adminAccessNotificationHideTimer = null;
+                }
+                adminAccessNotificationQueue = [];
+                adminAccessNotification.classList.remove('show', 'adminAccessGranted', 'adminAccessRevoked');
+                adminAccessNotification.classList.add('hidden');
+                adminAccessNotification.textContent = '';
+                stopAdminAccessConfetti();
+            }
+
+            function burstAdminAccessConfetti() {
+                if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+                stopAdminAccessConfetti();
+
+                const canvas = document.createElement('canvas');
+                canvas.id = 'adminAccessConfettiCanvas';
+                canvas.setAttribute('aria-hidden', 'true');
+                const context = canvas.getContext('2d');
+                if (!context) {
+                    console.error('Could not render admin access confetti: 2D canvas is unavailable.');
+                    return;
+                }
+
+                const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+                const width = window.innerWidth;
+                const height = window.innerHeight;
+                canvas.width = Math.round(width * pixelRatio);
+                canvas.height = Math.round(height * pixelRatio);
+                context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+                document.body.appendChild(canvas);
+                adminAccessConfettiCanvas = canvas;
+
+                const colors = ['#ff334f', '#ff9f1a', '#ffe066', '#00ff66', '#00aaff', '#a855f7', '#ff4fc3'];
+                const originX = width / 2;
+                const originY = Math.min(115, height * 0.18);
+                const particles = Array.from({ length: 72 }, () => {
+                    const angle = Math.random() * Math.PI * 2;
+                    const speed = 140 + Math.random() * 340;
+                    return {
+                        x: originX,
+                        y: originY,
+                        vx: Math.cos(angle) * speed,
+                        vy: Math.sin(angle) * speed - 70,
+                        width: 3 + Math.random() * 5,
+                        height: 3 + Math.random() * 6,
+                        rotation: Math.random() * Math.PI,
+                        rotationSpeed: (Math.random() - 0.5) * 12,
+                        color: colors[Math.floor(Math.random() * colors.length)]
+                    };
+                });
+                let startedAt = null;
+                let previousAt = null;
+                const render = timestamp => {
+                    if (adminAccessConfettiCanvas !== canvas) return;
+                    if (startedAt === null) startedAt = timestamp;
+                    const delta = previousAt === null ? 0 : Math.min((timestamp - previousAt) / 1000, 0.05);
+                    const elapsed = (timestamp - startedAt) / 1000;
+                    previousAt = timestamp;
+                    context.clearRect(0, 0, width, height);
+
+                    for (const particle of particles) {
+                        particle.x += particle.vx * delta;
+                        particle.y += particle.vy * delta;
+                        particle.vy += 480 * delta;
+                        particle.rotation += particle.rotationSpeed * delta;
+                        context.save();
+                        context.globalAlpha = Math.max(0, 1 - Math.max(0, elapsed - 0.7) / 0.9);
+                        context.translate(particle.x, particle.y);
+                        context.rotate(particle.rotation);
+                        context.fillStyle = particle.color;
+                        context.fillRect(-particle.width / 2, -particle.height / 2, particle.width, particle.height);
+                        context.restore();
+                    }
+
+                    if (elapsed < 1.6) {
+                        adminAccessConfettiFrame = requestAnimationFrame(render);
+                    } else {
+                        canvas.remove();
+                        adminAccessConfettiCanvas = null;
+                        adminAccessConfettiFrame = null;
+                    }
+                };
+                adminAccessConfettiFrame = requestAnimationFrame(render);
+            }
+
+            function showNextAdminAccessNotification() {
+                if (adminAccessNotificationTimer !== null || adminAccessNotificationHideTimer !== null
+                    || !adminAccessNotificationQueue.length || !currentAccount) return;
+
+                const action = adminAccessNotificationQueue.shift();
+                const granted = action === 'grant';
+                adminAccessNotification.textContent = `ADMIN ACCESS: ${granted ? 'Granted.' : 'Revoked.'}`;
+                adminAccessNotification.classList.remove(
+                    'adminAccessGranted',
+                    'adminAccessRevoked',
+                    'show'
+                );
+                adminAccessNotification.classList.add(granted ? 'adminAccessGranted' : 'adminAccessRevoked');
+                adminAccessNotification.classList.remove('hidden');
+                void adminAccessNotification.offsetWidth;
+                adminAccessNotification.classList.add('show');
+                if (granted) burstAdminAccessConfetti();
+
+                adminAccessNotificationTimer = setTimeout(() => {
+                    adminAccessNotificationTimer = null;
+                    adminAccessNotification.classList.remove('show');
+                    adminAccessNotificationHideTimer = setTimeout(() => {
+                        adminAccessNotification.classList.add('hidden');
+                        adminAccessNotification.classList.remove('adminAccessGranted', 'adminAccessRevoked');
+                        adminAccessNotificationHideTimer = null;
+                        showNextAdminAccessNotification();
+                    }, 250);
+                }, 3500);
+            }
+
+            function queueAdminAccessNotifications(notifications) {
+                if (!Array.isArray(notifications)) {
+                    console.error('The account service returned an invalid admin access notification list.');
+                    return;
+                }
+                for (const notification of notifications) {
+                    if (notification?.action === 'grant' || notification?.action === 'revoke') {
+                        adminAccessNotificationQueue.push(notification.action);
+                    } else {
+                        console.error('The account service returned an invalid admin access notification.');
+                    }
+                }
+                showNextAdminAccessNotification();
+            }
+
             function updateAccountDisplay(account) {
+                const previousAccountId = String(currentAccount?.id || '');
+                const nextAccountId = String(account?.id || '');
+                if (previousAccountId && previousAccountId !== nextAccountId) {
+                    clearAdminAccessNotification();
+                }
                 currentAccount = account || null;
                 if (currentAccount) saveCachedAccountProfile(currentAccount);
 
@@ -10711,6 +10920,41 @@
                 setAccountStatus(error.message || 'Account service is unavailable. Try again when connected.');
             }
 
+            function applyAccountSessionData(data) {
+                if (!data || !data.account) {
+                    throw new Error('The account session response was invalid.');
+                }
+                updateAccountDisplay(data.account);
+                queueAdminAccessNotifications(data.adminAccessNotifications);
+            }
+
+            function refreshAccountSession() {
+                accountApiRequest('/api/me')
+                    .then(applyAccountSessionData)
+                    .catch(handleAccountSessionFailure);
+            }
+
+            async function pollAdminAccessNotifications() {
+                if (!currentAccount || adminAccessNotificationPollInFlight || document.hidden || !navigator.onLine) {
+                    return;
+                }
+                const accountId = String(currentAccount.id);
+                adminAccessNotificationPollInFlight = true;
+                try {
+                    const data = await accountApiRequest('/api/me');
+                    if (!currentAccount || String(currentAccount.id) !== accountId) return;
+                    if (!data.account || String(data.account.id) !== accountId) {
+                        throw new Error('The account session response did not match the signed-in account.');
+                    }
+                    queueAdminAccessNotifications(data.adminAccessNotifications);
+                } catch (error) {
+                    if (error.status === 401) handleAccountSessionFailure(error);
+                    else console.warn('Could not check for admin access notifications.', error);
+                } finally {
+                    adminAccessNotificationPollInFlight = false;
+                }
+            }
+
             async function submitAccountForm(endpoint) {
                 const username = accountUsername.value.trim();
                 const password = accountPassword.value;
@@ -10734,6 +10978,7 @@
 
                     updateAccountDisplay(data.account);
                     accountPassword.value = '';
+                    void pollAdminAccessNotifications();
                 } catch (error) {
                     setAccountStatus(error.message || 'Something went wrong. Please try again.');
                 } finally {
@@ -10842,19 +11087,19 @@
                 btnMenuAccount.focus({ preventScroll: true });
             });
 
-            accountApiRequest('/api/me')
-                .then(data => updateAccountDisplay(data.account))
-                .catch(handleAccountSessionFailure);
+            refreshAccountSession();
+            setInterval(() => {
+                void pollAdminAccessNotifications();
+            }, ADMIN_ACCESS_NOTIFICATION_POLL_INTERVAL_MS);
 
             window.addEventListener('offline', () => {
                 if (currentAccount) {
                     setAccountStatus('Offline. Your saved account profile remains available locally.');
                 }
             });
-            window.addEventListener('online', () => {
-                accountApiRequest('/api/me')
-                    .then(data => updateAccountDisplay(data.account))
-                    .catch(handleAccountSessionFailure);
+            window.addEventListener('online', refreshAccountSession);
+            document.addEventListener('visibilitychange', () => {
+                if (!document.hidden) void pollAdminAccessNotifications();
             });
 
             btnMenuSettings.addEventListener('click', () => {
@@ -11342,7 +11587,7 @@
                     }
                     return;
                 }
-                if (isRightShift && isOwnerBattleSession()) {
+                if (isRightShift && isBattleAdminSession()) {
                     e.preventDefault();
                     e.stopImmediatePropagation();
                     if (e.repeat) return;
@@ -11625,7 +11870,7 @@
             window.addEventListener('mousedown', (event) => {
                 if (event.button !== 3 && event.button !== 4) return;
                 event.preventDefault();
-                if (event.button === 4 && battleAimAssistHoldEnabled && isOwnerBattleSession()) {
+                if (event.button === 4 && battleAimAssistHoldEnabled && isBattleAdminSession()) {
                     setBattleAimAssistMouseHeld(true);
                 }
             }, true);
@@ -13082,7 +13327,7 @@
                         targetX = target.x;
                         targetY = target.y;
                     }
-                } else if (ownerAimAssist && isOwnerBattleSession()) {
+                } else if (ownerAimAssist && isBattleAdminSession()) {
                     const target = getNearestBattleOpponent(player.x, player.y);
                     if (target) aimAssistTargetId = target.id;
                 }
@@ -13178,7 +13423,7 @@
                     if (!target) return;
                     targetX = target.x;
                     targetY = target.y;
-                } else if (ownerAimAssist && isOwnerBattleSession() && bullet.aimAssistTargetId) {
+                } else if (ownerAimAssist && isBattleAdminSession() && bullet.aimAssistTargetId) {
                     const target = onlinePlayerStates.get(bullet.aimAssistTargetId);
                     if (!target || !isBattleOpponent(target) || target.connected === false
                         || target.alive === false || target.hp <= 0) return;
@@ -13442,7 +13687,7 @@
             function updateSprint(dt) {
                 const joystickMoving = joystickActive && (Math.abs(joystickVector.x) > 0.08 || Math.abs(joystickVector.y) > 0.08);
                 const mobileSprintRequested = mobileSprintToggleEnabled && joystickMoving;
-                const battleAdminOverlayOpen = isOwnerBattleSession() && !soloAdminOverlay.classList.contains('hidden');
+                const battleAdminOverlayOpen = isBattleAdminSession() && !soloAdminOverlay.classList.contains('hidden');
                 const sprintRequested = !battleEliminated && !battleAdminOverlayOpen
                     && (sprintHeld || sprintToggleActive || controllerSprintHeld || mobileSprintRequested);
 
@@ -14353,7 +14598,7 @@
                 const dtRaw = (timestamp - lastTime) / 1000;
                 lastTime = timestamp;
                 const dt = Math.min(0.05, dtRaw);
-                const battleAdminOverlayOpen = isOwnerBattleSession() && !soloAdminOverlay.classList.contains('hidden');
+                const battleAdminOverlayOpen = isBattleAdminSession() && !soloAdminOverlay.classList.contains('hidden');
                 fpsUpdateElapsed += dtRaw;
                 fpsFrameCount++;
                 if (fpsUpdateElapsed >= 0.3) {

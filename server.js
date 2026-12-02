@@ -38,8 +38,10 @@ const contentTypes = {
 };
 
 const OWNER_ACCOUNT_ID = String(process.env.OWNER_ACCOUNT_ID || '3');
+const ADMIN_ACCESS_MANAGER_ACCOUNT_ID = '3';
 const SESSION_COOKIE_NAME = 'sc_session';
 const SESSION_DURATION_MS = 30 * 24 * 60 * 60 * 1000;
+let adminAccessNotificationSchemaPromise = null;
 const DATABASE_REQUIRED_ROUTES = new Set([
     '/api/register',
     '/api/login',
@@ -47,6 +49,30 @@ const DATABASE_REQUIRED_ROUTES = new Set([
     '/api/multiplayer-token',
     '/api/admins'
 ]);
+
+function ensureAdminAccessNotificationSchema() {
+    if (!adminAccessNotificationSchemaPromise) {
+        adminAccessNotificationSchemaPromise = (async () => {
+            await pool.query(`
+                CREATE TABLE IF NOT EXISTS account_admin_notifications (
+                    id BIGSERIAL PRIMARY KEY,
+                    account_id BIGINT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+                    action TEXT NOT NULL CHECK (action IN ('grant', 'revoke')),
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                )
+            `);
+            await pool.query(`
+                CREATE INDEX IF NOT EXISTS account_admin_notifications_account_id_idx
+                ON account_admin_notifications (account_id, id)
+            `);
+        })().catch(error => {
+            adminAccessNotificationSchemaPromise = null;
+            throw error;
+        });
+    }
+
+    return adminAccessNotificationSchemaPromise;
+}
 
 function hashToken(token) {
     return createHash('sha256').update(token).digest('hex');
@@ -235,9 +261,20 @@ async function handleAccountApi(request, response) {
                 return true;
             }
 
+            await ensureAdminAccessNotificationSchema();
+            const notificationsResult = await pool.query(`
+                WITH removed AS (
+                    DELETE FROM account_admin_notifications
+                    WHERE account_id = $1
+                    RETURNING id, action
+                )
+                SELECT id, action FROM removed ORDER BY id
+            `, [account.id]);
+
             sendJson(response, 200, {
                 success: true,
-                account: { id: account.id, username: account.username }
+                account: { id: account.id, username: account.username },
+                adminAccessNotifications: notificationsResult.rows.map(({ action }) => ({ action }))
             });
             return true;
         }
@@ -305,7 +342,7 @@ async function handleAccountApi(request, response) {
         if (route === '/api/admins' && ['GET', 'POST'].includes(request.method)) {
             const account = await getAuthenticatedAccount(request);
 
-            if (!account || String(account.id) !== OWNER_ACCOUNT_ID) {
+            if (!account || String(account.id) !== ADMIN_ACCESS_MANAGER_ACCOUNT_ID) {
                 sendJson(response, 403, { error: 'Owner permission required.' });
                 return true;
             }
@@ -356,27 +393,48 @@ async function handleAccountApi(request, response) {
                 return true;
             }
 
-            if (String(target.id) === OWNER_ACCOUNT_ID) {
+            if (String(target.id) === ADMIN_ACCESS_MANAGER_ACCOUNT_ID) {
                 sendJson(response, 403, { error: 'The owner role cannot be changed.' });
                 return true;
             }
 
+            await ensureAdminAccessNotificationSchema();
+            let changedResult;
             if (action === 'grant') {
-                await pool.query(`
-                    INSERT INTO account_admins (account_id)
-                    VALUES ($1)
-                    ON CONFLICT (account_id) DO NOTHING
+                changedResult = await pool.query(`
+                    WITH changed AS (
+                        INSERT INTO account_admins (account_id)
+                        VALUES ($1)
+                        ON CONFLICT (account_id) DO NOTHING
+                        RETURNING account_id
+                    ),
+                    notification AS (
+                        INSERT INTO account_admin_notifications (account_id, action)
+                        SELECT account_id, 'grant' FROM changed
+                        RETURNING id
+                    )
+                    SELECT EXISTS (SELECT 1 FROM changed) AS changed
                 `, [target.id]);
             } else {
-                await pool.query(
-                    'DELETE FROM account_admins WHERE account_id = $1',
-                    [target.id]
-                );
+                changedResult = await pool.query(`
+                    WITH changed AS (
+                        DELETE FROM account_admins
+                        WHERE account_id = $1
+                        RETURNING account_id
+                    ),
+                    notification AS (
+                        INSERT INTO account_admin_notifications (account_id, action)
+                        SELECT account_id, 'revoke' FROM changed
+                        RETURNING id
+                    )
+                    SELECT EXISTS (SELECT 1 FROM changed) AS changed
+                `, [target.id]);
             }
 
             sendJson(response, 200, {
                 success: true,
                 action,
+                changed: changedResult.rows[0]?.changed === true,
                 account: { id: String(target.id), username: target.username }
             });
             return true;
