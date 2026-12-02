@@ -150,6 +150,21 @@ function battleShotCanHitTarget(shot, targetX, targetY, radius) {
   return false;
 }
 __name(battleShotCanHitTarget, "battleShotCanHitTarget");
+function battleShotNearAimAssistTarget(shot, targetX, targetY) {
+  const aspectRatio = Number.isFinite(shot.aspectRatio) ? shot.aspectRatio : 1;
+  const scaleX = Math.max(1, aspectRatio);
+  const scaleY = Math.max(1, 1 / aspectRatio);
+  const offsetX = (targetX - shot.x) * scaleX;
+  const offsetY = (targetY - shot.y) * scaleY;
+  const velocityX = shot.vx * scaleX;
+  const velocityY = shot.vy * scaleY;
+  const speed = Math.hypot(velocityX, velocityY);
+  if (!speed) return false;
+  const alongShot = (offsetX * velocityX + offsetY * velocityY) / speed;
+  const distanceFromShot = Math.abs(offsetX * velocityY - offsetY * velocityX) / speed;
+  return alongShot >= 0 && alongShot <= speed * 2.5 && distanceFromShot <= 0.105;
+}
+__name(battleShotNearAimAssistTarget, "battleShotNearAimAssistTarget");
 function battleShotCanHitGuidedTarget(shot, targetX, targetY, radius, now = Date.now()) {
   const elapsed = (now - shot.createdAt) / 1e3;
   if (!Number.isFinite(elapsed) || elapsed < 0.02 || elapsed > 2.5) return false;
@@ -798,8 +813,10 @@ var GameServer = class extends DurableObject {
       return;
     }
     const shooter = room.players[playerId];
+    const mobileAimAssist = message.aimAssistMode === "mobile-controller";
     const requestedTarget = message.kind === "shot"
-      && shooter?.aimAssist === true && typeof message.aimAssistTargetId === "string"
+      && (shooter?.aimAssist === true || mobileAimAssist)
+      && typeof message.aimAssistTargetId === "string"
       ? room.players[message.aimAssistTargetId]
       : null;
     const aimAssistTargetId = room.mode === "battle" && requestedTarget
@@ -808,8 +825,15 @@ var GameServer = class extends DurableObject {
       && requestedTarget.alive
       && requestedTarget.hp > 0
       && (room.requiredPlayers === 2 || requestedTarget.teamId !== shooter.teamId)
+      && (shooter?.aimAssist === true || battleShotNearAimAssistTarget({
+        x: message.x,
+        y: message.y,
+        vx: message.vx,
+        vy: message.vy,
+        aspectRatio: message.aspectRatio
+      }, requestedTarget.x, requestedTarget.y))
       ? requestedTarget.id
-      : room.mode === "team" && shooter?.aimAssist === true
+      : room.mode === "team" && (shooter?.aimAssist === true || mobileAimAssist)
         && typeof message.aimAssistTargetId === "string"
         && /^[A-Z0-9-]{1,64}$/i.test(message.aimAssistTargetId)
         ? message.aimAssistTargetId

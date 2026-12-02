@@ -3252,7 +3252,7 @@
             padding: 0;
             border: 2px solid rgba(255, 225, 225, 0.7);
             border-radius: 50%;
-            background: conic-gradient(#ff554f 0deg var(--cooldown-progress, 360deg), rgba(255, 255, 255, 0.14) var(--cooldown-progress, 360deg) 360deg);
+            background: conic-gradient(#ff554f 0deg var(--cooldown-progress, 360deg), rgba(255, 255, 255, 0.24) var(--cooldown-progress, 360deg) 360deg);
             box-shadow: 0 0 0 3px rgba(255, 180, 180, 0.14), 0 0 20px rgba(255, 65, 65, 0.82), 0 0 34px rgba(255, 45, 45, 0.4);
             -webkit-tap-highlight-color: transparent;
             touch-action: none;
@@ -3279,7 +3279,7 @@
         .abilityButton::before {
             content: "";
             position: absolute;
-            inset: 7px;
+            inset: 9px;
             border: 2px solid rgba(220, 255, 245, 0.66);
             border-radius: 50%;
             box-shadow: inset 0 0 12px rgba(255, 255, 255, 0.2);
@@ -3302,7 +3302,7 @@
             right: 98px;
             bottom: 128px;
             color: #d9fbff;
-            background: conic-gradient(#00cfff 0deg var(--cooldown-progress, 360deg), rgba(255, 255, 255, 0.14) var(--cooldown-progress, 360deg) 360deg);
+            background: conic-gradient(#00cfff 0deg var(--cooldown-progress, 360deg), rgba(255, 255, 255, 0.24) var(--cooldown-progress, 360deg) 360deg);
             box-shadow: 0 0 0 3px rgba(120, 225, 255, 0.16), 0 0 20px rgba(0, 190, 255, 0.78), 0 0 34px rgba(0, 150, 255, 0.4);
         }
 
@@ -3318,7 +3318,7 @@
             right: 18px;
             bottom: 208px;
             color: #dffff0;
-            background: conic-gradient(#00ff9d 0deg var(--cooldown-progress, 360deg), rgba(255, 255, 255, 0.14) var(--cooldown-progress, 360deg) 360deg);
+            background: conic-gradient(#00ff9d 0deg var(--cooldown-progress, 360deg), rgba(255, 255, 255, 0.24) var(--cooldown-progress, 360deg) 360deg);
             box-shadow: 0 0 0 3px rgba(100, 255, 190, 0.16), 0 0 20px rgba(0, 255, 150, 0.72), 0 0 34px rgba(0, 210, 125, 0.4);
         }
 
@@ -3372,7 +3372,7 @@
         .explodeButton::before {
             content: "";
             position: absolute;
-            inset: 7px;
+            inset: 9px;
             border-radius: 50%;
             background: radial-gradient(circle at 35% 28%, rgba(255, 225, 205, 0.44), rgba(153, 31, 30, 0.96) 42%, rgba(45, 5, 12, 1) 100%);
             border: 2px solid rgba(255, 230, 220, 0.68);
@@ -5312,16 +5312,16 @@
                             data-command="/snipers">/snipers</button>
                         <button class="btn btnNeonGrey onlineAdminCommandButton" type="button" data-icon="online"
                             data-command="/announce message">/announce message</button>
-                        <button class="btn btnNeonGrey onlineAdminCommandButton battleOnlyCommandButton" type="button" data-icon="shield"
-                            data-command="/heal">/heal</button>
-                        <button class="btn btnNeonGrey onlineAdminCommandButton battleOnlyCommandButton" type="button" data-icon="restart"
-                            data-command="/resetround">/resetround</button>
-                        <button class="btn btnNeonGrey onlineAdminCommandButton battleOnlyCommandButton" type="button" data-icon="stop"
-                            data-command="/endmatch">/endmatch</button>
-                        <button class="btn btnNeonGrey onlineAdminCommandButton battleOnlyCommandButton" type="button" data-icon="user"
-                            data-command="/spectate player">/spectate player</button>
-                        <button class="btn btnNeonGrey onlineAdminCommandButton battleOnlyCommandButton" type="button" data-icon="sliders"
-                            data-command="/setscore teamA 0">/setscore teamA 0</button>
+                        <button class="btn btnNeonGrey onlineAdminCommandButton battleOnlyCommandButton" type="button"
+                            data-icon="shield" data-command="/heal">/heal</button>
+                        <button class="btn btnNeonGrey onlineAdminCommandButton battleOnlyCommandButton" type="button"
+                            data-icon="restart" data-command="/resetround">/resetround</button>
+                        <button class="btn btnNeonGrey onlineAdminCommandButton battleOnlyCommandButton" type="button"
+                            data-icon="stop" data-command="/endmatch">/endmatch</button>
+                        <button class="btn btnNeonGrey onlineAdminCommandButton battleOnlyCommandButton" type="button"
+                            data-icon="user" data-command="/spectate player">/spectate player</button>
+                        <button class="btn btnNeonGrey onlineAdminCommandButton battleOnlyCommandButton" type="button"
+                            data-icon="sliders" data-command="/setscore teamA 0">/setscore teamA 0</button>
                     </div>
                     <div class="soloAdminCommandRow">
                         <input id="soloAdminCommand" class="accountInput" type="text" maxlength="120" autocomplete="off"
@@ -9464,11 +9464,14 @@
                     shotId: bullet.shotId
                 };
                 if (kind === 'shot') message.polarity = bullet.polarity || 'neutral';
+                if (kind === 'shot' && typeof bullet.aimAssistTargetId === 'string') {
+                    message.aimAssistTargetId = bullet.aimAssistTargetId;
+                }
+                if (kind === 'shot' && bullet.mobileAimAssist) {
+                    message.aimAssistMode = 'mobile-controller';
+                }
                 if (onlineMatchType === 'battle' && kind === 'shot') {
                     message.aspectRatio = canvas.width / canvas.height;
-                    if (typeof bullet.aimAssistTargetId === 'string') {
-                        message.aimAssistTargetId = bullet.aimAssistTargetId;
-                    }
                 }
                 if (kind === 'grenade') {
                     message.targetX = bullet.targetX / canvas.width;
@@ -14245,6 +14248,8 @@
             function fireWhitePlayerBullet(targetX, targetY) {
                 if (!running || paused || dead || touchDeathActive || battleEliminated || battleCountdownLocked) return;
                 let aimAssistTargetId = '';
+                let mobileAimAssistTarget = null;
+                let mobileAimAssist = false;
                 if (ownerAimAssist && (isOwnerSoloSession() || isTeamAdminSession())) {
                     const target = getNearestSoloSniper(player.x, player.y);
                     if (target) {
@@ -14257,6 +14262,13 @@
                 } else if (ownerAimAssist && isBattleAdminSession()) {
                     const target = getNearestBattleOpponent(player.x, player.y);
                     if (target) aimAssistTargetId = target.id;
+                } else if (mobileMode || controllerMode) {
+                    const target = getMobileAimAssistTarget(targetX, targetY);
+                    if (target && Math.random() < 0.75) {
+                        aimAssistTargetId = target.id;
+                        mobileAimAssistTarget = target.target;
+                        mobileAimAssist = true;
+                    }
                 }
                 const dx = targetX - player.x;
                 const dy = targetY - player.y;
@@ -14281,6 +14293,10 @@
                     knock: 180
                 };
                 if (aimAssistTargetId) bullet.aimAssistTargetId = aimAssistTargetId;
+                if (mobileAimAssist) {
+                    bullet.mobileAimAssist = true;
+                    bullet.localAimAssistTarget = mobileAimAssistTarget;
+                }
                 if (onlineMatchType === 'battle') {
                     bullet.shotId = createRuntimeId();
                 }
@@ -14333,6 +14349,64 @@
                 return nearest;
             }
 
+            function getMobileAimAssistTarget(targetX, targetY) {
+                const directionX = targetX - player.x;
+                const directionY = targetY - player.y;
+                const directionLength = Math.hypot(directionX, directionY) || 1;
+                const unitX = directionX / directionLength;
+                const unitY = directionY / directionLength;
+                const maxOffset = Math.min(canvas.width, canvas.height) * 0.08;
+                let nearest = null;
+                let nearestOffset = Infinity;
+
+                const candidates = onlineMatchType === 'battle'
+                    ? [...onlinePlayerStates.values()]
+                        .filter(target => isBattleOpponent(target)
+                            && target.connected !== false
+                            && target.alive !== false
+                            && target.hp > 0)
+                        .map(target => ({
+                            target,
+                            id: target.id,
+                            x: target.x * canvas.width,
+                            y: target.y * canvas.height,
+                            radius: player.radius * 1.35
+                        }))
+                    : Object.values(TEAM_SNIPER_ARRAYS_BY_TYPE)
+                        .flat()
+                        .filter(target => target.hp > 0)
+                        .map(target => ({
+                            target,
+                            id: target.id,
+                            x: target.x,
+                            y: target.y,
+                            radius: target.radius || 0
+                        }));
+
+                for (const candidate of candidates) {
+                    if (typeof candidate.id !== 'string') continue;
+                    const offsetX = candidate.x - player.x;
+                    const offsetY = candidate.y - player.y;
+                    const alongShot = offsetX * unitX + offsetY * unitY;
+                    if (alongShot <= 0) continue;
+                    const distanceFromShot = Math.abs(offsetX * unitY - offsetY * unitX);
+                    if (distanceFromShot > Math.min(maxOffset * 1.25, maxOffset + candidate.radius)) continue;
+                    if (distanceFromShot < nearestOffset) {
+                        nearest = candidate;
+                        nearestOffset = distanceFromShot;
+                    }
+                }
+                return nearest;
+            }
+
+            function findTeamSniperById(targetId) {
+                for (const sniperSet of Object.values(TEAM_SNIPER_ARRAYS_BY_TYPE)) {
+                    const target = sniperSet.find(sniper => sniper.id === targetId && sniper.hp > 0);
+                    if (target) return target;
+                }
+                return null;
+            }
+
             function steerSoloPlayerBullet(bullet, dt) {
                 if (bullet.projectileType !== 'whitePlayer') return;
                 let targetX;
@@ -14354,6 +14428,20 @@
                             || (onlineRequiredPlayers > 2 && target.teamId === shooter.teamId)) return;
                         targetX = target.x * canvas.width;
                         targetY = target.y * canvas.height;
+                    }
+                } else if (bullet.mobileAimAssist && bullet.aimAssistTargetId) {
+                    if (onlineMatchType === 'battle') {
+                        const target = onlinePlayerStates.get(bullet.aimAssistTargetId);
+                        if (!target || !isBattleOpponent(target) || target.connected === false
+                            || target.alive === false || target.hp <= 0) return;
+                        targetX = target.x * canvas.width;
+                        targetY = target.y * canvas.height;
+                    } else {
+                        const target = bullet.localAimAssistTarget
+                            || findTeamSniperById(bullet.aimAssistTargetId);
+                        if (!target || target.hp <= 0) return;
+                        targetX = target.x;
+                        targetY = target.y;
                     }
                 } else if (ownerAimAssist && (isOwnerSoloSession() || isTeamAdminSession())) {
                     const target = getNearestSoloSniper(bullet.x, bullet.y);
@@ -15707,21 +15795,9 @@
                     }
                     if (mobileShootHeld && playerShotCooldown <= 0 && !battleCountdownLocked
                         && !battleAdminOverlayOpen) {
-                        const battleTarget = onlineMatchType === 'battle'
-                            ? [...onlinePlayerStates.values()]
-                                .filter(remote => isBattleOpponent(remote)
-                                    && remote.connected !== false
-                                    && remote.hp > 0)
-                                .sort((left, right) => {
-                                    const leftX = left.x * canvas.width - player.x;
-                                    const leftY = left.y * canvas.height - player.y;
-                                    const rightX = right.x * canvas.width - player.x;
-                                    const rightY = right.y * canvas.height - player.y;
-                                    return leftX * leftX + leftY * leftY - rightX * rightX - rightY * rightY;
-                                })[0]
-                            : null;
-                        aimX = battleTarget ? battleTarget.x * canvas.width : player.x + lastMoveDirX * 100;
-                        aimY = battleTarget ? battleTarget.y * canvas.height : player.y + lastMoveDirY * 100;
+                        const aimDistance = Math.max(canvas.width, canvas.height);
+                        aimX = player.x + lastMoveDirX * aimDistance;
+                        aimY = player.y + lastMoveDirY * aimDistance;
                         fireWhitePlayerBullet(aimX, aimY);
                         playerShotCooldown = 0.06;
                     }

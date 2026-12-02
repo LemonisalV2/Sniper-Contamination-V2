@@ -1973,6 +1973,22 @@ function battleShotCanHitTarget(shot, targetX, targetY, radius) {
     return false;
 }
 
+function battleShotNearAimAssistTarget(shot, targetX, targetY) {
+    const aspectRatio = Number.isFinite(shot.aspectRatio) ? shot.aspectRatio : 1;
+    const scaleX = Math.max(1, aspectRatio);
+    const scaleY = Math.max(1, 1 / aspectRatio);
+    const offsetX = (targetX - shot.x) * scaleX;
+    const offsetY = (targetY - shot.y) * scaleY;
+    const velocityX = shot.vx * scaleX;
+    const velocityY = shot.vy * scaleY;
+    const speed = Math.hypot(velocityX, velocityY);
+    if (!speed) return false;
+
+    const alongShot = (offsetX * velocityX + offsetY * velocityY) / speed;
+    const distanceFromShot = Math.abs(offsetX * velocityY - offsetY * velocityX) / speed;
+    return alongShot >= 0 && alongShot <= speed * 2.5 && distanceFromShot <= 0.105;
+}
+
 function battleShotCanHitGuidedTarget(shot, targetX, targetY, radius, now = Date.now()) {
     const elapsed = (now - shot.createdAt) / 1000;
     if (!Number.isFinite(elapsed) || elapsed < 0.02 || elapsed > 2.5) return false;
@@ -2571,18 +2587,28 @@ socketServer.on('connection', (client, request) => {
                     || message.targetX < 0 || message.targetX > 1
                     || message.targetY < 0 || message.targetY > 1)) return;
             const shooter = room.players.get(client);
+            const mobileAimAssist = message.aimAssistMode === 'mobile-controller';
             const guidedTarget = room.mode === 'battle' && message.kind === 'shot'
-                && shooter?.aimAssist === true && typeof message.aimAssistTargetId === 'string'
+                && (shooter?.aimAssist === true || mobileAimAssist)
+                && typeof message.aimAssistTargetId === 'string'
                 ? [...room.players.entries()].find(([peer, target]) =>
                     peer !== client
                     && target.id === message.aimAssistTargetId
                     && target.connected
                     && target.hp > 0
-                    && (room.requiredPlayers === 2 || target.teamId !== shooter.teamId))
+                    && (room.requiredPlayers === 2 || target.teamId !== shooter.teamId)
+                    && (shooter?.aimAssist === true || battleShotNearAimAssistTarget({
+                        x: message.x,
+                        y: message.y,
+                        vx: message.vx,
+                        vy: message.vy,
+                        aspectRatio: message.aspectRatio
+                    }, target.x, target.y)))
                 : null;
             const aimAssistTargetId = guidedTarget ? guidedTarget[1].id : '';
             const teamAimAssistTargetId = room.mode === 'team' && message.kind === 'shot'
-                && shooter?.aimAssist === true && typeof message.aimAssistTargetId === 'string'
+                && (shooter?.aimAssist === true || mobileAimAssist)
+                && typeof message.aimAssistTargetId === 'string'
                 && /^[A-Z0-9-]{1,64}$/i.test(message.aimAssistTargetId)
                 ? message.aimAssistTargetId
                 : '';
