@@ -57,7 +57,7 @@ function playersIn(room) {
     phaseShift: player.phaseShift,
     touchDeathActive: player.touchDeathActive,
     touchDeathTimer: player.touchDeathTimer,
-    alive: player.alive && Date.now() - player.lastStateAt < 1200
+    alive: player.alive
   }));
 }
 __name(playersIn, "playersIn");
@@ -78,7 +78,7 @@ function battlePlayersIn(room) {
     phaseShift: player.phaseShift,
     touchDeathActive: player.touchDeathActive,
     touchDeathTimer: player.touchDeathTimer,
-    alive: player.connected && player.alive && Date.now() - player.lastStateAt < 1200
+    alive: player.connected && player.alive
   }));
 }
 __name(battlePlayersIn, "battlePlayersIn");
@@ -388,7 +388,7 @@ var GameServer = class extends DurableObject {
         if (role === "player") {
           reply("Admin access required.");
         } else {
-          reply("ADMIN: /status | /players | /room | /snipers | /announce message. BATTLE: /god on|off | /freeze on|off | /speed 0.5–2 | /aimassist on|off | /refill | /clear | /reset | /kill | /heal [player] | /resetround | /endmatch | /spectate [player|off] | /setscore <teamA|teamB> <0–5>");
+          reply("ADMIN: /status | /players | /room | /snipers | /announce message. TEAM/BATTLE: /god on|off | /freeze on|off | /speed 0.5–2 | /aimassist on|off | /refill | /clear | /reset | /kill. BATTLE: /heal [player] | /resetround | /endmatch | /spectate [player|off] | /setscore <teamA|teamB> <0–5>");
         }
         return;
       }
@@ -398,11 +398,16 @@ var GameServer = class extends DurableObject {
           reply("Admin access required.");
           return;
         }
-        if (room.mode !== "battle") {
-          reply("These commands are only available in battle mode.");
+        const battleOnlyCommands = ["/heal", "/resetround", "/endmatch", "/spectate", "/setscore"];
+        if (room.mode !== "battle" && room.mode !== "team") {
+          reply("These commands are only available during an online match.");
           return;
         }
-        if (room.battleEnded && normalizedCommand !== "/endmatch") {
+        if (room.mode === "team" && battleOnlyCommands.includes(normalizedCommand)) {
+          reply(`${normalizedCommand} is only available in battle mode.`);
+          return;
+        }
+        if (room.mode === "battle" && room.battleEnded && normalizedCommand !== "/endmatch") {
           reply("The match has already ended.");
           return;
         }
@@ -427,9 +432,11 @@ var GameServer = class extends DurableObject {
           } else {
             requester.invincible = setting === "on";
             sendSetting("god", requester.invincible);
-            broadcastBattleState();
-            await this.save();
-            reply(`Battle invulnerability ${setting}.`);
+            if (room.mode === "battle") {
+              broadcastBattleState();
+              await this.save();
+            }
+            reply(`Invulnerability ${setting}.`);
           }
           return;
         }
@@ -438,7 +445,7 @@ var GameServer = class extends DurableObject {
             reply("Usage: /freeze on|off");
           } else {
             sendSetting("freeze", setting === "on");
-            reply(`Battle movement freeze ${setting}.`);
+            reply(`Movement freeze ${setting}.`);
           }
           return;
         }
@@ -449,7 +456,7 @@ var GameServer = class extends DurableObject {
           } else {
             const value = Math.round(speed * 10) / 10;
             sendSetting("speed", value);
-            reply(`Battle movement speed set to ${value.toFixed(1)}×.`);
+            reply(`Movement speed set to ${value.toFixed(1)}×.`);
           }
           return;
         }
@@ -459,12 +466,23 @@ var GameServer = class extends DurableObject {
           } else {
             requester.aimAssist = setting === "on";
             sendSetting("aimassist", requester.aimAssist);
-            await this.save();
-            reply(`Battle sniper aim assist ${setting}.`);
+            if (room.mode === "battle") await this.save();
+            reply(`Sniper aim assist ${setting}.`);
           }
           return;
         }
         if (normalizedCommand === "/refill" || normalizedCommand === "/heal") {
+          if (room.mode === "team") {
+            if (args.length !== 0) {
+              reply("Usage: /refill");
+              return;
+            }
+            room.oxygen = 100;
+            room.lastTick = Date.now();
+            this.broadcastPlayerIds(room.playerIds, oxygenState(room));
+            reply("Team oxygen refilled.");
+            return;
+          }
           let targetId = playerId;
           if (normalizedCommand === "/refill" && args.length !== 0) {
             reply("Usage: /refill");
@@ -509,6 +527,11 @@ var GameServer = class extends DurableObject {
             reply("Usage: /clear");
             return;
           }
+          if (room.mode === "team") {
+            this.broadcastPlayerIds(room.playerIds, { type: "team-admin-clear" });
+            reply("Team snipers and projectiles cleared.");
+            return;
+          }
           room.battleShots = {};
           room.resolvedBattleShots = [];
           this.broadcastPlayerIds(room.playerIds, { type: "battle-clear-projectiles" });
@@ -524,14 +547,35 @@ var GameServer = class extends DurableObject {
           requester.invincible = false;
           requester.aimAssist = false;
           sendSetting("reset", true);
-          broadcastBattleState();
-          await this.save();
-          reply("Battle admin controls reset.");
+          if (room.mode === "battle") {
+            broadcastBattleState();
+            await this.save();
+          }
+          reply("Admin controls reset.");
           return;
         }
         if (normalizedCommand === "/kill") {
           if (args.length) {
             reply("Usage: /kill");
+            return;
+          }
+          if (room.mode === "team") {
+            if (room.hostId === playerId) {
+              const nextHostId = room.playerIds.find((id) => id !== playerId);
+              if (nextHostId) {
+                room.hostId = nextHostId;
+                this.broadcastPlayerIds(room.playerIds, {
+                  type: "room-update",
+                  code: room.code,
+                  hostId: nextHostId,
+                  players: playersIn(room),
+                  started: true,
+                  startedAt: room.startedAt
+                });
+              }
+            }
+            this.send(socket, { type: "team-admin-kill" });
+            reply("You were eliminated.");
             return;
           }
           if (requester.hp > 0) {
@@ -754,18 +798,22 @@ var GameServer = class extends DurableObject {
       return;
     }
     const shooter = room.players[playerId];
-    const requestedTarget = room.mode === "battle" && message.kind === "shot"
+    const requestedTarget = message.kind === "shot"
       && shooter?.aimAssist === true && typeof message.aimAssistTargetId === "string"
       ? room.players[message.aimAssistTargetId]
       : null;
-    const aimAssistTargetId = requestedTarget
+    const aimAssistTargetId = room.mode === "battle" && requestedTarget
       && requestedTarget.id !== playerId
       && requestedTarget.connected
       && requestedTarget.alive
       && requestedTarget.hp > 0
       && (room.requiredPlayers === 2 || requestedTarget.teamId !== shooter.teamId)
       ? requestedTarget.id
-      : "";
+      : room.mode === "team" && shooter?.aimAssist === true
+        && typeof message.aimAssistTargetId === "string"
+        && /^[A-Z0-9-]{1,64}$/i.test(message.aimAssistTargetId)
+        ? message.aimAssistTargetId
+        : "";
     const polarity = message.polarity === "positive" || message.polarity === "negative"
       ? message.polarity
       : "neutral";
@@ -781,6 +829,9 @@ var GameServer = class extends DurableObject {
       vy: message.vy
     };
     if (message.kind === "shot") forwarded.polarity = polarity;
+    if (room.mode === "team" && aimAssistTargetId) {
+      forwarded.aimAssistTargetId = aimAssistTargetId;
+    }
     if (room.mode === "battle" && message.kind === "shot") {
       forwarded.aspectRatio = message.aspectRatio;
       if (aimAssistTargetId) forwarded.aimAssistTargetId = aimAssistTargetId;
