@@ -4979,7 +4979,7 @@
                     <button id="btnBattleAimAssist" class="btn btnNeon" type="button" data-icon="crosshair"
                         aria-pressed="false">Battle sniper aim assist: OFF</button>
                     <button id="btnBattleAimAssistHold" class="btn btnNeonGrey" type="button" data-icon="crosshair"
-                        aria-pressed="true">Mouse 4 hold aim assist: ON</button>
+                        aria-pressed="true">Mouse 5 hold aim assist: ON</button>
                 </div>
                 <div class="soloAdminControls soloAdminFooterControls">
                     <button id="btnResetSoloAdmin" class="btn btnNeonGrey" type="button">Reset tools</button>
@@ -7126,6 +7126,11 @@
             let ownerFrozen = false;
             let ownerSpeedMultiplier = 1;
             let ownerAimAssist = false;
+            const PLAYER_BULLET_POLARITY_COLORS = {
+                positive: '#ff304f',
+                negative: '#2196ff',
+                neutral: '#ffffff'
+            };
             let battleAimAssistHoldEnabled = true;
             let battleAimAssistMouseHeld = false;
             let onlineAdminControlsEnabled = false;
@@ -8944,6 +8949,7 @@
                     vy: bullet.vy / canvas.height,
                     shotId: bullet.shotId
                 };
+                if (kind === 'shot') message.polarity = bullet.polarity || 'neutral';
                 if (onlineMatchType === 'battle' && kind === 'shot') {
                     message.aspectRatio = canvas.width / canvas.height;
                     if (typeof bullet.aimAssistTargetId === 'string') {
@@ -9141,6 +9147,9 @@
                 if (!onlineMode || message.shooterId === onlinePlayerId
                     || !Number.isFinite(message.x) || !Number.isFinite(message.y)
                     || !Number.isFinite(message.vx) || !Number.isFinite(message.vy)) return;
+                const polarity = message.polarity === 'positive' || message.polarity === 'negative'
+                    ? message.polarity
+                    : 'neutral';
                 const bullet = {
                     x: message.x * canvas.width,
                     y: message.y * canvas.height,
@@ -9154,10 +9163,10 @@
                     aimAssistTargetId: typeof message.aimAssistTargetId === 'string'
                         ? message.aimAssistTargetId
                         : '',
-                    color: '#00aaff',
+                    color: PLAYER_BULLET_POLARITY_COLORS[polarity],
+                    polarity,
                     damage: 1,
-                    knock: 180,
-                    wallBounces: 0
+                    knock: 180
                 };
                 if (onlineMatchType === 'battle') bullet.shotId = createRuntimeId();
                 if (message.kind === 'grenade'
@@ -10265,7 +10274,7 @@
                 setSoloAdminButtonLabel(btnBattleAimAssist, `Battle sniper aim assist: ${ownerAimAssist ? 'ON' : 'OFF'}`);
                 btnBattleAimAssist.setAttribute('aria-pressed', String(ownerAimAssist));
                 setSoloAdminButtonLabel(btnBattleAimAssistHold,
-                    `Mouse 4 hold aim assist: ${battleAimAssistHoldEnabled ? 'ON' : 'OFF'}`);
+                    `Mouse 5 hold aim assist: ${battleAimAssistHoldEnabled ? 'ON' : 'OFF'}`);
                 btnBattleAimAssistHold.setAttribute('aria-pressed', String(battleAimAssistHoldEnabled));
                 soloAdminSpeed.value = String(ownerSpeedMultiplier);
                 soloAdminSpeedValue.textContent = `${ownerSpeedMultiplier.toFixed(1)}×`;
@@ -10496,7 +10505,7 @@
                 battleAimAssistHoldEnabled = !battleAimAssistHoldEnabled;
                 if (!battleAimAssistHoldEnabled) setBattleAimAssistMouseHeld(false);
                 updateSoloAdminControls();
-                soloAdminStatus.textContent = `Mouse 4 hold aim assist ${battleAimAssistHoldEnabled ? 'enabled' : 'disabled'}.`;
+                soloAdminStatus.textContent = `Mouse 5 hold aim assist ${battleAimAssistHoldEnabled ? 'enabled' : 'disabled'}.`;
             });
             soloAdminSpeed.addEventListener('input', () => {
                 ownerSpeedMultiplier = Number(soloAdminSpeed.value);
@@ -11616,14 +11625,14 @@
             window.addEventListener('mousedown', (event) => {
                 if (event.button !== 3 && event.button !== 4) return;
                 event.preventDefault();
-                if (event.button === 3 && battleAimAssistHoldEnabled && isOwnerBattleSession()) {
+                if (event.button === 4 && battleAimAssistHoldEnabled && isOwnerBattleSession()) {
                     setBattleAimAssistMouseHeld(true);
                 }
             }, true);
             window.addEventListener('mouseup', (event) => {
                 if (event.button !== 3 && event.button !== 4) return;
                 event.preventDefault();
-                if (event.button === 3 && battleAimAssistMouseHeld) {
+                if (event.button === 4 && battleAimAssistMouseHeld) {
                     setBattleAimAssistMouseHeld(false);
                 }
             }, true);
@@ -13083,6 +13092,9 @@
                 const bulletSpeed = 1000;
                 const dirX = dx / len;
                 const dirY = dy / len;
+                const polarity = ownerAimAssist
+                    ? (Math.random() < 0.5 ? 'negative' : 'positive')
+                    : 'neutral';
                 const bullet = {
                     x: player.x,
                     y: player.y,
@@ -13091,10 +13103,10 @@
                     radius: 4,
                     projectileType: 'whitePlayer',
                     playerShot: true,
-                    color: '#ffffff',
+                    polarity,
+                    color: PLAYER_BULLET_POLARITY_COLORS[polarity],
                     damage: 1,
-                    knock: 180,
-                    wallBounces: 0
+                    knock: 180
                 };
                 if (aimAssistTargetId) bullet.aimAssistTargetId = aimAssistTargetId;
                 if (onlineMatchType === 'battle') {
@@ -14025,6 +14037,19 @@
                     ctx.beginPath();
                     ctx.arc(0, 0, b.radius || 6, 0, Math.PI * 2);
                     ctx.fill();
+                    if (b.polarity === 'positive' || b.polarity === 'negative') {
+                        ctx.shadowBlur = 0;
+                        ctx.strokeStyle = '#ffffff';
+                        ctx.lineWidth = 1;
+                        ctx.beginPath();
+                        ctx.moveTo(-2, 0);
+                        ctx.lineTo(2, 0);
+                        if (b.polarity === 'positive') {
+                            ctx.moveTo(0, -2);
+                            ctx.lineTo(0, 2);
+                        }
+                        ctx.stroke();
+                    }
                     ctx.restore();
                 }
             }
@@ -14657,21 +14682,6 @@
                     const previousY = b.y;
                     b.x += b.vx * dt;
                     b.y += b.vy * dt;
-                    if (b.playerShot) {
-                        const hitHorizontalWall = b.x < b.radius || b.x > canvas.width - b.radius;
-                        const hitVerticalWall = b.y < b.radius || b.y > canvas.height - b.radius;
-                        if (hitHorizontalWall || hitVerticalWall) {
-                            if ((b.wallBounces || 0) >= 3) {
-                                bullets.splice(i, 1);
-                                continue;
-                            }
-                            b.x = Math.max(b.radius, Math.min(canvas.width - b.radius, b.x));
-                            b.y = Math.max(b.radius, Math.min(canvas.height - b.radius, b.y));
-                            if (hitHorizontalWall) b.vx *= -1;
-                            if (hitVerticalWall) b.vy *= -1;
-                            b.wallBounces = (b.wallBounces || 0) + 1;
-                        }
-                    }
                     if (b.x < -50 || b.x > canvas.width + 50 || b.y < -50 || b.y > canvas.height + 50) {
                         bullets.splice(i, 1);
                         continue;

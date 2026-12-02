@@ -1790,6 +1790,9 @@ socketServer.on('connection', (client, request) => {
                     && (room.requiredPlayers === 2 || target.teamId !== shooter.teamId))
                 : null;
             const aimAssistTargetId = guidedTarget ? guidedTarget[1].id : '';
+            const polarity = message.polarity === 'positive' || message.polarity === 'negative'
+                ? message.polarity
+                : 'neutral';
             const forwarded = {
                 type: 'player-projectile',
                 shooterId: room.players.get(client).id,
@@ -1802,6 +1805,7 @@ socketServer.on('connection', (client, request) => {
                 vx: message.vx,
                 vy: message.vy
             };
+            if (message.kind === 'shot') forwarded.polarity = polarity;
             if (room.mode === 'battle' && message.kind === 'shot') {
                 forwarded.aspectRatio = message.aspectRatio;
                 if (aimAssistTargetId) forwarded.aimAssistTargetId = aimAssistTargetId;

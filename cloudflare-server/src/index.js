@@ -766,6 +766,9 @@ var GameServer = class extends DurableObject {
       && (room.requiredPlayers === 2 || requestedTarget.teamId !== shooter.teamId)
       ? requestedTarget.id
       : "";
+    const polarity = message.polarity === "positive" || message.polarity === "negative"
+      ? message.polarity
+      : "neutral";
     const forwardedShotId = typeof message.shotId === "string" && /^[A-Z0-9-]{1,64}$/i.test(message.shotId) ? message.shotId : void 0;
     const forwarded = {
       type: "player-projectile",
@@ -777,6 +780,7 @@ var GameServer = class extends DurableObject {
       vx: message.vx,
       vy: message.vy
     };
+    if (message.kind === "shot") forwarded.polarity = polarity;
     if (room.mode === "battle" && message.kind === "shot") {
       forwarded.aspectRatio = message.aspectRatio;
       if (aimAssistTargetId) forwarded.aimAssistTargetId = aimAssistTargetId;
