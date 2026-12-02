@@ -1669,8 +1669,202 @@
             box-shadow: 0 0 18px rgba(0, 255, 102, .45);
         }
 
+        #menu #btnOpenMessages {
+            position: absolute;
+            right: max(1.25rem, env(safe-area-inset-right));
+            bottom: max(1.25rem, env(safe-area-inset-bottom));
+            z-index: 5;
+            min-width: 145px;
+            background: rgba(5, 16, 38, .96);
+            border: 1px solid #00d9ff;
+            color: #b7f5ff;
+            box-shadow: 0 0 14px rgba(0, 217, 255, .36), inset 0 0 12px rgba(0, 217, 255, .08);
+        }
+
+        #menu #btnOpenMessages:hover {
+            background: rgba(0, 38, 64, .98);
+            box-shadow: 0 0 22px rgba(0, 217, 255, .58);
+        }
+
+        .messagesContent {
+            width: min(96vw, 66rem);
+            max-height: min(92vh, 58rem);
+            overflow-y: auto;
+            border-color: rgba(0, 217, 255, .75);
+            background: radial-gradient(ellipse at 50% 0%, rgba(0, 217, 255, .12), transparent 58%), rgba(2, 8, 20, .99);
+            box-shadow: 0 0 38px rgba(0, 217, 255, .24), inset 0 0 28px rgba(0, 217, 255, .06);
+        }
+
+        .messagesContent .menuActionTitle {
+            color: #b7f5ff;
+            text-shadow: 0 0 14px rgba(0, 217, 255, .68);
+        }
+
+        .messagesLayout {
+            display: grid;
+            grid-template-columns: minmax(13rem, .8fr) minmax(18rem, 1.5fr);
+            gap: 1rem;
+            text-align: left;
+        }
+
+        .messagesSidebar,
+        .messagesConversation {
+            min-width: 0;
+            padding: .8rem;
+            border: 1px solid rgba(0, 217, 255, .28);
+            border-radius: 12px;
+            background: rgba(1, 8, 19, .82);
+        }
+
+        .messagesSectionTitle {
+            margin: .25rem 0 .6rem;
+            color: #7eeaff;
+            font-size: .82rem;
+            letter-spacing: .1em;
+            text-transform: uppercase;
+        }
+
+        .messagesFriendRequest {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            gap: .45rem;
+            margin-bottom: .9rem;
+        }
+
+        .messagesFriendRequest .accountInput {
+            min-width: 0;
+            border-color: rgba(0, 217, 255, .46);
+        }
+
+        .messagesList {
+            display: grid;
+            gap: .45rem;
+            max-height: 11rem;
+            overflow-y: auto;
+        }
+
+        .messagesContactRow {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: .4rem;
+            padding: .35rem .25rem;
+            color: #d7efff;
+            overflow-wrap: anywhere;
+        }
+
+        .messagesContactActions {
+            display: flex;
+            flex-shrink: 0;
+            gap: .25rem;
+        }
+
+        .messagesContactActions .btn {
+            min-width: 0;
+            padding: .35rem .5rem;
+            font-size: .75rem;
+        }
+
+        .messagesList button {
+            width: 100%;
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            text-align: left;
+        }
+
+        .messagesConversation {
+            display: flex;
+            min-height: 20rem;
+            flex-direction: column;
+        }
+
+        .messagesConversationHeader {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: .5rem;
+            min-height: 2rem;
+            color: #b7f5ff;
+        }
+
+        .messagesHistory {
+            display: flex;
+            min-height: 13rem;
+            max-height: 42vh;
+            flex: 1;
+            flex-direction: column;
+            gap: .55rem;
+            overflow-y: auto;
+            margin: .7rem 0;
+            padding: .65rem;
+            border: 1px solid rgba(0, 217, 255, .2);
+            border-radius: 10px;
+            background: rgba(0, 0, 0, .3);
+        }
+
+        .messageBubble {
+            max-width: 88%;
+            align-self: flex-start;
+            padding: .55rem .7rem;
+            border: 1px solid rgba(0, 217, 255, .3);
+            border-radius: 10px 10px 10px 2px;
+            background: rgba(0, 38, 54, .62);
+            color: #e7fbff;
+            overflow-wrap: anywhere;
+            white-space: pre-wrap;
+        }
+
+        .messageBubble.own {
+            align-self: flex-end;
+            border-color: rgba(0, 255, 125, .38);
+            border-radius: 10px 10px 2px 10px;
+            background: rgba(0, 44, 30, .68);
+        }
+
+        .messageTranslationOriginal {
+            display: block;
+            margin-top: .35rem;
+            color: #95a7bb;
+            font-size: .78rem;
+        }
+
+        .messagesComposer {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            align-items: end;
+            gap: .5rem;
+        }
+
+        .messagesComposer textarea {
+            min-height: 2.8rem;
+            max-height: 8rem;
+            resize: vertical;
+            border-color: rgba(0, 217, 255, .46);
+        }
+
+        .messagesStatus {
+            min-height: 1.2rem;
+            margin: .6rem 0;
+            color: #9dcbd4;
+            font-size: .82rem;
+            overflow-wrap: anywhere;
+        }
+
+        @media (max-width: 680px) {
+            .messagesLayout {
+                grid-template-columns: minmax(0, 1fr);
+            }
+
+            .messagesConversation {
+                min-height: 17rem;
+            }
+        }
+
         #menu .buttonRow .btn,
-        .accountContent .btn {
+        .accountContent .btn,
+        .messagesContent .btn {
             display: inline-flex;
             align-items: center;
             justify-content: center;
@@ -4461,6 +4655,9 @@
             <button id="btnMenuAccount" class="btn btnNeon" type="button">
                 <span class="buttonLabel">Account</span>
             </button>
+            <button id="btnOpenMessages" class="btn btnBlue hidden" type="button" data-icon="message">
+                <span class="buttonLabel">Messages</span>
+            </button>
             <div id="mainQuitConfirmOverlay" class="pauseConfirmOverlay hidden" aria-hidden="true">
                 <div id="mainQuitConfirmContent" class="pauseConfirmContent" role="dialog" aria-modal="true"
                     aria-labelledby="mainQuitConfirmPrompt">
@@ -4529,6 +4726,47 @@
                     <button id="btnAccountBack" class="btn btnNeonGrey" type="button"><span
                             class="buttonLabel">Back</span></button>
                 </div>
+            </div>
+            <div id="messagesOverlay" class="menuActionOverlay hidden" aria-hidden="true">
+                <section class="menuActionContent messagesContent" role="dialog" aria-modal="true"
+                    aria-labelledby="messagesTitle">
+                    <h2 id="messagesTitle" class="menuActionTitle">FRIENDS &amp; MESSAGES</h2>
+                    <div class="messagesStatus" id="messagesStatus" aria-live="polite">Sign in to message friends.</div>
+                    <div class="messagesLayout">
+                        <aside class="messagesSidebar">
+                            <h3 class="messagesSectionTitle">Add a friend</h3>
+                            <form id="messagesFriendRequestForm" class="messagesFriendRequest">
+                                <input id="messagesFriendUsername" class="accountInput" type="text" minlength="3"
+                                    maxlength="20" autocomplete="off" placeholder="Account username"
+                                    aria-label="Account username">
+                                <button id="btnSendFriendRequest" class="btn btnNeonGreen" type="submit"
+                                    data-icon="userAdd">Add</button>
+                            </form>
+                            <h3 class="messagesSectionTitle">Incoming requests</h3>
+                            <div id="messagesIncoming" class="messagesList" aria-live="polite"></div>
+                            <h3 class="messagesSectionTitle">Sent requests</h3>
+                            <div id="messagesOutgoing" class="messagesList" aria-live="polite"></div>
+                            <h3 class="messagesSectionTitle">Friends</h3>
+                            <div id="messagesFriends" class="messagesList" aria-live="polite"></div>
+                        </aside>
+                        <section class="messagesConversation" aria-label="Conversation">
+                            <div class="messagesConversationHeader">
+                                <strong id="messagesConversationTitle">Select a friend</strong>
+                                <button id="btnRemoveFriend" class="btn btnNeonRed hidden" type="button"
+                                    data-icon="close">Remove</button>
+                            </div>
+                            <div id="messagesHistory" class="messagesHistory" aria-live="polite"></div>
+                            <form id="messagesComposer" class="messagesComposer">
+                                <textarea id="messagesInput" class="accountInput" maxlength="2000"
+                                    placeholder="Write a message..." aria-label="Write a message" disabled></textarea>
+                                <button id="btnSendMessage" class="btn btnNeonGreen" type="submit"
+                                    data-icon="message" disabled>Send</button>
+                            </form>
+                        </section>
+                    </div>
+                    <button id="btnCloseMessages" class="btn btnNeonGrey" type="button"
+                        data-icon="close">Close</button>
+                </section>
             </div>
             <div id="adminConsoleOverlay" class="menuActionOverlay hidden" aria-hidden="true">
                 <div class="menuActionContent adminConsoleContent" role="dialog" aria-modal="true"
@@ -4658,6 +4896,7 @@
                         <div class="settingsGroupTitle" id="labelLanguage">Language</div>
                     </div>
                     <div id="languageButtons"></div>
+                    <div id="uiTranslationStatus" class="messagesStatus" aria-live="polite"></div>
                 </div>
                 <div class="settingsGroup">
                     <div class="settingsSectionHeading">
@@ -6411,6 +6650,8 @@
                 outline: '<path d="M5 5h14v14H5z"/><path d="M9 9h6v6H9z"/>',
                 battery: '<rect x="3" y="7" width="17" height="10" rx="2"/><path d="M22 10v4M7 10h3v4H7z"/>',
                 reset: '<path d="M4 11a8 8 0 1 1 2 6"/><path d="M4 5v6h6"/>',
+                message: '<path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8z"/>',
+                userAdd: '<path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M19 8v6m-3-3h6"/>',
                 default: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'
             };
 
@@ -6595,6 +6836,7 @@
             const btnRumbleTest = document.getElementById('btnRumbleTest');
             const btnMenuSettings = document.getElementById('btnMenuSettings');
             const btnMenuAccount = document.getElementById('btnMenuAccount');
+            const btnOpenMessages = document.getElementById('btnOpenMessages');
             const accountOverlay = document.getElementById('accountOverlay');
             const accountStatus = document.getElementById('accountStatus');
             const accountForm = document.getElementById('accountForm');
@@ -6606,6 +6848,20 @@
             const btnAccountRegister = document.getElementById('btnAccountRegister');
             const btnAccountLogout = document.getElementById('btnAccountLogout');
             const btnAccountBack = document.getElementById('btnAccountBack');
+            const messagesOverlay = document.getElementById('messagesOverlay');
+            const messagesStatus = document.getElementById('messagesStatus');
+            const messagesFriendRequestForm = document.getElementById('messagesFriendRequestForm');
+            const messagesFriendUsername = document.getElementById('messagesFriendUsername');
+            const messagesIncoming = document.getElementById('messagesIncoming');
+            const messagesOutgoing = document.getElementById('messagesOutgoing');
+            const messagesFriends = document.getElementById('messagesFriends');
+            const messagesConversationTitle = document.getElementById('messagesConversationTitle');
+            const messagesHistory = document.getElementById('messagesHistory');
+            const messagesComposer = document.getElementById('messagesComposer');
+            const messagesInput = document.getElementById('messagesInput');
+            const btnSendMessage = document.getElementById('btnSendMessage');
+            const btnRemoveFriend = document.getElementById('btnRemoveFriend');
+            const btnCloseMessages = document.getElementById('btnCloseMessages');
             const btnOpenAdminConsole = document.getElementById('btnOpenAdminConsole');
             const adminConsoleOverlay = document.getElementById('adminConsoleOverlay');
             const adminAccountUsername = document.getElementById('adminAccountUsername');
@@ -6616,7 +6872,44 @@
             const btnCloseAdminConsole = document.getElementById('btnCloseAdminConsole');
             const btnSettingsBack = document.getElementById('btnSettingsBack');
             const languageButtons = document.getElementById('languageButtons');
+            const uiTranslationStatus = document.getElementById('uiTranslationStatus');
             renderLanguageButtons();
+            const staticUiTextSources = new Map();
+            const staticUiAttributeSources = new Map();
+            const uiTextWalker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+            while (uiTextWalker.nextNode()) {
+                const node = uiTextWalker.currentNode;
+                const parent = node.parentElement;
+                if (!parent || parent.closest('script, style, svg, canvas, #languageButtons, #messagesHistory')) continue;
+                const raw = node.nodeValue || '';
+                const text = raw.trim();
+                if (!text || text.length > 500) continue;
+                const start = raw.indexOf(text);
+                staticUiTextSources.set(node, {
+                    text,
+                    leading: raw.slice(0, start),
+                    trailing: raw.slice(start + text.length)
+                });
+            }
+            document.querySelectorAll('[placeholder], [aria-label], [title]').forEach(element => {
+                if (element.closest('#languageButtons, #messagesHistory')) return;
+                for (const attribute of ['placeholder', 'aria-label', 'title']) {
+                    const value = element.getAttribute(attribute);
+                    if (value && value.trim() && value.length <= 500) {
+                        staticUiAttributeSources.set(`${attribute}:${staticUiAttributeSources.size}`, {
+                            element,
+                            attribute,
+                            text: value.trim(),
+                            original: value
+                        });
+                    }
+                }
+            });
+            let uiTranslationGeneration = 0;
+            const uiTranslationCache = new Map();
+            const appliedUiTextTranslations = new Map();
+            const appliedUiAttributeTranslations = new Map();
+            let dynamicUiTranslationGeneration = 0;
             const buttonIconObserver = new MutationObserver(records => {
                 for (const record of records) {
                     if (record.target instanceof Element && record.target.matches('button')) {
@@ -7739,7 +8032,105 @@
                 cy: ['UNED YMYRRYD TACTEGOL', 'TORRI RHEOLAETH // PARTH YMLADD GWEITHREDOL']
             };
 
+            function restoreStaticUiTranslations() {
+                for (const [node, translated] of appliedUiTextTranslations) {
+                    if (!node.isConnected || node.nodeValue !== translated) continue;
+                    const source = staticUiTextSources.get(node);
+                    if (source) node.nodeValue = `${source.leading}${source.text}${source.trailing}`;
+                }
+                appliedUiTextTranslations.clear();
+
+                for (const [key, translated] of appliedUiAttributeTranslations) {
+                    const source = staticUiAttributeSources.get(key);
+                    if (source?.element.isConnected && source.element.getAttribute(source.attribute) === translated) {
+                        source.element.setAttribute(source.attribute, source.original);
+                    }
+                }
+                appliedUiAttributeTranslations.clear();
+            }
+
+            async function translateMissingStaticUiText(targetLanguage) {
+                const generation = ++uiTranslationGeneration;
+                if (targetLanguage === 'en') {
+                    uiTranslationStatus.textContent = '';
+                    return;
+                }
+
+                const textNodes = [...staticUiTextSources.entries()].filter(([node, source]) =>
+                    node.isConnected && (node.nodeValue || '').trim() === source.text
+                );
+                const attributes = [...staticUiAttributeSources.entries()].filter(([, source]) =>
+                    source.element.isConnected && source.element.getAttribute(source.attribute) === source.original
+                );
+                const uniqueTexts = [...new Set([
+                    ...textNodes.map(([, source]) => source.text),
+                    ...attributes.map(([, source]) => source.text)
+                ])].filter(text => !uiTranslationCache.has(`${targetLanguage}\u0000${text}`));
+
+                if (!uniqueTexts.length) {
+                    uiTranslationStatus.textContent = '';
+                    return;
+                }
+
+                uiTranslationStatus.textContent = 'Translating remaining game interface text…';
+                try {
+                    const batches = [];
+                    let batch = [];
+                    let batchLength = 0;
+                    for (const text of uniqueTexts) {
+                        const nextLength = JSON.stringify(text).length + 1;
+                        if (batch.length && (batch.length >= 40 || batchLength + nextLength > 6000)) {
+                            batches.push(batch);
+                            batch = [];
+                            batchLength = 0;
+                        }
+                        batch.push(text);
+                        batchLength += nextLength;
+                    }
+                    if (batch.length) batches.push(batch);
+
+                    for (const texts of batches) {
+                        if (generation !== uiTranslationGeneration) return;
+                        const result = await accountApiRequest('/api/translate-ui', 'POST', {
+                            language: targetLanguage,
+                            texts
+                        });
+                        if (!Array.isArray(result.translations) || result.translations.length !== texts.length
+                            || result.translations.some(text => typeof text !== 'string')) {
+                            throw new Error('The translation service returned an invalid response.');
+                        }
+                        texts.forEach((text, index) => {
+                            uiTranslationCache.set(`${targetLanguage}\u0000${text}`, result.translations[index]);
+                        });
+                    }
+
+                    if (generation !== uiTranslationGeneration) return;
+                    for (const [node, source] of textNodes) {
+                        if ((node.nodeValue || '').trim() !== source.text) continue;
+                        const translated = uiTranslationCache.get(`${targetLanguage}\u0000${source.text}`);
+                        if (translated) {
+                            const value = `${source.leading}${translated}${source.trailing}`;
+                            node.nodeValue = value;
+                            appliedUiTextTranslations.set(node, value);
+                        }
+                    }
+                    for (const [key, source] of attributes) {
+                        if (source.element.getAttribute(source.attribute) !== source.original) continue;
+                        const translated = uiTranslationCache.get(`${targetLanguage}\u0000${source.text}`);
+                        if (translated) {
+                            source.element.setAttribute(source.attribute, translated);
+                            appliedUiAttributeTranslations.set(key, translated);
+                        }
+                    }
+                    uiTranslationStatus.textContent = 'Missing interface text translated.';
+                } catch (error) {
+                    if (generation !== uiTranslationGeneration) return;
+                    uiTranslationStatus.textContent = error.message || 'Could not translate missing interface text.';
+                }
+            }
+
             function applyLanguage() {
+                restoreStaticUiTranslations();
                 const t = LANG[language] || LANG.en;
                 const gameplayText = {
                     ...baseText,
@@ -7895,6 +8286,8 @@
                 updateAbilityUI();
                 renderOnlineLobbyStatus();
                 updateNetworkStatus();
+                void translateMissingStaticUiText(language);
+                void translateDynamicMessagesUi(language);
             }
 
             function initAudio() {
@@ -10018,6 +10411,9 @@
             function showMenu() {
                 leaveOnlineRoom();
                 clearBattleResultNotification();
+                messagesOverlay.classList.add('hidden');
+                messagesOverlay.setAttribute('aria-hidden', 'true');
+                stopMessagePolling();
                 soloAdminOverlay.classList.add('hidden');
                 soloAdminOverlay.setAttribute('aria-hidden', 'true');
                 battleResultOverlay.classList.add('hidden');
@@ -10304,6 +10700,11 @@
             const OWNER_ACCOUNT_ID = '3';
             const ACCOUNT_PROFILE_CACHE_KEY = 'sniperContaminationAccountProfileV1';
             let currentAccount = null;
+            let selectedMessageFriend = null;
+            let messagePollingTimer = null;
+            let messagesRequestInFlight = false;
+            let conversationReloadPending = false;
+            let friendsRequestInFlight = false;
             let adminAccessNotificationQueue = [];
             let adminAccessNotificationTimer = null;
             let adminAccessNotificationHideTimer = null;
@@ -10793,11 +11194,24 @@
                 if (previousAccountId && previousAccountId !== nextAccountId) {
                     clearAdminAccessNotification();
                 }
+                if (previousAccountId !== nextAccountId) {
+                    selectedMessageFriend = null;
+                    messagesOverlay.classList.add('hidden');
+                    messagesOverlay.setAttribute('aria-hidden', 'true');
+                    stopMessagePolling();
+                    messagesHistory.replaceChildren();
+                    messagesConversationTitle.textContent = 'Select a friend';
+                    messagesConversationTitle.dataset.uiSource = 'Select a friend';
+                    messagesInput.disabled = true;
+                    btnSendMessage.disabled = true;
+                    btnRemoveFriend.classList.add('hidden');
+                }
                 currentAccount = account || null;
                 if (currentAccount) saveCachedAccountProfile(currentAccount);
 
                 accountForm.classList.toggle('hidden', !!currentAccount);
                 accountSignedIn.classList.toggle('hidden', !currentAccount);
+                btnOpenMessages.classList.toggle('hidden', !currentAccount);
                 const isOwner = String(currentAccount?.id || '') === OWNER_ACCOUNT_ID;
                 btnOpenAdminConsole.classList.toggle('hidden', !isOwner);
                 updateSoloAdminVisibility();
@@ -10883,6 +11297,307 @@
                 } finally {
                     btnGrantAdmin.disabled = false;
                     btnRefreshAdmins.disabled = false;
+                }
+            }
+
+            function setMessagesStatus(message) {
+                messagesStatus.textContent = message;
+            }
+
+            function stopMessagePolling() {
+                if (messagePollingTimer !== null) {
+                    clearInterval(messagePollingTimer);
+                    messagePollingTimer = null;
+                }
+            }
+
+            function appendMessagesEmptyState(container, message) {
+                const empty = document.createElement('div');
+                empty.className = 'messagesStatus';
+                empty.dataset.uiSource = message;
+                empty.textContent = message;
+                container.appendChild(empty);
+            }
+
+            function createMessageAction(label, icon, className, handler, localizeLabel = false) {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = `btn ${className}`;
+                button.dataset.icon = icon;
+                if (localizeLabel) button.dataset.uiSource = label;
+                button.textContent = label;
+                button.addEventListener('click', handler);
+                return button;
+            }
+
+            async function translateDynamicMessagesUi(targetLanguage) {
+                const generation = ++dynamicUiTranslationGeneration;
+                const elements = [...messagesOverlay.querySelectorAll('[data-ui-source]')];
+                const entries = elements.map(element => ({
+                    element,
+                    source: element.dataset.uiSource
+                })).filter(entry => entry.source);
+
+                if (targetLanguage === 'en') {
+                    for (const { element, source } of entries) element.textContent = source;
+                    return;
+                }
+
+                for (const { element, source } of entries) element.textContent = source;
+                const uniqueTexts = [...new Set(entries.map(entry => entry.source))]
+                    .filter(text => !uiTranslationCache.has(`${targetLanguage}\u0000${text}`));
+
+                try {
+                    for (let offset = 0; offset < uniqueTexts.length; offset += 40) {
+                        if (generation !== dynamicUiTranslationGeneration) return;
+                        const texts = uniqueTexts.slice(offset, offset + 40);
+                        const result = await accountApiRequest('/api/translate-ui', 'POST', {
+                            language: targetLanguage,
+                            texts
+                        });
+                        if (!Array.isArray(result.translations) || result.translations.length !== texts.length
+                            || result.translations.some(text => typeof text !== 'string')) {
+                            throw new Error('The translation service returned an invalid response.');
+                        }
+                        texts.forEach((text, index) => {
+                            uiTranslationCache.set(`${targetLanguage}\u0000${text}`, result.translations[index]);
+                        });
+                    }
+
+                    if (generation !== dynamicUiTranslationGeneration || targetLanguage !== language) return;
+                    for (const { element, source } of entries) {
+                        if (!element.isConnected || element.dataset.uiSource !== source) continue;
+                        const translated = uiTranslationCache.get(`${targetLanguage}\u0000${source}`);
+                        if (translated !== undefined) element.textContent = translated;
+                    }
+                } catch (error) {
+                    if (generation !== dynamicUiTranslationGeneration) return;
+                    if (error.status === 401) handleAccountSessionFailure(error);
+                    else if (!messagesOverlay.classList.contains('hidden')) {
+                        setMessagesStatus(error.message || 'Dynamic interface translation is unavailable.');
+                    }
+                }
+            }
+
+            function renderFriendLists(data) {
+                messagesIncoming.replaceChildren();
+                messagesOutgoing.replaceChildren();
+                messagesFriends.replaceChildren();
+
+                if (!data.incomingRequests.length) appendMessagesEmptyState(messagesIncoming, 'No incoming requests.');
+                for (const contact of data.incomingRequests) {
+                    const row = document.createElement('div');
+                    row.className = 'messagesContactRow';
+                    const name = document.createElement('span');
+                    name.textContent = contact.username;
+                    const actions = document.createElement('div');
+                    actions.className = 'messagesContactActions';
+                    actions.append(
+                        createMessageAction('Accept', 'confirm', 'btnNeonGreen', () => respondToFriendRequest(contact, 'accept'), true),
+                        createMessageAction('Decline', 'close', 'btnNeonRed', () => respondToFriendRequest(contact, 'decline'), true)
+                    );
+                    row.append(name, actions);
+                    messagesIncoming.appendChild(row);
+                }
+
+                if (!data.outgoingRequests.length) appendMessagesEmptyState(messagesOutgoing, 'No sent requests.');
+                for (const contact of data.outgoingRequests) {
+                    const row = document.createElement('div');
+                    row.className = 'messagesContactRow';
+                    const name = document.createElement('span');
+                    name.textContent = contact.username;
+                    const status = document.createElement('small');
+                    status.dataset.uiSource = 'Pending';
+                    status.textContent = 'Pending';
+                    row.append(name, status);
+                    messagesOutgoing.appendChild(row);
+                }
+
+                if (!data.friends.length) appendMessagesEmptyState(messagesFriends, 'No friends yet.');
+                for (const contact of data.friends) {
+                    const button = createMessageAction(contact.username, 'message', 'btnBlue', () => {
+                        selectMessageFriend(contact);
+                    });
+                    button.classList.toggle(
+                        'selected',
+                        String(selectedMessageFriend?.id || '') === String(contact.id)
+                    );
+                    messagesFriends.appendChild(button);
+                }
+
+                if (selectedMessageFriend &&
+                    !data.friends.some(contact => String(contact.id) === String(selectedMessageFriend.id))) {
+                    selectedMessageFriend = null;
+                    messagesConversationTitle.textContent = 'Select a friend';
+                    messagesConversationTitle.dataset.uiSource = 'Select a friend';
+                    messagesHistory.replaceChildren();
+                    messagesInput.disabled = true;
+                    btnSendMessage.disabled = true;
+                    btnRemoveFriend.classList.add('hidden');
+                }
+                void translateDynamicMessagesUi(language);
+            }
+
+            async function loadFriendList(silent = false) {
+                if (!currentAccount || friendsRequestInFlight) return;
+                const accountId = String(currentAccount.id);
+                friendsRequestInFlight = true;
+                try {
+                    const data = await accountApiRequest('/api/friends');
+                    if (!currentAccount || String(currentAccount.id) !== accountId) return;
+                    if (!Array.isArray(data.friends) || !Array.isArray(data.incomingRequests)
+                        || !Array.isArray(data.outgoingRequests)) {
+                        throw new Error('The friend list response was invalid.');
+                    }
+                    renderFriendLists(data);
+                    if (!silent && !selectedMessageFriend) setMessagesStatus('Choose a friend to open a conversation.');
+                } catch (error) {
+                    if (error.status === 401) handleAccountSessionFailure(error);
+                    else if (!silent) setMessagesStatus(error.message || 'Could not load friends.');
+                } finally {
+                    friendsRequestInFlight = false;
+                }
+            }
+
+            async function respondToFriendRequest(contact, action) {
+                try {
+                    await accountApiRequest('/api/friends/respond', 'POST', {
+                        username: contact.username,
+                        action
+                    });
+                    setMessagesStatus(action === 'accept'
+                        ? `You are now friends with ${contact.username}.`
+                        : `Friend request from ${contact.username} declined.`);
+                    await loadFriendList(true);
+                } catch (error) {
+                    setMessagesStatus(error.message || 'Could not update the friend request.');
+                }
+            }
+
+            async function selectMessageFriend(contact) {
+                selectedMessageFriend = contact;
+                delete messagesConversationTitle.dataset.uiSource;
+                messagesConversationTitle.textContent = contact.username;
+                messagesHistory.replaceChildren();
+                messagesInput.disabled = false;
+                btnSendMessage.disabled = false;
+                btnRemoveFriend.classList.remove('hidden');
+                await loadFriendList(true);
+                await loadConversationMessages();
+                messagesInput.focus({ preventScroll: true });
+            }
+
+            function appendConversationMessages(messages) {
+                const shouldScrollToBottom = messagesHistory.scrollHeight - messagesHistory.scrollTop
+                    - messagesHistory.clientHeight < 48;
+                messagesHistory.replaceChildren();
+                if (!messages.length) appendMessagesEmptyState(messagesHistory, 'No messages yet. Say hello!');
+
+                for (const message of messages) {
+                    const isOwn = String(message.senderId) === String(currentAccount?.id);
+                    const bubble = document.createElement('div');
+                    bubble.className = `messageBubble${isOwn ? ' own' : ''}`;
+                    const sender = document.createElement('strong');
+                    if (isOwn) sender.dataset.uiSource = 'You';
+                    sender.textContent = isOwn ? 'You' : message.senderName;
+                    const text = document.createElement('div');
+                    text.textContent = !isOwn && message.translatedText
+                        ? message.translatedText
+                        : message.text;
+                    bubble.append(sender, text);
+                    if (!isOwn && message.translatedText && message.translatedText !== message.text) {
+                        const original = document.createElement('small');
+                        original.className = 'messageTranslationOriginal';
+                        const originalLabel = document.createElement('span');
+                        originalLabel.dataset.uiSource = 'Original: ';
+                        originalLabel.textContent = 'Original: ';
+                        const originalText = document.createElement('span');
+                        originalText.textContent = message.text;
+                        original.append(originalLabel, originalText);
+                        bubble.appendChild(original);
+                    }
+                    const time = document.createElement('small');
+                    try {
+                        time.textContent = new Intl.DateTimeFormat(language, {
+                            hour: 'numeric',
+                            minute: '2-digit'
+                        }).format(new Date(message.createdAt));
+                    } catch {
+                        time.textContent = new Date(message.createdAt).toLocaleTimeString();
+                    }
+                    time.className = 'messageTranslationOriginal';
+                    bubble.appendChild(time);
+                    messagesHistory.appendChild(bubble);
+                }
+
+                if (shouldScrollToBottom) messagesHistory.scrollTop = messagesHistory.scrollHeight;
+                void translateDynamicMessagesUi(language);
+            }
+
+            async function loadConversationMessages() {
+                if (!currentAccount || !selectedMessageFriend) return;
+                if (messagesRequestInFlight) {
+                    conversationReloadPending = true;
+                    return;
+                }
+                const accountId = String(currentAccount.id);
+                const friendId = String(selectedMessageFriend.id);
+                messagesRequestInFlight = true;
+                try {
+                    const query = new URLSearchParams({
+                        with: friendId,
+                        language
+                    });
+                    const data = await accountApiRequest(`/api/messages?${query.toString()}`);
+                    if (!currentAccount || String(currentAccount.id) !== accountId
+                        || String(selectedMessageFriend?.id || '') !== friendId) return;
+                    if (!Array.isArray(data.messages)) {
+                        throw new Error('The conversation response was invalid.');
+                    }
+                    appendConversationMessages(data.messages);
+                    if (data.translationWarning) setMessagesStatus(data.translationWarning);
+                    else if (messagesStatus.textContent.includes('translation')) setMessagesStatus('');
+                } catch (error) {
+                    if (error.status === 401) handleAccountSessionFailure(error);
+                    else setMessagesStatus(error.message || 'Could not load this conversation.');
+                } finally {
+                    messagesRequestInFlight = false;
+                    if (conversationReloadPending) {
+                        conversationReloadPending = false;
+                        if (!messagesOverlay.classList.contains('hidden')) {
+                            void loadConversationMessages();
+                        }
+                    }
+                }
+            }
+
+            async function openMessages() {
+                if (!currentAccount) {
+                    accountOverlay.classList.remove('hidden');
+                    accountOverlay.setAttribute('aria-hidden', 'false');
+                    setAccountStatus('Sign in to use friends and messages.');
+                    accountUsername.focus({ preventScroll: true });
+                    return;
+                }
+
+                messagesOverlay.classList.remove('hidden');
+                messagesOverlay.setAttribute('aria-hidden', 'false');
+                await loadFriendList();
+                if (selectedMessageFriend) await loadConversationMessages();
+                if (messagePollingTimer === null) {
+                    messagePollingTimer = setInterval(() => {
+                        void loadFriendList(true);
+                        void loadConversationMessages();
+                    }, 5000);
+                }
+            }
+
+            function closeMessages() {
+                messagesOverlay.classList.add('hidden');
+                messagesOverlay.setAttribute('aria-hidden', 'true');
+                stopMessagePolling();
+                if (!btnOpenMessages.classList.contains('hidden')) {
+                    btnOpenMessages.focus({ preventScroll: true });
                 }
             }
 
@@ -11016,6 +11731,83 @@
                     accountUsername.focus({ preventScroll: true });
                 }
             });
+
+            btnOpenMessages.addEventListener('click', () => {
+                void openMessages();
+            });
+
+            messagesFriendRequestForm.addEventListener('submit', async event => {
+                event.preventDefault();
+                const username = messagesFriendUsername.value.trim();
+                const submitButton = messagesFriendRequestForm.querySelector('button[type="submit"]');
+                if (!username) {
+                    setMessagesStatus('Enter the username of the account you want to add.');
+                    messagesFriendUsername.focus({ preventScroll: true });
+                    return;
+                }
+
+                submitButton.disabled = true;
+                setMessagesStatus('Sending friend request...');
+                try {
+                    const data = await accountApiRequest('/api/friends/request', 'POST', { username });
+                    messagesFriendUsername.value = '';
+                    setMessagesStatus(`Friend request sent to ${data.request.username}.`);
+                    await loadFriendList(true);
+                } catch (error) {
+                    setMessagesStatus(error.message || 'Could not send friend request.');
+                } finally {
+                    submitButton.disabled = false;
+                }
+            });
+
+            messagesComposer.addEventListener('submit', async event => {
+                event.preventDefault();
+                if (!selectedMessageFriend) return;
+                const text = messagesInput.value.trim();
+                if (!text) return;
+
+                btnSendMessage.disabled = true;
+                try {
+                    await accountApiRequest('/api/messages', 'POST', {
+                        recipientId: selectedMessageFriend.id,
+                        text
+                    });
+                    messagesInput.value = '';
+                    await loadConversationMessages();
+                } catch (error) {
+                    setMessagesStatus(error.message || 'Could not send this message.');
+                } finally {
+                    btnSendMessage.disabled = !selectedMessageFriend;
+                }
+            });
+
+            messagesInput.addEventListener('keydown', event => {
+                if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+                    event.preventDefault();
+                    messagesComposer.requestSubmit();
+                }
+            });
+
+            btnRemoveFriend.addEventListener('click', async () => {
+                if (!selectedMessageFriend) return;
+                const friendId = selectedMessageFriend.id;
+                try {
+                    await accountApiRequest('/api/friends/remove', 'POST', { friendId });
+                    selectedMessageFriend = null;
+                    messagesConversationTitle.textContent = 'Select a friend';
+                    messagesConversationTitle.dataset.uiSource = 'Select a friend';
+                    messagesHistory.replaceChildren();
+                    messagesInput.disabled = true;
+                    btnSendMessage.disabled = true;
+                    btnRemoveFriend.classList.add('hidden');
+                    setMessagesStatus('Friend removed.');
+                    await loadFriendList(true);
+                } catch (error) {
+                    setMessagesStatus(error.message || 'Could not remove this friend.');
+                }
+            });
+
+            btnCloseMessages.addEventListener('click', closeMessages);
 
             btnOpenAdminConsole.addEventListener('click', async () => {
                 adminConsoleOverlay.classList.remove('hidden');
@@ -11648,6 +12440,10 @@
                     btnOpenAdminConsole.focus({ preventScroll: true });
                     return;
                 }
+                if (e.key === 'Escape' && !messagesOverlay.classList.contains('hidden')) {
+                    closeMessages();
+                    return;
+                }
                 if (e.key === 'Escape' && !accountOverlay.classList.contains('hidden')) {
                     btnAccountBack.click();
                     return;
@@ -12018,6 +12814,8 @@
             function updateMenuFocus() {
                 btnPlay.classList.remove('btnFocused');
                 btnMenuSettings.classList.remove('btnFocused');
+                btnMenuAccount.classList.remove('btnFocused');
+                btnOpenMessages.classList.remove('btnFocused');
                 btnMenuQuit.classList.remove('btnFocused');
                 btnConfirmMainQuit.classList.remove('btnFocused');
                 btnCancelMainQuit.classList.remove('btnFocused');
@@ -12030,7 +12828,8 @@
                 if (!menu.classList.contains('hidden') && !running && !dead
                     && playModeOverlay.classList.contains('hidden')
                     && onlineLobbyOverlay.classList.contains('hidden')
-                    && accountOverlay.classList.contains('hidden')) {
+                    && accountOverlay.classList.contains('hidden')
+                    && messagesOverlay.classList.contains('hidden')) {
                     if (!savedRunConfirmOverlay.classList.contains('hidden')) {
                         updateSavedRunPromptFocus();
                     } else if (!mainQuitConfirmOverlay.classList.contains('hidden')) {
@@ -12131,6 +12930,7 @@
                     ...(hadGamepad ? [btnRumbleTest] : []),
                     btnMenuSettings,
                     btnMenuAccount,
+                    ...(!btnOpenMessages.classList.contains('hidden') ? [btnOpenMessages] : []),
                     btnMenuQuit
                 ];
             }
@@ -12138,6 +12938,8 @@
             function getActiveMenuControls() {
                 const overlay = !adminConsoleOverlay.classList.contains('hidden')
                     ? adminConsoleOverlay
+                    : !messagesOverlay.classList.contains('hidden')
+                        ? messagesOverlay
                     : !accountOverlay.classList.contains('hidden')
                         ? accountOverlay
                         : !onlineLobbyOverlay.classList.contains('hidden')
@@ -12146,13 +12948,13 @@
                                 ? playModeOverlay
                                 : null;
                 if (!overlay) return [];
-                return [...overlay.querySelectorAll('button, input')]
+                return [...overlay.querySelectorAll('button, input, textarea')]
                     .filter(control => !control.closest('.hidden') && !control.disabled);
             }
 
             function updateActiveMenuFocus() {
                 const controls = getActiveMenuControls();
-                [...playModeOverlay.querySelectorAll('button, input'), ...onlineLobbyOverlay.querySelectorAll('button, input'), ...accountOverlay.querySelectorAll('button, input'), ...adminConsoleOverlay.querySelectorAll('button, input')]
+                [...playModeOverlay.querySelectorAll('button, input'), ...onlineLobbyOverlay.querySelectorAll('button, input'), ...accountOverlay.querySelectorAll('button, input'), ...messagesOverlay.querySelectorAll('button, input, textarea'), ...adminConsoleOverlay.querySelectorAll('button, input')]
                     .forEach(control => control.classList.remove('btnFocused'));
                 if (!controls.length) return;
                 actionMenuIndex = Math.max(0, Math.min(actionMenuIndex, controls.length - 1));

@@ -28,6 +28,8 @@ const TEAM_EMP_COOLDOWN_MS = 25000;
 const ROOM_CODE_CHARACTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 const rooms = new Map();
 const matchmakingQueues = new Map();
+const uiTranslationRateLimits = new Map();
+const uiTranslationCache = new Map();
 const contentTypes = {
     '.html': 'text/html; charset=utf-8',
     '.css': 'text/css; charset=utf-8',
@@ -42,12 +44,20 @@ const ADMIN_ACCESS_MANAGER_ACCOUNT_ID = '3';
 const SESSION_COOKIE_NAME = 'sc_session';
 const SESSION_DURATION_MS = 30 * 24 * 60 * 60 * 1000;
 let adminAccessNotificationSchemaPromise = null;
+let socialMessagingSchemaPromise = null;
+let deeplLanguagesCache = null;
+const messageRateLimits = new Map();
 const DATABASE_REQUIRED_ROUTES = new Set([
     '/api/register',
     '/api/login',
     '/api/me',
     '/api/multiplayer-token',
-    '/api/admins'
+    '/api/admins',
+    '/api/friends',
+    '/api/friends/request',
+    '/api/friends/respond',
+    '/api/friends/remove',
+    '/api/messages'
 ]);
 
 function ensureAdminAccessNotificationSchema() {
@@ -74,8 +84,246 @@ function ensureAdminAccessNotificationSchema() {
     return adminAccessNotificationSchemaPromise;
 }
 
+function ensureSocialMessagingSchema() {
+    if (!socialMessagingSchemaPromise) {
+        socialMessagingSchemaPromise = (async () => {
+            await pool.query(`
+                CREATE TABLE IF NOT EXISTS account_friendships (
+                    account_low_id BIGINT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+                    account_high_id BIGINT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+                    requested_by BIGINT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+                    status TEXT NOT NULL CHECK (status IN ('pending', 'accepted')),
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                    PRIMARY KEY (account_low_id, account_high_id),
+                    CHECK (account_low_id < account_high_id),
+                    CHECK (requested_by = account_low_id OR requested_by = account_high_id)
+                )
+            `);
+            await pool.query(`
+                CREATE INDEX IF NOT EXISTS account_friendships_inbox_idx
+                ON account_friendships (account_high_id, status, requested_by)
+            `);
+            await pool.query(`
+                CREATE TABLE IF NOT EXISTS account_messages (
+                    id BIGSERIAL PRIMARY KEY,
+                    sender_id BIGINT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+                    recipient_id BIGINT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+                    body TEXT NOT NULL CHECK (char_length(body) BETWEEN 1 AND 2000),
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                    CHECK (sender_id <> recipient_id)
+                )
+            `);
+            await pool.query(`
+                CREATE INDEX IF NOT EXISTS account_messages_conversation_idx
+                ON account_messages (sender_id, recipient_id, id)
+            `);
+            await pool.query(`
+                CREATE INDEX IF NOT EXISTS account_messages_recipient_idx
+                ON account_messages (recipient_id, sender_id, id)
+            `);
+            await pool.query(`
+                CREATE TABLE IF NOT EXISTS account_message_translations (
+                    message_id BIGINT NOT NULL REFERENCES account_messages(id) ON DELETE CASCADE,
+                    target_language TEXT NOT NULL,
+                    translated_text TEXT NOT NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                    PRIMARY KEY (message_id, target_language)
+                )
+            `);
+        })().catch(error => {
+            socialMessagingSchemaPromise = null;
+            throw error;
+        });
+    }
+
+    return socialMessagingSchemaPromise;
+}
+
+function getDeepLApiBaseUrl(apiKey) {
+    const configuredUrl = process.env.DEEPL_API_URL;
+    const baseUrl = configuredUrl || (apiKey.endsWith(':fx')
+        ? 'https://api-free.deepl.com'
+        : 'https://api.deepl.com');
+    let parsed;
+
+    try {
+        parsed = new URL(baseUrl);
+    } catch {
+        throw Object.assign(new Error('Invalid DeepL API URL configuration.'), {
+            status: 503,
+            publicMessage: 'Message translation is not configured correctly on the game server.'
+        });
+    }
+
+    if (parsed.protocol !== 'https:' ||
+        !['api.deepl.com', 'api-free.deepl.com'].includes(parsed.hostname) ||
+        parsed.pathname !== '/' || parsed.search || parsed.hash) {
+        throw Object.assign(new Error('Invalid DeepL API URL configuration.'), {
+            status: 503,
+            publicMessage: 'Message translation is not configured correctly on the game server.'
+        });
+    }
+
+    return parsed.origin;
+}
+
+async function fetchDeepL(url, options, operation) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+        let response;
+        try {
+            response = await fetch(url, {
+                ...options,
+                signal: AbortSignal.timeout(operation === 'translate' ? 15000 : 10000)
+            });
+        } catch (error) {
+            console.error('[TRANSLATION] DeepL request could not be completed:', operation, error.name || 'UnknownError');
+            throw Object.assign(new Error('DeepL request could not be completed.'), {
+                status: 502,
+                code: 'translation_provider_unavailable',
+                publicMessage: 'Automatic translation is temporarily unavailable.'
+            });
+        }
+
+        if ((response.status === 429 || response.status >= 500) && attempt < 2) {
+            await new Promise(resolve => setTimeout(resolve, 250 * (attempt + 1)));
+            continue;
+        }
+        return response;
+    }
+
+    throw Object.assign(new Error('DeepL request could not be completed.'), {
+        status: 502,
+        code: 'translation_provider_unavailable',
+        publicMessage: 'Automatic translation is temporarily unavailable.'
+    });
+}
+
+async function getDeepLTargetLanguage(language) {
+    const apiKey = process.env.DEEPL_API_KEY;
+    if (!apiKey) {
+        throw Object.assign(new Error('DeepL translation is not configured.'), {
+            status: 503,
+            code: 'translation_not_configured',
+            publicMessage: 'Automatic translation is not configured. The server owner must set DEEPL_API_KEY.'
+        });
+    }
+
+    if (!deeplLanguagesCache || deeplLanguagesCache.expiresAt <= Date.now()) {
+        const baseUrl = getDeepLApiBaseUrl(apiKey);
+        const response = await fetchDeepL(`${baseUrl}/v3/languages?resource=translate_text`, {
+            headers: { Authorization: `DeepL-Auth-Key ${apiKey}` }
+        }, 'languages');
+        const traceId = response.headers.get('x-trace-id');
+
+        if (!response.ok) {
+            console.error('[TRANSLATION] DeepL language lookup failed:', response.status, traceId || 'no-trace-id');
+            throw Object.assign(new Error('DeepL language lookup failed.'), {
+                status: 503,
+                code: 'translation_provider_unavailable',
+                publicMessage: 'Automatic translation is temporarily unavailable.'
+            });
+        }
+
+        const languages = await response.json();
+        if (!Array.isArray(languages)) {
+            throw Object.assign(new Error('DeepL returned an invalid language list.'), {
+                status: 503,
+                code: 'translation_provider_invalid_response',
+                publicMessage: 'Automatic translation is temporarily unavailable.'
+            });
+        }
+
+        deeplLanguagesCache = {
+            expiresAt: Date.now() + 6 * 60 * 60 * 1000,
+            targetLanguages: languages
+                .filter(item => item && item.usable_as_target && typeof item.lang === 'string')
+                .map(item => item.lang)
+        };
+    }
+
+    const requestedLanguage = String(language || '').toLowerCase();
+    const exact = deeplLanguagesCache.targetLanguages.find(
+        target => target.toLowerCase() === requestedLanguage
+    );
+    if (exact) return exact;
+
+    const baseLanguage = requestedLanguage.split('-')[0];
+    const sameBase = deeplLanguagesCache.targetLanguages.filter(
+        target => target.toLowerCase().split('-')[0] === baseLanguage
+    );
+    if (sameBase.length === 1) return sameBase[0];
+    if (sameBase.length > 1) {
+        const preferred = sameBase.find(target => {
+            const lower = target.toLowerCase();
+            return lower === `${baseLanguage}-us` || lower === `${baseLanguage}-br`
+                || lower === `${baseLanguage}-hans`;
+        });
+        if (preferred) return preferred;
+        return sameBase[0];
+    }
+
+    throw Object.assign(new Error('DeepL does not support the selected target language.'), {
+        status: 422,
+        code: 'translation_language_unsupported',
+        publicMessage: 'Automatic translation is not available for the selected game language.'
+    });
+}
+
+async function translateWithDeepL(texts, targetLanguage) {
+    const apiKey = process.env.DEEPL_API_KEY;
+    if (!apiKey) {
+        throw Object.assign(new Error('DeepL translation is not configured.'), {
+            status: 503,
+            code: 'translation_not_configured',
+            publicMessage: 'Automatic translation is not configured. The server owner must set DEEPL_API_KEY.'
+        });
+    }
+
+    const baseUrl = getDeepLApiBaseUrl(apiKey);
+    const response = await fetchDeepL(`${baseUrl}/v2/translate`, {
+        method: 'POST',
+        headers: {
+            Authorization: `DeepL-Auth-Key ${apiKey}`,
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ text: texts, target_lang: targetLanguage.toUpperCase() })
+    }, 'translate');
+
+    if (!response.ok) {
+        const traceId = response.headers.get('x-trace-id');
+        console.error('[TRANSLATION] DeepL request failed:', response.status, traceId || 'no-trace-id');
+        const quotaExceeded = response.status === 456;
+        throw Object.assign(new Error('DeepL translation request failed.'), {
+            status: quotaExceeded ? 503 : 502,
+            code: quotaExceeded ? 'translation_quota_exceeded' : 'translation_provider_error',
+            publicMessage: quotaExceeded
+                ? 'Automatic translation is unavailable because the translation quota has been reached.'
+                : 'Automatic translation is temporarily unavailable.'
+        });
+    }
+
+    const data = await response.json();
+    if (!Array.isArray(data.translations) ||
+        data.translations.length !== texts.length ||
+        data.translations.some(item => !item || typeof item.text !== 'string')) {
+        throw Object.assign(new Error('DeepL returned an invalid translation response.'), {
+            status: 502,
+            code: 'translation_provider_invalid_response',
+            publicMessage: 'Automatic translation is temporarily unavailable.'
+        });
+    }
+
+    return data.translations.map(item => item.text);
+}
+
 function hashToken(token) {
     return createHash('sha256').update(token).digest('hex');
+}
+
+function isValidAccountId(value) {
+    if (typeof value !== 'string' || !/^[1-9]\d{0,18}$/.test(value)) return false;
+    return BigInt(value) <= 9223372036854775807n;
 }
 
 function getCookie(request, name) {
@@ -171,6 +419,67 @@ async function handleAccountApi(request, response) {
     }
 
     try {
+        if (route === '/api/translate-ui' && request.method === 'POST') {
+            const body = await readJsonBody(request);
+            const targetLanguage = String(body.language || '').toLowerCase();
+            const texts = body.texts;
+            if (!/^[a-z]{2,3}(?:-[a-z0-9]{2,8}){0,2}$/.test(targetLanguage) ||
+                !Array.isArray(texts) || texts.length > 40 ||
+                texts.some(text => typeof text !== 'string' || !text.trim() || text.length > 500)) {
+                sendJson(response, 400, { error: 'Invalid interface translation request.' });
+                return true;
+            }
+
+            if (targetLanguage === 'en') {
+                sendJson(response, 200, { success: true, translations: texts });
+                return true;
+            }
+
+            const clientIp = request.socket.remoteAddress || 'unknown';
+            const now = Date.now();
+            const rateLimit = uiTranslationRateLimits.get(clientIp) || { startedAt: now, count: 0 };
+            if (now - rateLimit.startedAt >= 60000) {
+                rateLimit.startedAt = now;
+                rateLimit.count = 0;
+            }
+            if (rateLimit.count >= 12) {
+                sendJson(response, 429, { error: 'Interface translation is being requested too often. Try again shortly.' });
+                return true;
+            }
+
+            const cacheKeys = texts.map(text => `${targetLanguage}\u0000${text}`);
+            const translated = new Array(texts.length);
+            const missingIndexes = [];
+            for (let index = 0; index < texts.length; index++) {
+                if (uiTranslationCache.has(cacheKeys[index])) {
+                    translated[index] = uiTranslationCache.get(cacheKeys[index]);
+                } else {
+                    missingIndexes.push(index);
+                }
+            }
+
+            if (missingIndexes.length) {
+                rateLimit.count++;
+                uiTranslationRateLimits.set(clientIp, rateLimit);
+                const deeplTarget = await getDeepLTargetLanguage(targetLanguage);
+                const translatedTexts = await translateWithDeepL(
+                    missingIndexes.map(index => texts[index]),
+                    deeplTarget
+                );
+                missingIndexes.forEach((index, translatedIndex) => {
+                    const value = translatedTexts[translatedIndex];
+                    translated[index] = value;
+                    uiTranslationCache.set(cacheKeys[index], value);
+                });
+                while (uiTranslationCache.size > 10000) {
+                    uiTranslationCache.delete(uiTranslationCache.keys().next().value);
+                }
+            }
+
+            sendJson(response, 200, { success: true, translations: translated });
+            return true;
+        }
+
         if (route === '/api/register' && request.method === 'POST') {
             const body = await readJsonBody(request);
             const username = String(body.username || '').trim();
@@ -456,6 +765,371 @@ async function handleAccountApi(request, response) {
             });
             return true;
         }
+        if (route === '/api/friends' && request.method === 'GET') {
+            const account = await getAuthenticatedAccount(request);
+            if (!account) {
+                sendJson(response, 401, { error: 'Sign in to use friends and messages.' });
+                return true;
+            }
+
+            await ensureSocialMessagingSchema();
+            const result = await pool.query(`
+                SELECT
+                    friendship.requested_by::text AS requested_by,
+                    friendship.status,
+                    other_account.id::text AS account_id,
+                    other_account.username
+                FROM account_friendships AS friendship
+                JOIN accounts AS other_account
+                  ON other_account.id = CASE
+                      WHEN friendship.account_low_id = $1 THEN friendship.account_high_id
+                      ELSE friendship.account_low_id
+                  END
+                WHERE friendship.account_low_id = $1 OR friendship.account_high_id = $1
+                ORDER BY other_account.username_normalized
+            `, [account.id]);
+            const friends = [];
+            const incomingRequests = [];
+            const outgoingRequests = [];
+            const accountId = String(account.id);
+
+            for (const row of result.rows) {
+                const contact = { id: row.account_id, username: row.username };
+                if (row.status === 'accepted') {
+                    friends.push(contact);
+                } else if (row.requested_by === accountId) {
+                    outgoingRequests.push(contact);
+                } else {
+                    incomingRequests.push(contact);
+                }
+            }
+
+            sendJson(response, 200, { success: true, friends, incomingRequests, outgoingRequests });
+            return true;
+        }
+        if (route === '/api/friends/request' && request.method === 'POST') {
+            const account = await getAuthenticatedAccount(request);
+            if (!account) {
+                sendJson(response, 401, { error: 'Sign in to use friends and messages.' });
+                return true;
+            }
+
+            const body = await readJsonBody(request);
+            const username = String(body.username || '').trim();
+            if (!/^[A-Za-z0-9_]{3,20}$/.test(username)) {
+                sendJson(response, 400, { error: 'Enter a valid account username.' });
+                return true;
+            }
+
+            const targetResult = await pool.query(`
+                SELECT id::text, username
+                FROM accounts
+                WHERE username_normalized = $1
+                LIMIT 1
+            `, [username.toLowerCase()]);
+            const target = targetResult.rows[0];
+            if (!target) {
+                sendJson(response, 404, { error: 'No account was found with that username.' });
+                return true;
+            }
+            if (target.id === String(account.id)) {
+                sendJson(response, 400, { error: 'You cannot send a friend request to yourself.' });
+                return true;
+            }
+
+            await ensureSocialMessagingSchema();
+            const inserted = await pool.query(`
+                INSERT INTO account_friendships (
+                    account_low_id, account_high_id, requested_by, status
+                )
+                VALUES (
+                    LEAST($1::bigint, $2::bigint),
+                    GREATEST($1::bigint, $2::bigint),
+                    $1::bigint,
+                    'pending'
+                )
+                ON CONFLICT (account_low_id, account_high_id) DO NOTHING
+                RETURNING status
+            `, [account.id, target.id]);
+
+            if (!inserted.rowCount) {
+                const existing = await pool.query(`
+                    SELECT requested_by::text, status
+                    FROM account_friendships
+                    WHERE account_low_id = LEAST($1::bigint, $2::bigint)
+                      AND account_high_id = GREATEST($1::bigint, $2::bigint)
+                `, [account.id, target.id]);
+                const row = existing.rows[0];
+                const message = row?.status === 'accepted'
+                    ? 'You are already friends with this account.'
+                    : row?.requested_by === String(account.id)
+                        ? 'A friend request is already pending.'
+                        : 'This account has already sent you a request. Accept it from incoming requests.';
+                sendJson(response, 409, { error: message });
+                return true;
+            }
+
+            sendJson(response, 201, {
+                success: true,
+                request: { id: target.id, username: target.username }
+            });
+            return true;
+        }
+        if (route === '/api/friends/respond' && request.method === 'POST') {
+            const account = await getAuthenticatedAccount(request);
+            if (!account) {
+                sendJson(response, 401, { error: 'Sign in to use friends and messages.' });
+                return true;
+            }
+
+            const body = await readJsonBody(request);
+            const username = String(body.username || '').trim();
+            const action = String(body.action || '');
+            if (!/^[A-Za-z0-9_]{3,20}$/.test(username) || !['accept', 'decline'].includes(action)) {
+                sendJson(response, 400, { error: 'Invalid friend request response.' });
+                return true;
+            }
+
+            const targetResult = await pool.query(
+                'SELECT id::text, username FROM accounts WHERE username_normalized = $1 LIMIT 1',
+                [username.toLowerCase()]
+            );
+            const target = targetResult.rows[0];
+            if (!target || target.id === String(account.id)) {
+                sendJson(response, 404, { error: 'Incoming friend request not found.' });
+                return true;
+            }
+
+            await ensureSocialMessagingSchema();
+            const parameters = [account.id, target.id];
+            const result = action === 'accept'
+                ? await pool.query(`
+                    UPDATE account_friendships
+                    SET status = 'accepted', updated_at = NOW()
+                    WHERE account_low_id = LEAST($1::bigint, $2::bigint)
+                      AND account_high_id = GREATEST($1::bigint, $2::bigint)
+                      AND status = 'pending'
+                      AND requested_by = $2::bigint
+                    RETURNING status
+                `, parameters)
+                : await pool.query(`
+                    DELETE FROM account_friendships
+                    WHERE account_low_id = LEAST($1::bigint, $2::bigint)
+                      AND account_high_id = GREATEST($1::bigint, $2::bigint)
+                      AND status = 'pending'
+                      AND requested_by = $2::bigint
+                    RETURNING status
+                `, parameters);
+
+            if (!result.rowCount) {
+                sendJson(response, 404, { error: 'Incoming friend request not found.' });
+                return true;
+            }
+
+            sendJson(response, 200, { success: true, action, account: target });
+            return true;
+        }
+        if (route === '/api/friends/remove' && request.method === 'POST') {
+            const account = await getAuthenticatedAccount(request);
+            if (!account) {
+                sendJson(response, 401, { error: 'Sign in to use friends and messages.' });
+                return true;
+            }
+
+            const body = await readJsonBody(request);
+            const friendId = String(body.friendId || '');
+            if (!isValidAccountId(friendId) || friendId === String(account.id)) {
+                sendJson(response, 400, { error: 'Invalid friend account.' });
+                return true;
+            }
+
+            await ensureSocialMessagingSchema();
+            const result = await pool.query(`
+                DELETE FROM account_friendships
+                WHERE account_low_id = LEAST($1::bigint, $2::bigint)
+                  AND account_high_id = GREATEST($1::bigint, $2::bigint)
+                  AND status = 'accepted'
+                RETURNING status
+            `, [account.id, friendId]);
+            if (!result.rowCount) {
+                sendJson(response, 404, { error: 'Friend not found.' });
+                return true;
+            }
+
+            sendJson(response, 200, { success: true });
+            return true;
+        }
+        if (route === '/api/messages' && ['GET', 'POST'].includes(request.method)) {
+            const account = await getAuthenticatedAccount(request);
+            if (!account) {
+                sendJson(response, 401, { error: 'Sign in to use friends and messages.' });
+                return true;
+            }
+
+            await ensureSocialMessagingSchema();
+            if (request.method === 'POST') {
+                const body = await readJsonBody(request);
+                const recipientId = String(body.recipientId || '');
+                const messageText = typeof body.text === 'string' ? body.text.trim() : '';
+                if (!isValidAccountId(recipientId) ||
+                    recipientId === String(account.id) ||
+                    !messageText ||
+                    Array.from(messageText).length > 2000) {
+                    sendJson(response, 400, { error: 'Messages must contain 1–2000 characters and have a valid recipient.' });
+                    return true;
+                }
+
+                const now = Date.now();
+                const limit = messageRateLimits.get(String(account.id)) || { startedAt: now, count: 0 };
+                if (now - limit.startedAt >= 10000) {
+                    limit.startedAt = now;
+                    limit.count = 0;
+                }
+                if (limit.count >= 12) {
+                    sendJson(response, 429, { error: 'You are sending messages too quickly. Try again shortly.' });
+                    return true;
+                }
+                limit.count++;
+                if (messageRateLimits.size > 10000) {
+                    for (const [id, entry] of messageRateLimits) {
+                        if (now - entry.startedAt > 60000) messageRateLimits.delete(id);
+                    }
+                }
+                messageRateLimits.set(String(account.id), limit);
+
+                const relationship = await pool.query(`
+                    SELECT 1
+                    FROM account_friendships
+                    WHERE account_low_id = LEAST($1::bigint, $2::bigint)
+                      AND account_high_id = GREATEST($1::bigint, $2::bigint)
+                      AND status = 'accepted'
+                    LIMIT 1
+                `, [account.id, recipientId]);
+                if (!relationship.rowCount) {
+                    sendJson(response, 403, { error: 'You can only message an accepted friend.' });
+                    return true;
+                }
+
+                const inserted = await pool.query(`
+                    INSERT INTO account_messages (sender_id, recipient_id, body)
+                    VALUES ($1, $2, $3)
+                    RETURNING id::text, sender_id::text, recipient_id::text, body, created_at
+                `, [account.id, recipientId, messageText]);
+                const message = inserted.rows[0];
+                sendJson(response, 201, {
+                    success: true,
+                    message: {
+                        id: message.id,
+                        senderId: message.sender_id,
+                        recipientId: message.recipient_id,
+                        senderName: account.username,
+                        text: message.body,
+                        createdAt: message.created_at
+                    }
+                });
+                return true;
+            }
+
+            const friendId = String(url.searchParams.get('with') || '');
+            const targetLanguage = String(url.searchParams.get('language') || '').toLowerCase();
+            if (!isValidAccountId(friendId) ||
+                friendId === String(account.id) ||
+                !/^[a-z]{2,3}(?:-[a-z0-9]{2,8}){0,2}$/.test(targetLanguage)) {
+                sendJson(response, 400, { error: 'Invalid conversation or target language.' });
+                return true;
+            }
+
+            const relationship = await pool.query(`
+                SELECT 1
+                FROM account_friendships
+                WHERE account_low_id = LEAST($1::bigint, $2::bigint)
+                  AND account_high_id = GREATEST($1::bigint, $2::bigint)
+                  AND status = 'accepted'
+                LIMIT 1
+            `, [account.id, friendId]);
+            if (!relationship.rowCount) {
+                sendJson(response, 403, { error: 'You can only read messages with an accepted friend.' });
+                return true;
+            }
+
+            const messagesResult = await pool.query(`
+                SELECT id::text, sender_id::text, recipient_id::text, body, created_at, sender.username AS sender_name
+                FROM (
+                    SELECT id, sender_id, recipient_id, body, created_at
+                    FROM account_messages
+                    WHERE (sender_id = $1 AND recipient_id = $2)
+                       OR (sender_id = $2 AND recipient_id = $1)
+                    ORDER BY id DESC
+                    LIMIT 100
+                ) AS recent
+                JOIN accounts AS sender ON sender.id = recent.sender_id
+                ORDER BY recent.id ASC
+            `, [account.id, friendId]);
+            const messages = messagesResult.rows.map(row => ({
+                id: row.id,
+                senderId: row.sender_id,
+                recipientId: row.recipient_id,
+                senderName: row.sender_name,
+                text: row.body,
+                createdAt: row.created_at,
+                translatedText: null
+            }));
+            const incoming = messages.filter(message => message.senderId !== String(account.id));
+            let translationWarning = null;
+
+            if (incoming.length) {
+                const incomingIds = incoming.map(message => message.id);
+                const cachedResult = await pool.query(`
+                    SELECT message_id::text, translated_text
+                    FROM account_message_translations
+                    WHERE target_language = $1 AND message_id = ANY($2::bigint[])
+                `, [targetLanguage, incomingIds]);
+                const translatedById = new Map(
+                    cachedResult.rows.map(row => [row.message_id, row.translated_text])
+                );
+                const missing = incoming.filter(message => !translatedById.has(message.id));
+
+                if (missing.length) {
+                    try {
+                        const deeplTarget = await getDeepLTargetLanguage(targetLanguage);
+                        const translatedTexts = [];
+                        for (let offset = 0; offset < missing.length; offset += 50) {
+                            const batch = missing.slice(offset, offset + 50);
+                            translatedTexts.push(...await translateWithDeepL(
+                                batch.map(message => message.text),
+                                deeplTarget
+                            ));
+                        }
+
+                        await pool.query(`
+                            INSERT INTO account_message_translations (
+                                message_id, target_language, translated_text
+                            )
+                            SELECT message_id, $1, translated_text
+                            FROM unnest($2::bigint[], $3::text[]) AS item(message_id, translated_text)
+                            ON CONFLICT (message_id, target_language) DO NOTHING
+                        `, [targetLanguage, missing.map(message => message.id), translatedTexts]);
+                        missing.forEach((message, index) => {
+                            translatedById.set(message.id, translatedTexts[index]);
+                        });
+                    } catch (error) {
+                        if (!error.code || !error.publicMessage) throw error;
+                        translationWarning = error.publicMessage;
+                    }
+                }
+
+                for (const message of incoming) {
+                    message.translatedText = translatedById.get(message.id) || null;
+                }
+            }
+
+            sendJson(response, 200, {
+                success: true,
+                messages,
+                translationWarning
+            });
+            return true;
+        }
         if (route === '/api/logout' && request.method === 'POST') {
             const token = getCookie(request, SESSION_COOKIE_NAME);
 
@@ -493,13 +1167,13 @@ async function handleAccountApi(request, response) {
             ) || /connection terminated due to connection timeout|ECONNRESET|ETIMEDOUT|ECONNREFUSED|ENOTFOUND|EAI_AGAIN/i
                 .test(String(error.message || ''));
             sendJson(response, error.status || (databaseUnavailable ? 503 : 500), {
-                error: error.status === 413
+                error: error.publicMessage || (error.status === 413
                     ? 'Request too large.'
                     : error.status === 400
                         ? 'Invalid request.'
                         : databaseUnavailable
                             ? 'The account database is temporarily unavailable. Try again when connected.'
-                            : 'An account service error occurred.'
+                            : 'An account service error occurred.')
             });
         }
 
