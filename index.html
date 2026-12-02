@@ -5525,19 +5525,19 @@
                 cy: { ...baseText, settingsTitle: "Gosodiadau", labelLanguage: "Iaith", labelFPS: "Mod Perfformiad", labelEQ: "Sain", fpsDescription: "Mae eich FPS yr un peth â chyfradd adnewyddu eich cyfrifiadur.", perfNote: "Methu ei newid gyda rheolydd", oxygenWarning: "Mae ocsigen yn dod i ben...", paused: "SEFYL", resume: "Parhau", youDied: "CHI WEDI MARW", deathSurvived: "Rydych wedi goroesi {s} eiliad", restart: "Ailgychwyn", settings: "Gosodiadau", mainMenu: "Prif Ddewislen", play: "Chwarae", menuSettings: "Gosodiadau", back: "Nôl", progress: "Cynnydd: {s} eiliad wedi goroesi", tutKeyboard: "Symudwch gyda WASD neu saethau.\nPob lwc!", tutTouch: "Symudwch gyda'r joystick.\nPob lwc!", tutController: "Symudwch gyda'r stic analog chwith.\nPob lwc!", controllerConnected: "RHEOLYDD WEDI CYSYLLTU: {name}", controllerDisconnected: "RHEOLYDD WEDI DATGYSYLLTU: {name}", rumbleTest: "Prawf Dirgryniad" }
             };
             const ONLINE_NETWORK_TEXT = {
-                en: { status: "Ping: {ping} ms" },
-                zh: { status: "延迟：{ping} 毫秒" },
-                es: { status: "Ping: {ping} ms" },
-                it: { status: "Ping: {ping} ms" },
-                fr: { status: "Ping : {ping} ms" },
-                ru: { status: "Пинг: {ping} мс" },
-                ja: { status: "Ping：{ping} ms" },
-                de: { status: "Ping: {ping} ms" },
-                pt: { status: "Ping: {ping} ms" },
-                ko: { status: "핑: {ping}ms" },
-                ar: { status: "زمن الاستجابة: {ping} مللي ثانية" },
-                hi: { status: "पिंग: {ping} मि.से." },
-                nl: { status: "Ping: {ping} ms" }
+                en: { status: "Ping: {ping} ms · Server: {location}" },
+                zh: { status: "延迟：{ping} 毫秒 · 服务器：{location}" },
+                es: { status: "Ping: {ping} ms · Servidor: {location}" },
+                it: { status: "Ping: {ping} ms · Server: {location}" },
+                fr: { status: "Ping : {ping} ms · Serveur : {location}" },
+                ru: { status: "Пинг: {ping} мс · Сервер: {location}" },
+                ja: { status: "Ping：{ping} ms · サーバー：{location}" },
+                de: { status: "Ping: {ping} ms · Server: {location}" },
+                pt: { status: "Ping: {ping} ms · Servidor: {location}" },
+                ko: { status: "핑: {ping}ms · 서버: {location}" },
+                ar: { status: "زمن الاستجابة: {ping} مللي ثانية · الخادم: {location}" },
+                hi: { status: "पिंग: {ping} मि.से. · सर्वर: {location}" },
+                nl: { status: "Ping: {ping} ms · Server: {location}" }
             };
             const GAMEPLAY_SETTINGS_TRANSLATIONS = {
                 en: { gameplaySettings: "Gameplay", crosshairStyle: "Crosshair Style", crosshairColor: "Crosshair Color", crosshairSize: "Crosshair Size", toggleSprint: "Toggle Sprint", showBatteryInGame: "Show Battery In-Game", crosshairCross: "Cross", crosshairDot: "Dot", crosshairCircle: "Circle", colorGreen: "Green", colorWhite: "White", colorCyan: "Cyan", colorYellow: "Yellow", enabled: "On", disabled: "Off" },
@@ -7302,6 +7302,7 @@
             let onlineElapsedBase = 0;
             let onlineClockOffset = NaN;
             let onlinePing = NaN;
+            let onlineServerLocation = '—';
             let onlinePingInterval = null;
             let onlinePingRequestId = 0;
             const onlinePingRequests = new Map();
@@ -9698,7 +9699,9 @@
                 const ping = Number.isFinite(onlinePing)
                     ? getLocalizedNumber(onlinePing, { maximumFractionDigits: 0 })
                     : '—';
-                networkStatus.textContent = translations.status.replace('{ping}', ping);
+                networkStatus.textContent = translations.status
+                    .replace('{ping}', ping)
+                    .replace('{location}', onlineServerLocation);
                 const color = !Number.isFinite(onlinePing)
                     ? '#c8f1ff'
                     : onlinePing < 30
@@ -10027,6 +10030,9 @@
                     const sample = onlinePingRequests.get(message.requestId);
                     onlinePingRequests.delete(message.requestId);
                     if (!sample || !Number.isFinite(message.serverTime)) return;
+                    if (typeof message.serverLocation === 'string' && message.serverLocation.trim()) {
+                        onlineServerLocation = message.serverLocation.trim();
+                    }
                     const roundTrip = Math.max(0, performance.now() - sample.sentAt);
                     const offset = message.serverTime - (sample.clientTime + roundTrip / 2);
                     onlineClockOffset = Number.isFinite(onlineClockOffset)
@@ -10194,6 +10200,7 @@
                 onlineServerStartedAt = NaN;
                 onlineClockOffset = NaN;
                 onlinePing = NaN;
+                onlineServerLocation = '—';
                 onlinePingRequests.clear();
                 updateNetworkStatus();
                 try {

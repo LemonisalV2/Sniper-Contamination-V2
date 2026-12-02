@@ -2084,7 +2084,8 @@ socketServer.on('connection', (client, request) => {
                 type: 'pong',
                 requestId: Number.isSafeInteger(message.requestId) ? message.requestId : null,
                 clientTime: Number.isFinite(message.clientTime) ? message.clientTime : null,
-                serverTime: Date.now()
+                serverTime: Date.now(),
+                serverLocation: 'Local'
             });
         } else if (message.type === 'queue-join') {
             joinMatchmakingQueue(client, message);

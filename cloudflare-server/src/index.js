@@ -1262,7 +1262,8 @@ var GameServer = class extends DurableObject {
           type: "pong",
           requestId: Number.isSafeInteger(data.requestId) ? data.requestId : null,
           clientTime: Number.isFinite(data.clientTime) ? data.clientTime : null,
-          serverTime: Date.now()
+          serverTime: Date.now(),
+          serverLocation: "Oceania"
         });
         break;
       case "queue-join":
