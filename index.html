@@ -11614,19 +11614,21 @@
                 }
             }
             window.addEventListener('mousedown', (event) => {
-                if (event.button !== 3 || !battleAimAssistHoldEnabled || !isOwnerBattleSession()) return;
+                if (event.button !== 3 && event.button !== 4) return;
                 event.preventDefault();
-                setBattleAimAssistMouseHeld(true);
+                if (event.button === 3 && battleAimAssistHoldEnabled && isOwnerBattleSession()) {
+                    setBattleAimAssistMouseHeld(true);
+                }
             }, true);
             window.addEventListener('mouseup', (event) => {
-                if (event.button !== 3 || !battleAimAssistMouseHeld) return;
+                if (event.button !== 3 && event.button !== 4) return;
                 event.preventDefault();
-                setBattleAimAssistMouseHeld(false);
+                if (event.button === 3 && battleAimAssistMouseHeld) {
+                    setBattleAimAssistMouseHeld(false);
+                }
             }, true);
             window.addEventListener('auxclick', (event) => {
-                if (event.button === 3 && battleAimAssistHoldEnabled && isOwnerBattleSession()) {
-                    event.preventDefault();
-                }
+                if (event.button === 3 || event.button === 4) event.preventDefault();
             }, true);
             window.addEventListener('blur', () => setBattleAimAssistMouseHeld(false));
             document.addEventListener('visibilitychange', () => {
