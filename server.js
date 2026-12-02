@@ -1053,7 +1053,8 @@ async function handleAccountApi(request, response) {
             }
 
             const messagesResult = await pool.query(`
-                SELECT id::text, sender_id::text, recipient_id::text, body, created_at, sender.username AS sender_name
+                SELECT recent.id::text, recent.sender_id::text, recent.recipient_id::text,
+                       recent.body, recent.created_at, sender.username AS sender_name
                 FROM (
                     SELECT id, sender_id, recipient_id, body, created_at
                     FROM account_messages
