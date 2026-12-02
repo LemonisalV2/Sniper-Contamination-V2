@@ -3431,25 +3431,31 @@
             max-width: min(94vw, 40rem);
             font-weight: 900;
             letter-spacing: .04em;
+            border: 1px solid #394765;
+            background: linear-gradient(135deg, rgba(5, 10, 24, .98), rgba(13, 9, 29, .98));
+            color: #eaf3ff;
+            box-shadow: 0 0 16px rgba(34, 211, 238, .28);
         }
 
         #adminAccessNotification.adminAccessGranted {
-            border-color: #ffffff;
-            background: linear-gradient(90deg, #ff334f, #ff9f1a, #ffe066, #00ff66, #00aaff, #a855f7, #ff334f);
-            background-size: 250% 100%;
-            color: #ffffff;
-            box-shadow: 0 0 24px rgba(255, 255, 255, .8), 0 0 46px rgba(255, 0, 170, .65);
+            border-color: #b879ff;
+            background: linear-gradient(135deg, rgba(7, 13, 28, .99), rgba(19, 8, 34, .99));
+            color: #f4e9ff;
+            text-shadow: 0 0 8px rgba(198, 119, 255, .9);
+            box-shadow: 0 0 14px rgba(0, 255, 190, .34), 0 0 26px rgba(168, 85, 247, .36),
+                0 0 38px rgba(255, 51, 128, .22);
         }
 
         #adminAccessNotification.adminAccessGranted.show {
-            animation: notifIn .35s ease-out, adminAccessRainbowShift 2.4s linear infinite;
+            animation: notifIn .35s ease-out, adminAccessNeonPulse 2.4s ease-in-out infinite alternate;
         }
 
         #adminAccessNotification.adminAccessRevoked {
             border-color: #ff334f;
-            background: rgba(165, 0, 24, .98);
+            background: linear-gradient(135deg, rgba(28, 7, 20, .99), rgba(18, 8, 22, .99));
             color: #ffe5e9;
-            box-shadow: 0 0 24px rgba(255, 0, 51, .95);
+            text-shadow: 0 0 8px rgba(255, 51, 79, .9);
+            box-shadow: 0 0 15px rgba(255, 51, 79, .55), 0 0 30px rgba(255, 0, 51, .3);
         }
 
         #adminAccessConfettiCanvas {
@@ -3461,15 +3467,16 @@
             pointer-events: none;
         }
 
-        @keyframes adminAccessRainbowShift {
+        @keyframes adminAccessNeonPulse {
             to {
-                background-position: 100% center;
+                box-shadow: 0 0 19px rgba(0, 255, 190, .48), 0 0 34px rgba(168, 85, 247, .48),
+                    0 0 48px rgba(255, 51, 128, .3);
             }
         }
 
         @media (prefers-reduced-motion: reduce) {
             #adminAccessNotification.adminAccessGranted.show {
-                animation: notifIn .01ms linear;
+                animation: none;
             }
         }
 
@@ -4947,7 +4954,7 @@
         <div id="soloAdminOverlay" class="soloAdminOverlay hidden" aria-hidden="true">
             <section class="soloAdminPanel" role="dialog" aria-modal="true" aria-labelledby="soloAdminTitle">
                 <h2 id="soloAdminTitle">SOLO CONTROL DECK</h2>
-                <p class="soloAdminNotice">Owner-only local tools. Press Right Shift to show or hide. Disabled online.
+                <p class="soloAdminNotice">Owner-only local tools. Press Right Control to show or hide. Disabled online.
                 </p>
                 <div class="soloAdminControls soloAdminOnly">
                     <button id="btnSoloInvincible" class="btn btnNeonGreen" type="button">Invulnerability: OFF</button>
@@ -5102,8 +5109,8 @@
             <span id="onlineNotificationText"></span>
             <span id="battleRoundNotificationScore" hidden></span>
         </div>
-        <div id="adminAccessNotification" class="controllerNotification hidden"
-            role="status" aria-live="polite" aria-atomic="true"></div>
+        <div id="adminAccessNotification" class="controllerNotification hidden" role="status" aria-live="polite"
+            aria-atomic="true"></div>
         <div id="screenTransition" class="screenTransition"></div>
     </div>
     <script>
@@ -10353,7 +10360,7 @@
                     soloAdminOverlay.setAttribute('aria-hidden', 'true');
                     soloAdminOverlay.classList.remove('battleAdminMode');
                     soloAdminTitle.textContent = 'SOLO CONTROL DECK';
-                    soloAdminNotice.textContent = 'Owner-only local tools. Press Right Shift to show or hide. Disabled online.';
+                    soloAdminNotice.textContent = 'Owner-only local tools. Press Right Control to show or hide. Disabled online.';
                 }
             }
 
@@ -10365,8 +10372,8 @@
                 soloAdminOverlay.classList.toggle('battleAdminMode', battleAdmin);
                 soloAdminTitle.textContent = battleAdmin ? 'BATTLE ADMIN CONSOLE' : 'SOLO CONTROL DECK';
                 soloAdminNotice.textContent = battleAdmin
-                    ? 'Admin battle commands. Enter a slash command below. Press Right Shift to close.'
-                    : 'Owner-only local tools. Press Right Shift to show or hide. Disabled online.';
+                    ? 'Admin battle commands. Enter a slash command below. Press Right Control to close.'
+                    : 'Owner-only local tools. Press Right Control to show or hide. Disabled online.';
                 soloAdminOverlay.classList.remove('hidden');
                 soloAdminOverlay.setAttribute('aria-hidden', 'false');
                 updateSoloAdminControls();
@@ -10386,7 +10393,7 @@
                 const battleAdmin = soloAdminOverlay.classList.contains('battleAdminMode');
                 soloAdminOverlay.classList.remove('battleAdminMode');
                 soloAdminTitle.textContent = 'SOLO CONTROL DECK';
-                soloAdminNotice.textContent = 'Owner-only local tools. Press Right Shift to show or hide. Disabled online.';
+                soloAdminNotice.textContent = 'Owner-only local tools. Press Right Control to show or hide. Disabled online.';
                 soloAdminCommand.placeholder = '/speed 1.5';
                 soloAdminCommand.setAttribute('aria-label', 'Solo admin command');
                 if (!battleAdmin && resumeGame && paused && running && !dead) setPaused(false);
@@ -11587,8 +11594,8 @@
                 }
             });
             window.addEventListener('keydown', (e) => {
-                const isRightShift = e.code === 'ShiftRight' || (e.key === 'Shift' && e.location === 2);
-                if (isRightShift && isOwnerSoloSession()) {
+                const isRightControl = e.code === 'ControlRight' || (e.key === 'Control' && e.location === 2);
+                if (isRightControl && isOwnerSoloSession()) {
                     e.preventDefault();
                     e.stopImmediatePropagation();
                     if (e.repeat) return;
@@ -11599,7 +11606,7 @@
                     }
                     return;
                 }
-                if (isRightShift && isBattleAdminSession()) {
+                if (isRightControl && isBattleAdminSession()) {
                     e.preventDefault();
                     e.stopImmediatePropagation();
                     if (e.repeat) return;
