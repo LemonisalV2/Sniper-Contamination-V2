@@ -4978,6 +4978,8 @@
                 <div class="soloAdminControls battleAdminOnly">
                     <button id="btnBattleAimAssist" class="btn btnNeon" type="button" data-icon="crosshair"
                         aria-pressed="false">Battle sniper aim assist: OFF</button>
+                    <button id="btnBattleAimAssistHold" class="btn btnNeonGrey" type="button" data-icon="crosshair"
+                        aria-pressed="true">Mouse 4 hold aim assist: ON</button>
                 </div>
                 <div class="soloAdminControls soloAdminFooterControls">
                     <button id="btnResetSoloAdmin" class="btn btnNeonGrey" type="button">Reset tools</button>
@@ -6608,6 +6610,7 @@
             const btnSoloFreeze = document.getElementById('btnSoloFreeze');
             const btnSoloAimAssist = document.getElementById('btnSoloAimAssist');
             const btnBattleAimAssist = document.getElementById('btnBattleAimAssist');
+            const btnBattleAimAssistHold = document.getElementById('btnBattleAimAssistHold');
             const soloAdminSpeed = document.getElementById('soloAdminSpeed');
             const soloAdminSpeedValue = document.getElementById('soloAdminSpeedValue');
             const soloAdminStatus = document.getElementById('soloAdminStatus');
@@ -7123,6 +7126,8 @@
             let ownerFrozen = false;
             let ownerSpeedMultiplier = 1;
             let ownerAimAssist = false;
+            let battleAimAssistHoldEnabled = true;
+            let battleAimAssistMouseHeld = false;
             let onlineAdminControlsEnabled = false;
             let soloAdminResumeOnClose = true;
 
@@ -9891,6 +9896,7 @@
 
             function leaveOnlineRoom() {
                 const leavingBattle = onlineMatchType === 'battle';
+                if (battleAimAssistMouseHeld) setBattleAimAssistMouseHeld(false);
                 clearOnlineConnectionTimeout();
                 clearMatchmakingTimers();
                 clearBattleRoundCountdown();
@@ -10258,6 +10264,9 @@
                 setSoloAdminButtonLabel(btnSoloAimAssist, `Sniper assist: ${ownerAimAssist ? 'ON' : 'OFF'}`);
                 setSoloAdminButtonLabel(btnBattleAimAssist, `Battle sniper aim assist: ${ownerAimAssist ? 'ON' : 'OFF'}`);
                 btnBattleAimAssist.setAttribute('aria-pressed', String(ownerAimAssist));
+                setSoloAdminButtonLabel(btnBattleAimAssistHold,
+                    `Mouse 4 hold aim assist: ${battleAimAssistHoldEnabled ? 'ON' : 'OFF'}`);
+                btnBattleAimAssistHold.setAttribute('aria-pressed', String(battleAimAssistHoldEnabled));
                 soloAdminSpeed.value = String(ownerSpeedMultiplier);
                 soloAdminSpeedValue.textContent = `${ownerSpeedMultiplier.toFixed(1)}×`;
             }
@@ -10451,6 +10460,43 @@
                     return;
                 }
                 soloAdminStatus.textContent = `Requesting battle sniper aim assist ${setting}...`;
+            });
+            function setBattleAimAssistMouseHeld(held) {
+                if (held === battleAimAssistMouseHeld) return;
+                if (held) {
+                    if (!battleAimAssistHoldEnabled || !isOwnerBattleSession()) return;
+                    if (onlineIdentityRole !== 'owner') {
+                        soloAdminStatus.textContent = onlineIdentityFailure
+                            || 'Owner authentication is unavailable. Sign in, then reconnect to the battle.';
+                        return;
+                    }
+                    if (!sendOnlineMessage({ type: 'chat-message', text: '/aimassist on' })) {
+                        soloAdminStatus.textContent = 'Battle server is not connected.';
+                        return;
+                    }
+                    battleAimAssistMouseHeld = true;
+                    ownerAimAssist = true;
+                } else {
+                    battleAimAssistMouseHeld = false;
+                    if (isOwnerBattleSession() && onlineIdentityRole === 'owner'
+                        && !sendOnlineMessage({ type: 'chat-message', text: '/aimassist off' })) {
+                        soloAdminStatus.textContent = 'Battle server is not connected.';
+                    }
+                    ownerAimAssist = false;
+                }
+                updateSoloAdminControls();
+            }
+            btnBattleAimAssistHold.addEventListener('click', () => {
+                if (!isOwnerBattleSession()) return;
+                if (onlineIdentityRole !== 'owner') {
+                    soloAdminStatus.textContent = onlineIdentityFailure
+                        || 'Owner authentication is unavailable. Sign in, then reconnect to the battle.';
+                    return;
+                }
+                battleAimAssistHoldEnabled = !battleAimAssistHoldEnabled;
+                if (!battleAimAssistHoldEnabled) setBattleAimAssistMouseHeld(false);
+                updateSoloAdminControls();
+                soloAdminStatus.textContent = `Mouse 4 hold aim assist ${battleAimAssistHoldEnabled ? 'enabled' : 'disabled'}.`;
             });
             soloAdminSpeed.addEventListener('input', () => {
                 ownerSpeedMultiplier = Number(soloAdminSpeed.value);
@@ -10964,6 +11010,7 @@
             })();
 
             function resetGameState() {
+                if (battleAimAssistMouseHeld) setBattleAimAssistMouseHeld(false);
                 ownerInvincible = false;
                 ownerFrozen = false;
                 ownerSpeedMultiplier = 1;
@@ -11566,6 +11613,25 @@
                     joystickVector.y = 0;
                 }
             }
+            window.addEventListener('mousedown', (event) => {
+                if (event.button !== 3 || !battleAimAssistHoldEnabled || !isOwnerBattleSession()) return;
+                event.preventDefault();
+                setBattleAimAssistMouseHeld(true);
+            }, true);
+            window.addEventListener('mouseup', (event) => {
+                if (event.button !== 3 || !battleAimAssistMouseHeld) return;
+                event.preventDefault();
+                setBattleAimAssistMouseHeld(false);
+            }, true);
+            window.addEventListener('auxclick', (event) => {
+                if (event.button === 3 && battleAimAssistHoldEnabled && isOwnerBattleSession()) {
+                    event.preventDefault();
+                }
+            }, true);
+            window.addEventListener('blur', () => setBattleAimAssistMouseHeld(false));
+            document.addEventListener('visibilitychange', () => {
+                if (document.hidden) setBattleAimAssistMouseHeld(false);
+            });
             canvas.addEventListener('pointermove', (e) => {
                 if (e.pointerType === 'mouse' || e.pointerType === '') setComputerInputMode();
                 const rect = canvas.getBoundingClientRect();
