@@ -14265,7 +14265,7 @@
                 } else if (mobileMode || controllerMode) {
                     const target = getMobileAimAssistTarget(targetX, targetY);
                     if (target && Math.random() < 0.75) {
-                        aimAssistTargetId = target.id;
+                        if (typeof target.id === 'string') aimAssistTargetId = target.id;
                         mobileAimAssistTarget = target.target;
                         mobileAimAssist = true;
                     }
@@ -14384,7 +14384,7 @@
                         }));
 
                 for (const candidate of candidates) {
-                    if (typeof candidate.id !== 'string') continue;
+                    if (onlineMatchType === 'battle' && typeof candidate.id !== 'string') continue;
                     const offsetX = candidate.x - player.x;
                     const offsetY = candidate.y - player.y;
                     const alongShot = offsetX * unitX + offsetY * unitY;
@@ -14429,8 +14429,10 @@
                         targetX = target.x * canvas.width;
                         targetY = target.y * canvas.height;
                     }
-                } else if (bullet.mobileAimAssist && bullet.aimAssistTargetId) {
+                } else if (bullet.mobileAimAssist
+                    && (bullet.aimAssistTargetId || bullet.localAimAssistTarget)) {
                     if (onlineMatchType === 'battle') {
+                        if (!bullet.aimAssistTargetId) return;
                         const target = onlinePlayerStates.get(bullet.aimAssistTargetId);
                         if (!target || !isBattleOpponent(target) || target.connected === false
                             || target.alive === false || target.hp <= 0) return;
@@ -14438,7 +14440,9 @@
                         targetY = target.y * canvas.height;
                     } else {
                         const target = bullet.localAimAssistTarget
-                            || findTeamSniperById(bullet.aimAssistTargetId);
+                            || (bullet.aimAssistTargetId
+                                ? findTeamSniperById(bullet.aimAssistTargetId)
+                                : null);
                         if (!target || target.hp <= 0) return;
                         targetX = target.x;
                         targetY = target.y;
