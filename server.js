@@ -86,16 +86,28 @@ function getCookie(request, name) {
     return entry ? decodeURIComponent(entry.slice(name.length + 1)) : null;
 }
 
-function setSessionCookie(response, token) {
-    const secure = process.env.NODE_ENV === 'production';
+function shouldUseSecureSessionCookie(request) {
+    if (request.socket?.encrypted) return true;
+
+    const host = String(request.headers.host || '').toLowerCase();
+    const hostname = host.startsWith('[')
+        ? host.slice(1, host.indexOf(']'))
+        : host.replace(/:\d+$/, '');
+    const isLoopbackHost = ['localhost', '127.0.0.1', '::1'].includes(hostname);
+
+    return process.env.NODE_ENV === 'production' && !isLoopbackHost;
+}
+
+function setSessionCookie(response, token, request) {
+    const secure = shouldUseSecureSessionCookie(request);
 
     response.setHeader('Set-Cookie',
         `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${SESSION_DURATION_MS / 1000}${secure ? '; Secure' : ''}`
     );
 }
 
-function clearSessionCookie(response) {
-    const secure = process.env.NODE_ENV === 'production';
+function clearSessionCookie(response, request) {
+    const secure = shouldUseSecureSessionCookie(request);
 
     response.setHeader('Set-Cookie',
         `${SESSION_COOKIE_NAME}=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0${secure ? '; Secure' : ''}`
@@ -202,7 +214,7 @@ async function handleAccountApi(request, response) {
                 VALUES ($1, $2, $3)
             `, [account.id, hashToken(token), expiresAt]);
 
-            setSessionCookie(response, token);
+            setSessionCookie(response, token, request);
             sendJson(response, 201, {
                 success: true,
                 account: { id: account.id, username: account.username }
@@ -245,7 +257,7 @@ async function handleAccountApi(request, response) {
                 VALUES ($1, $2, $3)
             `, [account.id, hashToken(token), expiresAt]);
 
-            setSessionCookie(response, token);
+            setSessionCookie(response, token, request);
             sendJson(response, 200, {
                 success: true,
                 account: { id: account.id, username: account.username }
@@ -342,8 +354,13 @@ async function handleAccountApi(request, response) {
         if (route === '/api/admins' && ['GET', 'POST'].includes(request.method)) {
             const account = await getAuthenticatedAccount(request);
 
-            if (!account || String(account.id) !== ADMIN_ACCESS_MANAGER_ACCOUNT_ID) {
-                sendJson(response, 403, { error: 'Owner permission required.' });
+            if (!account) {
+                sendJson(response, 401, { error: 'Your account session was not recognized. Sign in again.' });
+                return true;
+            }
+
+            if (String(account.id) !== ADMIN_ACCESS_MANAGER_ACCOUNT_ID) {
+                sendJson(response, 403, { error: 'Only account ID 3 can manage admin access.' });
                 return true;
             }
 
@@ -449,7 +466,7 @@ async function handleAccountApi(request, response) {
                 );
             }
 
-            clearSessionCookie(response);
+            clearSessionCookie(response, request);
             sendJson(response, 200, { success: true });
             return true;
         }

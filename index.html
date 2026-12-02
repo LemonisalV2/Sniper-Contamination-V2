@@ -10812,6 +10812,17 @@
                 adminConsoleStatus.textContent = message;
             }
 
+            function handleAdminConsoleError(error) {
+                if (error.status === 401) {
+                    clearCachedAccountProfile();
+                    updateAccountDisplay(null);
+                    setAccountStatus('Your account session was not recognized. Sign in again as account ID 3.');
+                    setAdminConsoleStatus('Please sign in again as account ID 3.');
+                    return;
+                }
+                setAdminConsoleStatus(error.message || 'Could not complete the admin request.');
+            }
+
             async function loadAdminAccounts() {
                 setAdminConsoleStatus('Loading admin accounts...');
                 adminAccountList.replaceChildren();
@@ -10845,7 +10856,8 @@
 
             async function changeAdminAccess(action, username) {
                 if (!currentAccount || String(currentAccount.id) !== OWNER_ACCOUNT_ID) {
-                    setAdminConsoleStatus('Owner permission required.');
+                    const accountId = currentAccount ? String(currentAccount.id) : 'unknown';
+                    setAdminConsoleStatus(`Signed-in account ID ${accountId}; only account ID 3 can manage admins.`);
                     return;
                 }
 
@@ -10860,7 +10872,7 @@
                     await loadAdminAccounts();
                     setAdminConsoleStatus(resultMessage);
                 } catch (error) {
-                    setAdminConsoleStatus(error.message || 'Could not update admin access.');
+                    handleAdminConsoleError(error);
                 } finally {
                     btnGrantAdmin.disabled = false;
                     btnRefreshAdmins.disabled = false;
@@ -11006,7 +11018,7 @@
                 try {
                     await loadAdminAccounts();
                 } catch (error) {
-                    setAdminConsoleStatus(error.message || 'Could not load admin accounts.');
+                    handleAdminConsoleError(error);
                 }
             });
 
@@ -11031,7 +11043,7 @@
                 try {
                     await loadAdminAccounts();
                 } catch (error) {
-                    setAdminConsoleStatus(error.message || 'Could not load admin accounts.');
+                    handleAdminConsoleError(error);
                 }
             });
 
