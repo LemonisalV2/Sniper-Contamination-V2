@@ -239,38 +239,38 @@ var GameServer = class extends DurableObject {
     };
   }
   async handleAuthenticate(socket, message) {
-    const attachment = this.getAttachment(socket);
-
-    if (attachment.authAttempted) {
-      this.send(socket, { type: "authenticated", success: false, reason: "duplicate_attempt" });
-      return;
-    }
-
-    this.updateAttachment(socket, { authAttempted: true });
-
-    if (attachment.queueKey || attachment.roomCode) {
-      this.send(socket, {
-        type: "authenticated",
-        success: false,
-        reason: "socket_already_in_use"
-      });
-      return;
-    }
-
-    const secret = this.env.MULTIPLAYER_TOKEN_SECRET;
-    const token = message.token;
-
-    if (
-      typeof secret !== "string" ||
-      new TextEncoder().encode(secret).length < 32 ||
-      typeof token !== "string" ||
-      token.length > 2048
-    ) {
-      this.send(socket, { type: "authenticated", success: false, reason: "configuration_or_token" });
-      return;
-    }
-
     try {
+      const attachment = this.getAttachment(socket);
+
+      if (attachment.authAttempted) {
+        this.send(socket, { type: "authenticated", success: false, reason: "duplicate_attempt" });
+        return;
+      }
+
+      this.updateAttachment(socket, { authAttempted: true });
+
+      if (attachment.queueKey || attachment.roomCode) {
+        this.send(socket, {
+          type: "authenticated",
+          success: false,
+          reason: "socket_already_in_use"
+        });
+        return;
+      }
+
+      const secret = this.env.MULTIPLAYER_TOKEN_SECRET;
+      const token = message.token;
+
+      if (
+        typeof secret !== "string" ||
+        new TextEncoder().encode(secret).length < 32 ||
+        typeof token !== "string" ||
+        token.length > 2048
+      ) {
+        this.send(socket, { type: "authenticated", success: false, reason: "configuration_or_token" });
+        return;
+      }
+
       const parts = token.split(".");
       if (parts.length !== 2) throw new Error("Invalid token");
 
@@ -332,7 +332,11 @@ var GameServer = class extends DurableObject {
         username: payload.username,
         role: this.getAccountRole(socket)
       });
-    } catch {
+    } catch (error) {
+      console.error(
+        "Multiplayer authentication handler failed.",
+        error instanceof Error ? error.name : "UnknownError"
+      );
       this.send(socket, { type: "authenticated", success: false, reason: "verification_exception" });
     }
   }
