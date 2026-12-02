@@ -6911,7 +6911,8 @@
             const onlinePlayerStates = new Map();
             const onlineRemotePositionHistory = new Map();
             const eliminatedBattlePlayerIds = new Set();
-            const REMOTE_INTERPOLATION_DELAY_MS = 100;
+            const ONLINE_PLAYER_STATE_INTERVAL_MS = 1000 / 60;
+            const REMOTE_INTERPOLATION_DELAY_MS = 25;
             let controllerMode = false;
             let sprintHeld = false;
             let sprintToggleActive = false;
@@ -14197,7 +14198,9 @@
             }
 
             function sendOnlinePlayerState(timestamp) {
-                if (!onlineMode || timestamp - lastOnlineStateSentAt < 100) return;
+                const elapsedSinceLastSend = timestamp - lastOnlineStateSentAt;
+                const timestampPrecisionTolerance = Number.EPSILON * Math.max(timestamp, lastOnlineStateSentAt);
+                if (!onlineMode || elapsedSinceLastSend + timestampPrecisionTolerance < ONLINE_PLAYER_STATE_INTERVAL_MS) return;
                 lastOnlineStateSentAt = timestamp;
                 sendOnlineMessage({
                     type: 'player-state',

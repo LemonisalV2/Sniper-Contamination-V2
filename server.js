@@ -20,6 +20,7 @@ const MAX_PLAYERS = 10;
 const BATTLE_MAX_ROUND_WINS = 5;
 const BATTLE_HIT_DAMAGE = 1;
 const BATTLE_HIT_COOLDOWN_MS = 50;
+const PLAYER_STATE_BROADCAST_INTERVAL_MS = 1000 / 60;
 const BATTLE_ROUND_BREAK_MS = 6000;
 const TEAM_SNIPER_TYPES = ['green', 'red', 'orange', 'purpleTriangle', 'blue', 'yellowStar'];
 const TEAM_PROJECTILE_TYPES = ['green', 'red', 'orange', 'purple', 'blue', 'yellowStar'];
@@ -529,7 +530,7 @@ function startPlayerStateBroadcast(room) {
                 ? battlePlayersIn(room)
                 : playersIn(room)
         });
-    }, 50);
+    }, PLAYER_STATE_BROADCAST_INTERVAL_MS);
 }
 
 function leaveRoom(client) {
