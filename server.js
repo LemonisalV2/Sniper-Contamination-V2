@@ -16,6 +16,10 @@ const pool = new Pool({
 const HOST = process.env.HOST || '0.0.0.0';
 const PORT = Number(process.env.PORT || 3000);
 const ROOT = __dirname;
+const LOCAL_SERVER_BUILD_ID = createHash('sha256')
+    .update(fs.readFileSync(__filename))
+    .update(fs.readFileSync(path.join(ROOT, 'index.html')))
+    .digest('hex');
 const MAX_PLAYERS = 10;
 const BATTLE_MAX_ROUND_WINS = 5;
 const BATTLE_HIT_DAMAGE = 1;
@@ -410,6 +414,13 @@ async function handleAccountApi(request, response) {
     const route = url.pathname;
 
     if (!route.startsWith('/api/')) return false;
+    if (route === '/api/health' && request.method === 'GET') {
+        sendJson(response, 200, {
+            buildId: LOCAL_SERVER_BUILD_ID,
+            accountServiceConfigured: Boolean(process.env.DATABASE_URL)
+        });
+        return true;
+    }
 
     if (DATABASE_REQUIRED_ROUTES.has(route) && !process.env.DATABASE_URL) {
         sendJson(response, 503, {

@@ -1,6 +1,8 @@
 const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
+const http = require('node:http');
+const { createHash } = require('node:crypto');
 const { spawn } = require('node:child_process');
 const net = require('node:net');
 const dotenv = require('dotenv');
@@ -22,12 +24,17 @@ let mainWindow = null;
 let quitting = false;
 
 const HOST = '127.0.0.1';
-const PORT = 3000;
-const SERVER_URL = `http://${HOST}:${PORT}`;
+let port = 3000;
+let serverUrl = '';
+const LAST_PORT = 3010;
 
 const SERVER_PATH = app.isPackaged
   ? path.join(process.resourcesPath, 'app.asar.unpacked', 'server.js')
   : path.join(__dirname, 'server.js');
+const SERVER_BUILD_ID = createHash('sha256')
+  .update(fs.readFileSync(SERVER_PATH))
+  .update(fs.readFileSync(path.join(path.dirname(SERVER_PATH), 'index.html')))
+  .digest('hex');
 
 // Dynamically handles the runtime window shell icon based on production status
 const ICON_PATH = app.isPackaged
@@ -38,27 +45,74 @@ function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-function isServerReady() {
+function getRunningServerHealth(serverPort) {
   return new Promise(resolve => {
-    const socket = net.createConnection({
+    const request = http.get({
       host: HOST,
-      port: PORT
+      port: serverPort,
+      path: '/api/health',
+      timeout: 1000
+    }, response => {
+      let body = '';
+      response.setEncoding('utf8');
+      response.on('data', chunk => {
+        body += chunk;
+        if (body.length > 1024) request.destroy();
+      });
+      response.on('end', () => {
+        if (response.statusCode !== 200) {
+          resolve(null);
+          return;
+        }
+        try {
+          const health = JSON.parse(body);
+          resolve(typeof health.buildId === 'string'
+            && typeof health.accountServiceConfigured === 'boolean'
+            ? health
+            : null);
+        } catch {
+          resolve(null);
+        }
+      });
     });
 
-    let settled = false;
-
-    function finish(ready) {
-      if (settled) return;
-      settled = true;
-      socket.destroy();
-      resolve(ready);
-    }
-
-    socket.setTimeout(1000);
-    socket.once('connect', () => finish(true));
-    socket.once('error', () => finish(false));
-    socket.once('timeout', () => finish(false));
+    request.on('timeout', () => request.destroy());
+    request.on('error', () => resolve(null));
   });
+}
+
+function isCurrentServer(health) {
+  return health
+    && health.buildId === SERVER_BUILD_ID
+    && health.accountServiceConfigured === Boolean(process.env.DATABASE_URL);
+}
+
+function findAvailablePort(preferredPort) {
+  return new Promise((resolve, reject) => {
+    const tester = net.createServer();
+    tester.once('error', error => {
+      if (error.code !== 'EADDRINUSE' || preferredPort >= LAST_PORT) {
+        reject(error);
+        return;
+      }
+      findAvailablePort(preferredPort + 1).then(resolve, reject);
+    });
+    tester.listen(preferredPort, '0.0.0.0', () => {
+      const address = tester.address();
+      tester.close(error => {
+        if (error) reject(error);
+        else resolve(address.port);
+      });
+    });
+  });
+}
+
+async function findCurrentServer() {
+  for (let candidatePort = 3000; candidatePort <= LAST_PORT; candidatePort++) {
+    const health = await getRunningServerHealth(candidatePort);
+    if (isCurrentServer(health)) return candidatePort;
+  }
+  return null;
 }
 
 async function waitForServer() {
@@ -67,7 +121,7 @@ async function waitForServer() {
       throw new Error('App is shutting down.');
     }
 
-    if (await isServerReady()) {
+    if (isCurrentServer(await getRunningServerHealth(port))) {
       return;
     }
 
@@ -75,7 +129,7 @@ async function waitForServer() {
   }
 
   throw new Error(
-    `Game server did not start on port ${PORT}.`
+    `Game server did not start on port ${port}.`
   );
 }
 
@@ -98,7 +152,7 @@ function startServer() {
           ? path.join(process.resourcesPath, 'app.asar.unpacked', 'node_modules')
           : path.join(__dirname, 'node_modules'),
         HOST: '0.0.0.0',
-        PORT: String(PORT)
+        PORT: String(port)
       },
       stdio: 'ignore',
       windowsHide: true
@@ -116,7 +170,10 @@ function startServer() {
 }
 
 function loadPackagedServerConfig() {
-  if (!app.isPackaged) return;
+  if (!app.isPackaged) {
+    dotenv.config({ path: path.join(__dirname, '.env') });
+    return;
+  }
 
   const configPath = path.join(app.getPath('userData'), 'account.env');
   if (fs.existsSync(configPath)) {
@@ -127,9 +184,13 @@ function loadPackagedServerConfig() {
 async function createWindow() {
   loadPackagedServerConfig();
 
-  const alreadyRunning = await isServerReady();
-
-  if (!alreadyRunning) {
+  const currentServerPort = await findCurrentServer();
+  if (currentServerPort !== null) {
+    port = currentServerPort;
+    serverUrl = `http://${HOST}:${port}`;
+  } else {
+    port = await findAvailablePort(port);
+    serverUrl = `http://${HOST}:${port}`;
     startServer();
   }
 
@@ -169,7 +230,7 @@ async function createWindow() {
     }
   );
 
-  await mainWindow.loadURL(SERVER_URL);
+  await mainWindow.loadURL(serverUrl);
 }
 
 ipcMain.on('quit-app', () => {
