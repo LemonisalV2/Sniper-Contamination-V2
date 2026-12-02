@@ -1686,22 +1686,44 @@
             box-shadow: 0 0 22px rgba(0, 217, 255, .58);
         }
 
-        .messagesContent {
-            width: min(96vw, 66rem);
-            max-height: min(92vh, 58rem);
-            overflow-y: auto;
+        #messagesOverlay {
+            position: fixed;
+            inset: 0;
+            z-index: 20;
+            box-sizing: border-box;
+            overflow: hidden;
+            padding: 0;
+            background: radial-gradient(circle at center, rgba(0, 36, 65, 0.9), rgba(0, 0, 0, 0.97) 76%);
+        }
+
+        #messagesOverlay .messagesContent {
+            display: flex;
+            box-sizing: border-box;
+            width: 100%;
+            height: 100%;
+            max-width: none;
+            max-height: none;
+            flex-direction: column;
+            overflow: hidden;
+            margin: 0;
+            padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+            border: 0;
+            border-radius: 0;
             border-color: rgba(0, 217, 255, .75);
             background: radial-gradient(ellipse at 50% 0%, rgba(0, 217, 255, .12), transparent 58%), rgba(2, 8, 20, .99);
-            box-shadow: 0 0 38px rgba(0, 217, 255, .24), inset 0 0 28px rgba(0, 217, 255, .06);
+            box-shadow: inset 0 0 28px rgba(0, 217, 255, .06);
         }
 
         .messagesContent .menuActionTitle {
+            flex-shrink: 0;
             color: #b7f5ff;
             text-shadow: 0 0 14px rgba(0, 217, 255, .68);
         }
 
         .messagesLayout {
             display: grid;
+            min-height: 0;
+            flex: 1;
             grid-template-columns: minmax(13rem, .8fr) minmax(18rem, 1.5fr);
             gap: 1rem;
             text-align: left;
@@ -1710,6 +1732,7 @@
         .messagesSidebar,
         .messagesConversation {
             min-width: 0;
+            min-height: 0;
             padding: .8rem;
             border: 1px solid rgba(0, 217, 255, .28);
             border-radius: 12px;
@@ -1738,9 +1761,18 @@
 
         .messagesList {
             display: grid;
+            min-height: 2rem;
+            flex: 1;
             gap: .45rem;
-            max-height: 11rem;
             overflow-y: auto;
+            overscroll-behavior: contain;
+        }
+
+        .messagesSidebar {
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+            overscroll-behavior: contain;
         }
 
         .messagesContactRow {
@@ -1776,7 +1808,6 @@
 
         .messagesConversation {
             display: flex;
-            min-height: 20rem;
             flex-direction: column;
         }
 
@@ -1791,8 +1822,7 @@
 
         .messagesHistory {
             display: flex;
-            min-height: 13rem;
-            max-height: 42vh;
+            min-height: 0;
             flex: 1;
             flex-direction: column;
             gap: .55rem;
@@ -1845,6 +1875,7 @@
         }
 
         .messagesStatus {
+            flex-shrink: 0;
             min-height: 1.2rem;
             margin: .6rem 0;
             color: #9dcbd4;
@@ -1852,13 +1883,40 @@
             overflow-wrap: anywhere;
         }
 
+        #btnCloseMessages {
+            flex-shrink: 0;
+            align-self: flex-end;
+            margin-top: .6rem;
+        }
+
         @media (max-width: 680px) {
+            #messagesOverlay .messagesContent {
+                padding: max(.75rem, env(safe-area-inset-top)) max(.75rem, env(safe-area-inset-right)) max(.75rem, env(safe-area-inset-bottom)) max(.75rem, env(safe-area-inset-left));
+            }
+
             .messagesLayout {
                 grid-template-columns: minmax(0, 1fr);
+                grid-template-rows: minmax(0, .9fr) minmax(0, 1.1fr);
+                gap: .6rem;
+            }
+
+            .messagesSidebar {
+                padding: .55rem;
+            }
+
+            .messagesList {
+                min-height: 0;
+                max-height: 4.5rem;
+                flex: 0 0 auto;
             }
 
             .messagesConversation {
-                min-height: 17rem;
+                padding: .55rem;
+            }
+
+            .messagesHistory {
+                margin: .45rem 0;
+                padding: .5rem;
             }
         }
 
@@ -4759,13 +4817,12 @@
                             <form id="messagesComposer" class="messagesComposer">
                                 <textarea id="messagesInput" class="accountInput" maxlength="2000"
                                     placeholder="Write a message..." aria-label="Write a message" disabled></textarea>
-                                <button id="btnSendMessage" class="btn btnNeonGreen" type="submit"
-                                    data-icon="message" disabled>Send</button>
+                                <button id="btnSendMessage" class="btn btnNeonGreen" type="submit" data-icon="message"
+                                    disabled>Send</button>
                             </form>
                         </section>
                     </div>
-                    <button id="btnCloseMessages" class="btn btnNeonGrey" type="button"
-                        data-icon="close">Close</button>
+                    <button id="btnCloseMessages" class="btn btnNeonGrey" type="button" data-icon="close">Close</button>
                 </section>
             </div>
             <div id="adminConsoleOverlay" class="menuActionOverlay hidden" aria-hidden="true">
@@ -12940,13 +12997,13 @@
                     ? adminConsoleOverlay
                     : !messagesOverlay.classList.contains('hidden')
                         ? messagesOverlay
-                    : !accountOverlay.classList.contains('hidden')
-                        ? accountOverlay
-                        : !onlineLobbyOverlay.classList.contains('hidden')
-                            ? onlineLobbyOverlay
-                            : !playModeOverlay.classList.contains('hidden')
-                                ? playModeOverlay
-                                : null;
+                        : !accountOverlay.classList.contains('hidden')
+                            ? accountOverlay
+                            : !onlineLobbyOverlay.classList.contains('hidden')
+                                ? onlineLobbyOverlay
+                                : !playModeOverlay.classList.contains('hidden')
+                                    ? playModeOverlay
+                                    : null;
                 if (!overlay) return [];
                 return [...overlay.querySelectorAll('button, input, textarea')]
                     .filter(control => !control.closest('.hidden') && !control.disabled);
