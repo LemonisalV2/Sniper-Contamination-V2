@@ -10240,7 +10240,8 @@
             }
 
             function isOwnerBattleSession() {
-                return Boolean(onlineIdentityRole === 'owner'
+                return Boolean(currentAccount
+                    && String(currentAccount.id) === OWNER_ACCOUNT_ID
                     && running
                     && onlineMode
                     && onlineMatchType === 'battle');
