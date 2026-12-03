@@ -24,6 +24,7 @@
       "index.html",
       "*.png",
       "*.mp3",
+      "!a_quick_teleport_swo_*.mp3",
       "*.svg",
       "*.css",
       "node_modules/ws/**"
@@ -35,6 +36,7 @@
       "index.html",
       "*.png",
       "*.mp3",
+      "!a_quick_teleport_swo_*.mp3",
       "node_modules/**"
     ],
     "win": {

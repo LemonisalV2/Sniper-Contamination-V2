@@ -1669,6 +1669,18 @@
             box-shadow: 0 0 18px rgba(0, 255, 102, .45);
         }
 
+        #menu #btnMenuAccount.offline {
+            background: rgba(50, 50, 50, .92);
+            border-color: #777;
+            color: #aaa;
+            box-shadow: none;
+            filter: grayscale(1);
+        }
+
+        #menu #btnMenuAccount.offline .buttonLabel {
+            text-decoration: line-through;
+        }
+
         #menu #btnOpenMessages {
             position: absolute;
             right: max(1.25rem, env(safe-area-inset-right));
@@ -6969,9 +6981,338 @@
             });
             let uiTranslationGeneration = 0;
             const uiTranslationCache = new Map();
+            const ACCOUNT_UI_TRANSLATION_KEYS = [
+                'Account', 'Messages', 'PLAYER ACCOUNT', 'Sign in or create an account.',
+                'Sign in to your account.', 'Sign in to use friends and messages.', 'USERNAME', 'PASSWORD',
+                '3–20 characters', 'At least 8 characters', 'Login', 'Create account', 'Admin Console',
+                'Logout', 'Back', 'FRIENDS & MESSAGES', 'Sign in to message friends.', 'Add a friend',
+                'Incoming requests', 'Sent requests', 'Friends', 'Account username', 'Add',
+                'Select a friend', 'Remove', 'Write a message...', 'Write a message', 'Send', 'Close',
+                'Accept', 'Decline', 'Pending', 'No incoming requests.', 'No sent requests.',
+                'No friends yet.', 'No messages yet. Say hello!', 'Choose a friend to open a conversation.',
+                'Enter the username of the account you want to add.', 'Sending friend request...',
+                'Friend removed.', 'Enter your username and password.', 'Creating your account...',
+                'Signing in...', 'Your account is ready.', 'You have been signed out.',
+                'Invalid username or password.', 'That username is already taken.',
+                'Username must be 3 to 20 characters using letters, numbers or underscores.',
+                'Password must be at least 8 characters and no more than 72 bytes.',
+                'You are sending messages too quickly. Try again shortly.',
+                'You can only message an accepted friend.',
+                'You can only read messages with an accepted friend.',
+                'Messages must contain 1–2000 characters and have a valid recipient.',
+                'Automatic translation is not configured. The server owner must set DEEPL_API_KEY.',
+                'Automatic translation is temporarily unavailable.',
+                'Automatic translation is unavailable for the selected game language.',
+                'Offline. Your saved account profile remains available locally.',
+                'Using your saved account profile. Account updates need the service to reconnect.',
+                'An account service error occurred.', 'Could not send this message.',
+                'Could not load this conversation.', 'Could not send friend request.',
+                'Could not load friends.', 'Could not update the friend request.',
+                'Signed in as {name}', 'Friend request sent to {name}.',
+                'You are now friends with {name}.', 'Friend request from {name} declined.',
+                'Original: ', 'You'
+            ];
+            const ACCOUNT_UI_TRANSLATIONS = {
+                zh: [
+                    '账户', '消息', '玩家账户', '登录或创建账户。', '登录账户以继续。', '登录后即可使用好友与消息。',
+                    '用户名', '密码', '3–20 个字符', '至少 8 个字符', '登录', '创建账户', '管理员控制台',
+                    '退出登录', '返回', '好友与消息', '登录后即可给好友发消息。', '添加好友', '收到的请求',
+                    '已发送的请求', '好友', '账户用户名', '添加', '选择好友', '移除', '输入消息...', '输入消息',
+                    '发送', '关闭', '接受', '拒绝', '等待中', '没有收到好友请求。', '没有已发送的好友请求。',
+                    '还没有好友。', '暂无消息，打个招呼吧！', '选择好友以打开对话。', '输入要添加的账户用户名。',
+                    '正在发送好友请求...', '已移除好友。', '请输入用户名和密码。', '正在创建账户...', '正在登录...',
+                    '账户已就绪。', '已退出登录。', '用户名或密码错误。', '该用户名已被使用。',
+                    '用户名必须为 3 至 20 个字母、数字或下划线。', '密码须至少 8 个字符且不超过 72 字节。',
+                    '发送消息过快，请稍后再试。', '只能给已接受的好友发送消息。', '只能查看已接受好友的消息。',
+                    '消息必须为 1–2000 个字符且收件人有效。', '自动翻译未配置，服务器管理员需设置 DEEPL_API_KEY。',
+                    '自动翻译暂时不可用。', '当前游戏语言暂不支持自动翻译。', '当前离线。已保存的账户资料仍可在本地使用。',
+                    '正在使用已保存的账户资料。服务重新连接后才能更新账户。', '账户服务发生错误。', '无法发送此消息。',
+                    '无法加载此对话。', '无法发送好友请求。', '无法加载好友列表。', '无法更新好友请求。',
+                    '已登录：{name}', '好友请求已发送给 {name}。', '你现在已和 {name} 成为好友。',
+                    '已拒绝 {name} 的好友请求。', '原文：', '你'
+                ],
+                es: [
+                    'Cuenta', 'Mensajes', 'CUENTA DEL JUGADOR', 'Inicia sesión o crea una cuenta.', 'Inicia sesión en tu cuenta.',
+                    'Inicia sesión para usar amigos y mensajes.', 'USUARIO', 'CONTRASEÑA', '3–20 caracteres',
+                    'Al menos 8 caracteres', 'Iniciar sesión', 'Crear cuenta', 'Consola de administración', 'Cerrar sesión',
+                    'Volver', 'AMIGOS Y MENSAJES', 'Inicia sesión para enviar mensajes a tus amigos.', 'Añadir un amigo',
+                    'Solicitudes recibidas', 'Solicitudes enviadas', 'Amigos', 'Nombre de usuario', 'Añadir',
+                    'Selecciona un amigo', 'Eliminar', 'Escribe un mensaje...', 'Escribe un mensaje', 'Enviar', 'Cerrar',
+                    'Aceptar', 'Rechazar', 'Pendiente', 'No hay solicitudes recibidas.', 'No hay solicitudes enviadas.',
+                    'Aún no tienes amigos.', 'Aún no hay mensajes. ¡Saluda!', 'Elige un amigo para abrir una conversación.',
+                    'Introduce el nombre de usuario de la cuenta que quieres añadir.', 'Enviando solicitud de amistad...',
+                    'Amigo eliminado.', 'Introduce tu nombre de usuario y contraseña.', 'Creando tu cuenta...',
+                    'Iniciando sesión...', 'Tu cuenta está lista.', 'Has cerrado sesión.', 'Nombre de usuario o contraseña incorrectos.',
+                    'Ese nombre de usuario ya está en uso.', 'El nombre de usuario debe tener entre 3 y 20 caracteres: letras, números o guiones bajos.',
+                    'La contraseña debe tener al menos 8 caracteres y no más de 72 bytes.',
+                    'Estás enviando mensajes demasiado rápido. Inténtalo de nuevo pronto.',
+                    'Solo puedes enviar mensajes a amigos que hayan aceptado tu solicitud.',
+                    'Solo puedes leer mensajes de amigos que hayan aceptado tu solicitud.',
+                    'El mensaje debe tener entre 1 y 2000 caracteres y un destinatario válido.',
+                    'La traducción automática no está configurada. El administrador del servidor debe establecer DEEPL_API_KEY.',
+                    'La traducción automática no está disponible temporalmente.',
+                    'La traducción automática no está disponible para el idioma seleccionado.',
+                    'Sin conexión. Tu perfil guardado sigue disponible localmente.',
+                    'Usando tu perfil guardado. Las actualizaciones de la cuenta requieren conexión al servicio.',
+                    'Se produjo un error en el servicio de cuentas.', 'No se pudo enviar este mensaje.',
+                    'No se pudo cargar esta conversación.', 'No se pudo enviar la solicitud de amistad.',
+                    'No se pudieron cargar los amigos.', 'No se pudo actualizar la solicitud de amistad.',
+                    'Sesión iniciada como {name}', 'Solicitud de amistad enviada a {name}.',
+                    'Ahora eres amigo de {name}.', 'Solicitud de amistad de {name} rechazada.', 'Original: ', 'Tú'
+                ],
+                it: [
+                    'Account', 'Messaggi', 'ACCOUNT GIOCATORE', 'Accedi o crea un account.', 'Accedi al tuo account.',
+                    'Accedi per usare amici e messaggi.', 'NOME UTENTE', 'PASSWORD', '3–20 caratteri',
+                    'Almeno 8 caratteri', 'Accedi', 'Crea account', 'Console amministratore', 'Esci', 'Indietro',
+                    'AMICI E MESSAGGI', 'Accedi per inviare messaggi agli amici.', 'Aggiungi un amico',
+                    'Richieste ricevute', 'Richieste inviate', 'Amici', 'Nome account', 'Aggiungi', 'Seleziona un amico',
+                    'Rimuovi', 'Scrivi un messaggio...', 'Scrivi un messaggio', 'Invia', 'Chiudi', 'Accetta',
+                    'Rifiuta', 'In attesa', 'Nessuna richiesta ricevuta.', 'Nessuna richiesta inviata.',
+                    'Non hai ancora amici.', 'Nessun messaggio. Saluta qualcuno!', 'Scegli un amico per aprire una conversazione.',
+                    'Inserisci il nome dell’account che vuoi aggiungere.', 'Invio della richiesta di amicizia...',
+                    'Amico rimosso.', 'Inserisci nome utente e password.', 'Creazione dell’account...',
+                    'Accesso in corso...', 'Il tuo account è pronto.', 'Hai effettuato la disconnessione.',
+                    'Nome utente o password non validi.', 'Questo nome utente è già in uso.',
+                    'Il nome utente deve contenere da 3 a 20 caratteri: lettere, numeri o trattini bassi.',
+                    'La password deve contenere almeno 8 caratteri e non più di 72 byte.',
+                    'Stai inviando messaggi troppo rapidamente. Riprova tra poco.',
+                    'Puoi inviare messaggi solo agli amici che hanno accettato la richiesta.',
+                    'Puoi leggere solo i messaggi degli amici che hanno accettato la richiesta.',
+                    'Il messaggio deve contenere da 1 a 2000 caratteri e un destinatario valido.',
+                    'La traduzione automatica non è configurata. L’amministratore del server deve impostare DEEPL_API_KEY.',
+                    'La traduzione automatica non è temporaneamente disponibile.',
+                    'La traduzione automatica non è disponibile per la lingua selezionata.',
+                    'Offline. Il profilo account salvato è ancora disponibile localmente.',
+                    'Uso del profilo salvato. Per aggiornare l’account occorre riconnettersi al servizio.',
+                    'Si è verificato un errore del servizio account.', 'Impossibile inviare questo messaggio.',
+                    'Impossibile caricare questa conversazione.', 'Impossibile inviare la richiesta di amicizia.',
+                    'Impossibile caricare gli amici.', 'Impossibile aggiornare la richiesta di amicizia.',
+                    'Accesso come {name}', 'Richiesta di amicizia inviata a {name}.', 'Ora sei amico di {name}.',
+                    'Richiesta di amicizia di {name} rifiutata.', 'Originale: ', 'Tu'
+                ],
+                fr: [
+                    'Compte', 'Messages', 'COMPTE JOUEUR', 'Connectez-vous ou créez un compte.', 'Connectez-vous à votre compte.',
+                    'Connectez-vous pour utiliser les amis et les messages.', 'NOM D’UTILISATEUR', 'MOT DE PASSE',
+                    '3 à 20 caractères', 'Au moins 8 caractères', 'Connexion', 'Créer un compte', 'Console admin',
+                    'Déconnexion', 'Retour', 'AMIS ET MESSAGES', 'Connectez-vous pour écrire à vos amis.',
+                    'Ajouter un ami', 'Demandes reçues', 'Demandes envoyées', 'Amis', 'Nom du compte', 'Ajouter',
+                    'Sélectionner un ami', 'Supprimer', 'Écrire un message...', 'Écrire un message', 'Envoyer', 'Fermer',
+                    'Accepter', 'Refuser', 'En attente', 'Aucune demande reçue.', 'Aucune demande envoyée.',
+                    'Vous n’avez pas encore d’amis.', 'Aucun message. Dites bonjour !',
+                    'Choisissez un ami pour ouvrir une conversation.', 'Saisissez le nom du compte à ajouter.',
+                    'Envoi de la demande d’ami...', 'Ami supprimé.', 'Saisissez votre nom d’utilisateur et votre mot de passe.',
+                    'Création de votre compte...', 'Connexion en cours...', 'Votre compte est prêt.',
+                    'Vous êtes déconnecté.', 'Nom d’utilisateur ou mot de passe invalide.', 'Ce nom d’utilisateur est déjà pris.',
+                    'Le nom d’utilisateur doit contenir 3 à 20 lettres, chiffres ou traits de soulignement.',
+                    'Le mot de passe doit contenir au moins 8 caractères et au plus 72 octets.',
+                    'Vous envoyez des messages trop rapidement. Réessayez bientôt.',
+                    'Vous pouvez écrire uniquement aux amis qui ont accepté votre demande.',
+                    'Vous pouvez lire uniquement les messages des amis qui ont accepté votre demande.',
+                    'Le message doit contenir de 1 à 2000 caractères et avoir un destinataire valide.',
+                    'La traduction automatique n’est pas configurée. L’administrateur du serveur doit définir DEEPL_API_KEY.',
+                    'La traduction automatique est temporairement indisponible.',
+                    'La traduction automatique n’est pas disponible pour la langue sélectionnée.',
+                    'Hors ligne. Votre profil enregistré reste disponible localement.',
+                    'Profil enregistré utilisé. Reconnectez-vous au service pour mettre à jour le compte.',
+                    'Une erreur du service de compte s’est produite.', 'Impossible d’envoyer ce message.',
+                    'Impossible de charger cette conversation.', 'Impossible d’envoyer la demande d’ami.',
+                    'Impossible de charger les amis.', 'Impossible de mettre à jour la demande d’ami.',
+                    'Connecté en tant que {name}', 'Demande d’ami envoyée à {name}.', 'Vous êtes maintenant ami avec {name}.',
+                    'Demande d’ami de {name} refusée.', 'Original : ', 'Vous'
+                ],
+                ru: [
+                    'Аккаунт', 'Сообщения', 'АККАУНТ ИГРОКА', 'Войдите или создайте аккаунт.', 'Войдите в аккаунт.',
+                    'Войдите, чтобы пользоваться друзьями и сообщениями.', 'ИМЯ ПОЛЬЗОВАТЕЛЯ', 'ПАРОЛЬ',
+                    'От 3 до 20 символов', 'Не менее 8 символов', 'Войти', 'Создать аккаунт', 'Панель администратора',
+                    'Выйти', 'Назад', 'ДРУЗЬЯ И СООБЩЕНИЯ', 'Войдите, чтобы писать друзьям.', 'Добавить друга',
+                    'Входящие запросы', 'Отправленные запросы', 'Друзья', 'Имя аккаунта', 'Добавить', 'Выберите друга',
+                    'Удалить', 'Напишите сообщение...', 'Напишите сообщение', 'Отправить', 'Закрыть', 'Принять',
+                    'Отклонить', 'Ожидание', 'Нет входящих запросов.', 'Нет отправленных запросов.', 'Друзей пока нет.',
+                    'Сообщений пока нет. Поздоровайтесь!', 'Выберите друга, чтобы открыть переписку.',
+                    'Введите имя аккаунта, который хотите добавить.', 'Отправка запроса в друзья...',
+                    'Друг удалён.', 'Введите имя пользователя и пароль.', 'Создание аккаунта...',
+                    'Выполняется вход...', 'Аккаунт готов к работе.', 'Вы вышли из аккаунта.',
+                    'Неверное имя пользователя или пароль.', 'Это имя пользователя уже занято.',
+                    'Имя пользователя должно содержать от 3 до 20 букв, цифр или подчёркиваний.',
+                    'Пароль должен содержать не менее 8 символов и не более 72 байт.',
+                    'Вы отправляете сообщения слишком часто. Повторите попытку позже.',
+                    'Можно писать только друзьям, принявшим ваш запрос.',
+                    'Можно читать сообщения только от друзей, принявших ваш запрос.',
+                    'Сообщение должно содержать от 1 до 2000 символов и иметь действительного получателя.',
+                    'Автоперевод не настроен. Администратору сервера нужно указать DEEPL_API_KEY.',
+                    'Автоматический перевод временно недоступен.',
+                    'Автоматический перевод для выбранного языка недоступен.',
+                    'Нет подключения к сети. Сохранённый профиль доступен локально.',
+                    'Используется сохранённый профиль. Для обновления аккаунта подключитесь к службе.',
+                    'Произошла ошибка службы аккаунтов.', 'Не удалось отправить это сообщение.',
+                    'Не удалось загрузить переписку.', 'Не удалось отправить запрос в друзья.',
+                    'Не удалось загрузить список друзей.', 'Не удалось обновить запрос в друзья.',
+                    'Вы вошли как {name}', 'Запрос в друзья отправлен пользователю {name}.',
+                    'Теперь вы друзья с пользователем {name}.', 'Запрос в друзья от пользователя {name} отклонён.',
+                    'Оригинал: ', 'Вы'
+                ],
+                ja: [
+                    'アカウント', 'メッセージ', 'プレイヤーアカウント', 'ログインまたはアカウントを作成してください。',
+                    'アカウントにログインしてください。', '友達とメッセージを利用するにはログインしてください。',
+                    'ユーザー名', 'パスワード', '3～20文字', '8文字以上', 'ログイン', 'アカウント作成',
+                    '管理者コンソール', 'ログアウト', '戻る', 'フレンドとメッセージ', '友達にメッセージを送るにはログインしてください。',
+                    '友達を追加', '受信したリクエスト', '送信したリクエスト', '友達', 'アカウント名', '追加',
+                    '友達を選択', '削除', 'メッセージを入力...', 'メッセージを入力', '送信', '閉じる',
+                    '承認', '拒否', '保留中', '受信したリクエストはありません。', '送信したリクエストはありません。',
+                    '友達はまだいません。', 'メッセージはありません。挨拶してみましょう！',
+                    '友達を選択して会話を開いてください。', '追加するアカウント名を入力してください。',
+                    '友達リクエストを送信中...', '友達を削除しました。', 'ユーザー名とパスワードを入力してください。',
+                    'アカウントを作成中...', 'ログイン中...', 'アカウントの準備ができました。', 'ログアウトしました。',
+                    'ユーザー名またはパスワードが違います。', 'そのユーザー名は既に使われています。',
+                    'ユーザー名は英字、数字、アンダースコアで3～20文字にしてください。',
+                    'パスワードは8文字以上、72バイト以下にしてください。', 'メッセージの送信が速すぎます。しばらくしてから再試行してください。',
+                    'リクエストを承認した友達にのみメッセージを送信できます。',
+                    'リクエストを承認した友達とのメッセージのみ閲覧できます。',
+                    'メッセージは1～2000文字で、有効な宛先が必要です。',
+                    '自動翻訳が設定されていません。サーバー管理者が DEEPL_API_KEY を設定してください。',
+                    '自動翻訳は一時的に利用できません。', '選択したゲーム言語では自動翻訳を利用できません。',
+                    'オフラインです。保存済みのアカウント情報は引き続き利用できます。',
+                    '保存済みのプロフィールを使用中です。アカウントの更新にはサービスへの再接続が必要です。',
+                    'アカウントサービスでエラーが発生しました。', 'メッセージを送信できませんでした。',
+                    '会話を読み込めませんでした。', '友達リクエストを送信できませんでした。',
+                    '友達を読み込めませんでした。', '友達リクエストを更新できませんでした。',
+                    '{name} としてログイン中', '{name} に友達リクエストを送信しました。',
+                    '{name} と友達になりました。', '{name} からの友達リクエストを拒否しました。',
+                    '原文：', 'あなた'
+                ],
+                de: [
+                    'Konto', 'Nachrichten', 'SPIELERKONTO', 'Melde dich an oder erstelle ein Konto.',
+                    'Melde dich bei deinem Konto an.', 'Melde dich an, um Freunde und Nachrichten zu nutzen.',
+                    'BENUTZERNAME', 'PASSWORT', '3–20 Zeichen', 'Mindestens 8 Zeichen', 'Anmelden', 'Konto erstellen',
+                    'Administrationskonsole', 'Abmelden', 'Zurück', 'FREUNDE UND NACHRICHTEN',
+                    'Melde dich an, um Freunden zu schreiben.', 'Freund hinzufügen', 'Eingehende Anfragen',
+                    'Gesendete Anfragen', 'Freunde', 'Kontoname', 'Hinzufügen', 'Freund auswählen', 'Entfernen',
+                    'Nachricht schreiben...', 'Nachricht schreiben', 'Senden', 'Schließen', 'Annehmen', 'Ablehnen',
+                    'Ausstehend', 'Keine eingehenden Anfragen.', 'Keine gesendeten Anfragen.', 'Noch keine Freunde.',
+                    'Noch keine Nachrichten. Sag Hallo!', 'Wähle einen Freund, um den Chat zu öffnen.',
+                    'Gib den Kontonamen des gewünschten Freundes ein.', 'Freundschaftsanfrage wird gesendet...',
+                    'Freund entfernt.', 'Gib deinen Benutzernamen und dein Passwort ein.', 'Konto wird erstellt...',
+                    'Anmeldung läuft...', 'Dein Konto ist bereit.', 'Du wurdest abgemeldet.',
+                    'Benutzername oder Passwort ist falsch.', 'Dieser Benutzername ist bereits vergeben.',
+                    'Der Benutzername muss 3 bis 20 Buchstaben, Zahlen oder Unterstriche enthalten.',
+                    'Das Passwort muss mindestens 8 Zeichen und darf höchstens 72 Byte lang sein.',
+                    'Du sendest Nachrichten zu schnell. Versuche es später erneut.',
+                    'Du kannst nur Freunden schreiben, die deine Anfrage angenommen haben.',
+                    'Du kannst nur Nachrichten von Freunden lesen, die deine Anfrage angenommen haben.',
+                    'Die Nachricht muss 1 bis 2000 Zeichen lang sein und einen gültigen Empfänger haben.',
+                    'Automatische Übersetzung ist nicht eingerichtet. Der Serveradministrator muss DEEPL_API_KEY festlegen.',
+                    'Automatische Übersetzung ist vorübergehend nicht verfügbar.',
+                    'Automatische Übersetzung ist für die ausgewählte Spielsprache nicht verfügbar.',
+                    'Offline. Dein gespeichertes Kontoprofil ist weiterhin lokal verfügbar.',
+                    'Gespeichertes Profil wird verwendet. Für Kontoänderungen muss der Dienst wieder erreichbar sein.',
+                    'Ein Kontodienstfehler ist aufgetreten.', 'Diese Nachricht konnte nicht gesendet werden.',
+                    'Dieser Chat konnte nicht geladen werden.', 'Freundschaftsanfrage konnte nicht gesendet werden.',
+                    'Freunde konnten nicht geladen werden.', 'Freundschaftsanfrage konnte nicht aktualisiert werden.',
+                    'Angemeldet als {name}', 'Freundschaftsanfrage an {name} gesendet.',
+                    'Du bist jetzt mit {name} befreundet.', 'Freundschaftsanfrage von {name} abgelehnt.',
+                    'Original: ', 'Du'
+                ],
+                pt: [
+                    'Conta', 'Mensagens', 'CONTA DO JOGADOR', 'Entre ou crie uma conta.', 'Entre na sua conta.',
+                    'Entre para usar amigos e mensagens.', 'NOME DE USUÁRIO', 'SENHA', '3–20 caracteres',
+                    'Pelo menos 8 caracteres', 'Entrar', 'Criar conta', 'Console de administração', 'Sair', 'Voltar',
+                    'AMIGOS E MENSAGENS', 'Entre para enviar mensagens aos amigos.', 'Adicionar amigo',
+                    'Solicitações recebidas', 'Solicitações enviadas', 'Amigos', 'Nome da conta', 'Adicionar',
+                    'Selecione um amigo', 'Remover', 'Escreva uma mensagem...', 'Escreva uma mensagem', 'Enviar',
+                    'Fechar', 'Aceitar', 'Recusar', 'Pendente', 'Nenhuma solicitação recebida.',
+                    'Nenhuma solicitação enviada.', 'Você ainda não tem amigos.', 'Nenhuma mensagem. Diga olá!',
+                    'Escolha um amigo para abrir a conversa.', 'Digite o nome da conta que deseja adicionar.',
+                    'Enviando solicitação de amizade...', 'Amigo removido.', 'Digite seu nome de usuário e senha.',
+                    'Criando sua conta...', 'Entrando...', 'Sua conta está pronta.', 'Você saiu da conta.',
+                    'Nome de usuário ou senha inválidos.', 'Esse nome de usuário já está em uso.',
+                    'O nome de usuário deve ter de 3 a 20 letras, números ou sublinhados.',
+                    'A senha deve ter pelo menos 8 caracteres e no máximo 72 bytes.',
+                    'Você está enviando mensagens rápido demais. Tente novamente em breve.',
+                    'Você só pode enviar mensagens a amigos que aceitaram sua solicitação.',
+                    'Você só pode ler mensagens de amigos que aceitaram sua solicitação.',
+                    'A mensagem deve ter de 1 a 2000 caracteres e um destinatário válido.',
+                    'A tradução automática não está configurada. O administrador do servidor deve definir DEEPL_API_KEY.',
+                    'A tradução automática está temporariamente indisponível.',
+                    'A tradução automática não está disponível para o idioma selecionado.',
+                    'Offline. Seu perfil salvo continua disponível localmente.',
+                    'Usando seu perfil salvo. Atualizações da conta exigem conexão com o serviço.',
+                    'Ocorreu um erro no serviço de contas.', 'Não foi possível enviar esta mensagem.',
+                    'Não foi possível carregar esta conversa.', 'Não foi possível enviar a solicitação de amizade.',
+                    'Não foi possível carregar os amigos.', 'Não foi possível atualizar a solicitação de amizade.',
+                    'Conectado como {name}', 'Solicitação de amizade enviada para {name}.',
+                    'Agora você é amigo de {name}.', 'Solicitação de amizade de {name} recusada.',
+                    'Original: ', 'Você'
+                ],
+                ko: [
+                    '계정', '메시지', '플레이어 계정', '로그인하거나 계정을 만드세요.', '계정에 로그인하세요.',
+                    '친구와 메시지를 이용하려면 로그인하세요.', '사용자 이름', '비밀번호', '3~20자',
+                    '8자 이상', '로그인', '계정 만들기', '관리자 콘솔', '로그아웃', '뒤로', '친구 및 메시지',
+                    '친구에게 메시지를 보내려면 로그인하세요.', '친구 추가', '받은 요청', '보낸 요청', '친구',
+                    '계정 사용자 이름', '추가', '친구 선택', '삭제', '메시지 입력...', '메시지 입력', '보내기',
+                    '닫기', '수락', '거절', '대기 중', '받은 요청이 없습니다.', '보낸 요청이 없습니다.',
+                    '아직 친구가 없습니다.', '메시지가 없습니다. 인사를 건네 보세요!', '대화를 열 친구를 선택하세요.',
+                    '추가할 계정의 사용자 이름을 입력하세요.', '친구 요청 보내는 중...', '친구를 삭제했습니다.',
+                    '사용자 이름과 비밀번호를 입력하세요.', '계정을 만드는 중...', '로그인 중...',
+                    '계정을 사용할 준비가 되었습니다.', '로그아웃했습니다.', '사용자 이름 또는 비밀번호가 올바르지 않습니다.',
+                    '이미 사용 중인 사용자 이름입니다.', '사용자 이름은 영문자, 숫자, 밑줄로 3~20자여야 합니다.',
+                    '비밀번호는 8자 이상, 72바이트 이하여야 합니다.', '메시지를 너무 자주 보내고 있습니다. 잠시 후 다시 시도하세요.',
+                    '요청을 수락한 친구에게만 메시지를 보낼 수 있습니다.',
+                    '요청을 수락한 친구의 메시지만 읽을 수 있습니다.',
+                    '메시지는 1~2000자여야 하며 유효한 수신자가 필요합니다.',
+                    '자동 번역이 설정되지 않았습니다. 서버 관리자가 DEEPL_API_KEY를 설정해야 합니다.',
+                    '자동 번역을 일시적으로 사용할 수 없습니다.', '선택한 게임 언어는 자동 번역을 지원하지 않습니다.',
+                    '오프라인입니다. 저장된 계정 프로필은 로컬에서 계속 사용할 수 있습니다.',
+                    '저장된 프로필을 사용 중입니다. 계정을 업데이트하려면 서비스에 다시 연결해야 합니다.',
+                    '계정 서비스 오류가 발생했습니다.', '메시지를 보내지 못했습니다.', '대화를 불러오지 못했습니다.',
+                    '친구 요청을 보내지 못했습니다.', '친구 목록을 불러오지 못했습니다.',
+                    '친구 요청을 업데이트하지 못했습니다.', '{name}(으)로 로그인됨',
+                    '{name}님에게 친구 요청을 보냈습니다.', '{name}님과 이제 친구입니다.',
+                    '{name}님의 친구 요청을 거절했습니다.', '원문: ', '나'
+                ]
+            };
+            const ACCOUNT_UI_TRANSLATION_MAPS = {};
+            for (const [targetLanguage, translations] of Object.entries(ACCOUNT_UI_TRANSLATIONS)) {
+                if (translations.length !== ACCOUNT_UI_TRANSLATION_KEYS.length) {
+                    console.error(`Built-in account translations are misaligned for ${targetLanguage}.`);
+                    continue;
+                }
+                ACCOUNT_UI_TRANSLATION_MAPS[targetLanguage] = Object.fromEntries(
+                    ACCOUNT_UI_TRANSLATION_KEYS.map((key, index) => [key, translations[index]])
+                );
+            }
+            function getBuiltInAccountUiTranslation(targetLanguage, source) {
+                const dictionary = ACCOUNT_UI_TRANSLATION_MAPS[targetLanguage];
+                if (!dictionary) return undefined;
+                if (Object.prototype.hasOwnProperty.call(dictionary, source)) return dictionary[source];
+                const dynamicTemplates = [
+                    [/^Signed in as (.+)$/, 'Signed in as {name}'],
+                    [/^Friend request sent to (.+)\.$/, 'Friend request sent to {name}.'],
+                    [/^You are now friends with (.+)\.$/, 'You are now friends with {name}.'],
+                    [/^Friend request from (.+) declined\.$/, 'Friend request from {name} declined.']
+                ];
+                for (const [pattern, template] of dynamicTemplates) {
+                    const match = source.match(pattern);
+                    if (match) return dictionary[template].replace('{name}', match[1]);
+                }
+                return undefined;
+            }
+            function cacheBuiltInAccountUiTranslations(targetLanguage, texts = []) {
+                const dictionary = ACCOUNT_UI_TRANSLATION_MAPS[targetLanguage];
+                if (!dictionary) return;
+                for (const [source, translated] of Object.entries(dictionary)) {
+                    uiTranslationCache.set(`${targetLanguage}\u0000${source}`, translated);
+                }
+                for (const source of texts) {
+                    const translated = getBuiltInAccountUiTranslation(targetLanguage, source);
+                    if (translated !== undefined) {
+                        uiTranslationCache.set(`${targetLanguage}\u0000${source}`, translated);
+                    }
+                }
+            }
             const appliedUiTextTranslations = new Map();
             const appliedUiAttributeTranslations = new Map();
             let dynamicUiTranslationGeneration = 0;
+            let accountUiTranslationGeneration = 0;
             const buttonIconObserver = new MutationObserver(records => {
                 for (const record of records) {
                     if (record.target instanceof Element && record.target.matches('button')) {
@@ -7648,6 +7989,23 @@
             let heartbeatGain = null;
             let heartbeatOsc = null;
             let heartbeatInterval = null;
+            let lobbyMusicBufferPromise = null;
+            let lobbyMusicBuffer = null;
+            let lobbyMusicMasterGain = null;
+            let lobbyMusicGeneration = 0;
+            let lobbyMusicRequested = false;
+            let lobbyMusicStartingGeneration = -1;
+            let lobbyMusicScheduledSources = new Set();
+            const LOBBY_MUSIC_CROSSFADE_SECONDS = 3.5;
+            let gameMusicBufferPromise = null;
+            let gameMusicBuffer = null;
+            let gameMusicMasterGain = null;
+            let gameMusicAnalyser = null;
+            let gameMusicFrequencyData = null;
+            let gameMusicSource = null;
+            let gameMusicGeneration = 0;
+            let gameMusicRequested = false;
+            let gameMusicGlowLevel = 0;
 
             let touchDeathActive = false;
             let touchDeathTimer = 0;
@@ -8112,6 +8470,26 @@
                 appliedUiAttributeTranslations.clear();
             }
 
+            function applyCachedStaticUiTranslations(textNodes, attributes, targetLanguage) {
+                for (const [node, source] of textNodes) {
+                    if ((node.nodeValue || '').trim() !== source.text) continue;
+                    const translated = uiTranslationCache.get(`${targetLanguage}\u0000${source.text}`);
+                    if (translated !== undefined) {
+                        const value = `${source.leading}${translated}${source.trailing}`;
+                        node.nodeValue = value;
+                        appliedUiTextTranslations.set(node, value);
+                    }
+                }
+                for (const [key, source] of attributes) {
+                    if (source.element.getAttribute(source.attribute) !== source.original) continue;
+                    const translated = uiTranslationCache.get(`${targetLanguage}\u0000${source.text}`);
+                    if (translated !== undefined) {
+                        source.element.setAttribute(source.attribute, translated);
+                        appliedUiAttributeTranslations.set(key, translated);
+                    }
+                }
+            }
+
             async function translateMissingStaticUiText(targetLanguage) {
                 const generation = ++uiTranslationGeneration;
                 if (targetLanguage === 'en') {
@@ -8125,12 +8503,16 @@
                 const attributes = [...staticUiAttributeSources.entries()].filter(([, source]) =>
                     source.element.isConnected && source.element.getAttribute(source.attribute) === source.original
                 );
-                const uniqueTexts = [...new Set([
+                const candidateTexts = [...new Set([
                     ...textNodes.map(([, source]) => source.text),
                     ...attributes.map(([, source]) => source.text)
-                ])].filter(text => !uiTranslationCache.has(`${targetLanguage}\u0000${text}`));
+                ])];
+                cacheBuiltInAccountUiTranslations(targetLanguage, candidateTexts);
+                const uniqueTexts = candidateTexts
+                    .filter(text => !uiTranslationCache.has(`${targetLanguage}\u0000${text}`));
 
                 if (!uniqueTexts.length) {
+                    applyCachedStaticUiTranslations(textNodes, attributes, targetLanguage);
                     uiTranslationStatus.textContent = '';
                     return;
                 }
@@ -8168,26 +8550,11 @@
                     }
 
                     if (generation !== uiTranslationGeneration) return;
-                    for (const [node, source] of textNodes) {
-                        if ((node.nodeValue || '').trim() !== source.text) continue;
-                        const translated = uiTranslationCache.get(`${targetLanguage}\u0000${source.text}`);
-                        if (translated) {
-                            const value = `${source.leading}${translated}${source.trailing}`;
-                            node.nodeValue = value;
-                            appliedUiTextTranslations.set(node, value);
-                        }
-                    }
-                    for (const [key, source] of attributes) {
-                        if (source.element.getAttribute(source.attribute) !== source.original) continue;
-                        const translated = uiTranslationCache.get(`${targetLanguage}\u0000${source.text}`);
-                        if (translated) {
-                            source.element.setAttribute(source.attribute, translated);
-                            appliedUiAttributeTranslations.set(key, translated);
-                        }
-                    }
+                    applyCachedStaticUiTranslations(textNodes, attributes, targetLanguage);
                     uiTranslationStatus.textContent = 'Missing interface text translated.';
                 } catch (error) {
                     if (generation !== uiTranslationGeneration) return;
+                    applyCachedStaticUiTranslations(textNodes, attributes, targetLanguage);
                     uiTranslationStatus.textContent = error.message || 'Could not translate missing interface text.';
                 }
             }
@@ -8350,6 +8717,7 @@
                 renderOnlineLobbyStatus();
                 updateNetworkStatus();
                 void translateMissingStaticUiText(language);
+                void translateDynamicAccountUi(language);
                 void translateDynamicMessagesUi(language);
             }
 
@@ -8369,6 +8737,266 @@
                 heartbeatOsc.connect(heartbeatGain).connect(audioCtx.destination);
                 heartbeatOsc.start();
             }
+            function loadLobbyMusicBuffer() {
+                if (!lobbyMusicBufferPromise) {
+                    lobbyMusicBufferPromise = fetch('Lobby.mp3')
+                        .then(response => {
+                            if (!response.ok) {
+                                throw new Error(`Lobby music request failed (${response.status}).`);
+                            }
+                            return response.arrayBuffer();
+                        })
+                        .then(data => audioCtx.decodeAudioData(data))
+                        .then(buffer => {
+                            lobbyMusicBuffer = buffer;
+                            return buffer;
+                        })
+                        .catch(error => {
+                            lobbyMusicBufferPromise = null;
+                            throw error;
+                        });
+                }
+                return lobbyMusicBufferPromise;
+            }
+            function getLobbyMusicFadeCurve(fadeIn) {
+                const curve = new Float32Array(64);
+                for (let index = 0; index < curve.length; index++) {
+                    const progress = index / (curve.length - 1);
+                    curve[index] = fadeIn
+                        ? Math.sin(progress * Math.PI / 2)
+                        : Math.cos(progress * Math.PI / 2);
+                }
+                return curve;
+            }
+            const lobbyMusicFadeInCurve = getLobbyMusicFadeCurve(true);
+            const lobbyMusicFadeOutCurve = getLobbyMusicFadeCurve(false);
+            function updateLobbyMusicVolume() {
+                if (!audioCtx || !lobbyMusicMasterGain) return;
+                lobbyMusicMasterGain.gain.setTargetAtTime(
+                    0.45 * volHigh,
+                    audioCtx.currentTime,
+                    0.05
+                );
+                if (gameMusicMasterGain) {
+                    gameMusicMasterGain.gain.setTargetAtTime(
+                        gameMusicRequested ? 0.35 * volHigh : 0,
+                        audioCtx.currentTime,
+                        0.05
+                    );
+                }
+            }
+            function loadGameMusicBuffer() {
+                if (!gameMusicBufferPromise) {
+                    gameMusicBufferPromise = fetch('Rotting_Chimes_FULL_SONG_musicgpt.mp3')
+                        .then(response => {
+                            if (!response.ok) {
+                                throw new Error(`Gameplay music request failed (${response.status}).`);
+                            }
+                            return response.arrayBuffer();
+                        })
+                        .then(data => audioCtx.decodeAudioData(data))
+                        .then(buffer => {
+                            gameMusicBuffer = buffer;
+                            return buffer;
+                        })
+                        .catch(error => {
+                            gameMusicBufferPromise = null;
+                            throw error;
+                        });
+                }
+                return gameMusicBufferPromise;
+            }
+            async function startGameMusic() {
+                stopGameMusic();
+                if (onlineMode && onlineMatchType !== 'team') return;
+                gameMusicRequested = true;
+                const generation = ++gameMusicGeneration;
+                try {
+                    initAudio();
+                    await audioCtx.resume();
+                    const buffer = await loadGameMusicBuffer();
+                    if (!gameMusicRequested || generation !== gameMusicGeneration
+                        || audioCtx.state !== 'running') return;
+                    if (!gameMusicAnalyser) {
+                        gameMusicMasterGain = audioCtx.createGain();
+                        gameMusicAnalyser = audioCtx.createAnalyser();
+                        gameMusicAnalyser.fftSize = 512;
+                        gameMusicFrequencyData = new Uint8Array(gameMusicAnalyser.frequencyBinCount);
+                        gameMusicMasterGain.connect(gameMusicAnalyser).connect(audioCtx.destination);
+                    }
+                    const source = audioCtx.createBufferSource();
+                    source.buffer = buffer;
+                    source.loop = true;
+                    source.connect(gameMusicMasterGain);
+                    gameMusicMasterGain.gain.cancelScheduledValues(audioCtx.currentTime);
+                    gameMusicMasterGain.gain.setValueAtTime(0, audioCtx.currentTime);
+                    gameMusicMasterGain.gain.linearRampToValueAtTime(
+                        0.35 * volHigh,
+                        audioCtx.currentTime + 0.8
+                    );
+                    source.onended = () => {
+                        if (gameMusicSource === source) gameMusicSource = null;
+                    };
+                    gameMusicSource = source;
+                    source.start(audioCtx.currentTime + 0.05);
+                } catch (error) {
+                    if (generation === gameMusicGeneration) {
+                        gameMusicRequested = false;
+                        console.error('Unable to play gameplay music:', error);
+                    }
+                }
+            }
+            function stopGameMusic(immediate = false) {
+                gameMusicRequested = false;
+                gameMusicGeneration++;
+                if (!audioCtx || !gameMusicMasterGain) return;
+                const now = audioCtx.currentTime;
+                const gain = gameMusicMasterGain.gain;
+                if (immediate) {
+                    gain.cancelScheduledValues(now);
+                    gain.setValueAtTime(0, now);
+                    if (gameMusicSource) {
+                        gameMusicSource.stop(now);
+                        gameMusicSource = null;
+                    }
+                    return;
+                }
+                const stopAt = now + 0.35;
+                if (typeof gain.cancelAndHoldAtTime === 'function') gain.cancelAndHoldAtTime(now);
+                else {
+                    gain.cancelScheduledValues(now);
+                    gain.setValueAtTime(gain.value, now);
+                }
+                gain.linearRampToValueAtTime(0, stopAt);
+                if (gameMusicSource) {
+                    gameMusicSource.stop(stopAt);
+                    gameMusicSource = null;
+                }
+            }
+            function getGameMusicGlowLevel() {
+                if (!gameMusicRequested || !gameMusicAnalyser) {
+                    gameMusicGlowLevel *= 0.9;
+                    return gameMusicGlowLevel;
+                }
+                if (!gameMusicFrequencyData) return gameMusicGlowLevel;
+                gameMusicAnalyser.getByteFrequencyData(gameMusicFrequencyData);
+                let total = 0;
+                const count = Math.min(42, gameMusicFrequencyData.length);
+                for (let index = 0; index < count; index++) total += gameMusicFrequencyData[index];
+                const currentLevel = count ? total / (count * 255) : 0;
+                gameMusicGlowLevel += (currentLevel - gameMusicGlowLevel) * 0.22;
+                return gameMusicGlowLevel;
+            }
+            function scheduleLobbyMusicSource(generation, startAt, loopInterval, fadeDuration) {
+                if (!lobbyMusicRequested || generation !== lobbyMusicGeneration
+                    || !audioCtx || audioCtx.state !== 'running' || !lobbyMusicBuffer) return;
+                const source = audioCtx.createBufferSource();
+                const envelope = audioCtx.createGain();
+                const endAt = startAt + lobbyMusicBuffer.duration;
+                source.buffer = lobbyMusicBuffer;
+                envelope.gain.setValueAtTime(0, startAt);
+                envelope.gain.setValueCurveAtTime(lobbyMusicFadeInCurve, startAt, fadeDuration);
+                envelope.gain.setValueCurveAtTime(
+                    lobbyMusicFadeOutCurve,
+                    endAt - fadeDuration,
+                    fadeDuration
+                );
+                source.connect(envelope);
+                envelope.connect(lobbyMusicMasterGain);
+                const scheduledSource = { source, envelope };
+                lobbyMusicScheduledSources.add(scheduledSource);
+                source.onended = () => {
+                    lobbyMusicScheduledSources.delete(scheduledSource);
+                    scheduleLobbyMusicSource(
+                        generation,
+                        startAt + loopInterval * 2,
+                        loopInterval,
+                        fadeDuration
+                    );
+                };
+                source.start(startAt);
+            }
+            async function startLobbyMusicPlayback(generation) {
+                if (lobbyMusicStartingGeneration === generation || !lobbyMusicRequested) return;
+                lobbyMusicStartingGeneration = generation;
+                try {
+                    initAudio();
+                    await audioCtx.resume();
+                    if (!lobbyMusicRequested || generation !== lobbyMusicGeneration
+                        || audioCtx.state !== 'running') return;
+                    const buffer = await loadLobbyMusicBuffer();
+                    if (!lobbyMusicRequested || generation !== lobbyMusicGeneration
+                        || audioCtx.state !== 'running') return;
+                    if (!lobbyMusicMasterGain) {
+                        lobbyMusicMasterGain = audioCtx.createGain();
+                        lobbyMusicMasterGain.connect(audioCtx.destination);
+                    }
+                    lobbyMusicMasterGain.gain.setValueAtTime(
+                        0.45 * volHigh,
+                        audioCtx.currentTime
+                    );
+                    const fadeDuration = Math.min(
+                        LOBBY_MUSIC_CROSSFADE_SECONDS,
+                        buffer.duration * 0.2
+                    );
+                    const loopInterval = buffer.duration - fadeDuration;
+                    const firstStartAt = audioCtx.currentTime + 0.05;
+                    scheduleLobbyMusicSource(generation, firstStartAt, loopInterval, fadeDuration);
+                    scheduleLobbyMusicSource(
+                        generation,
+                        firstStartAt + loopInterval,
+                        loopInterval,
+                        fadeDuration
+                    );
+                } catch (error) {
+                    if (audioCtx && audioCtx.state !== 'suspended') {
+                        console.error('Unable to play lobby music:', error);
+                    }
+                } finally {
+                    if (lobbyMusicStartingGeneration === generation) {
+                        lobbyMusicStartingGeneration = -1;
+                    }
+                }
+            }
+            function startLobbyMusic() {
+                if (lobbyMusicRequested) return;
+                lobbyMusicRequested = true;
+                lobbyMusicGeneration++;
+                void startLobbyMusicPlayback(lobbyMusicGeneration);
+            }
+            function resumeLobbyMusicAfterGesture() {
+                if (!lobbyMusicRequested || !audioCtx || audioCtx.state === 'running') return;
+                const generation = lobbyMusicGeneration;
+                audioCtx.resume()
+                    .then(() => startLobbyMusicPlayback(generation))
+                    .catch(error => console.error('Unable to resume lobby music:', error));
+            }
+            function stopLobbyMusic() {
+                if (!lobbyMusicRequested) return;
+                lobbyMusicRequested = false;
+                lobbyMusicGeneration++;
+                if (!audioCtx) return;
+                const now = audioCtx.currentTime;
+                const stopAt = now + 0.25;
+                for (const scheduledSource of lobbyMusicScheduledSources) {
+                    scheduledSource.source.onended = null;
+                    if (typeof scheduledSource.envelope.gain.cancelAndHoldAtTime === 'function') {
+                        scheduledSource.envelope.gain.cancelAndHoldAtTime(now);
+                    } else {
+                        scheduledSource.envelope.gain.cancelScheduledValues(now);
+                        scheduledSource.envelope.gain.setValueAtTime(
+                            scheduledSource.envelope.gain.value,
+                            now
+                        );
+                    }
+                    scheduledSource.envelope.gain.linearRampToValueAtTime(0, stopAt);
+                    scheduledSource.source.stop(stopAt);
+                }
+                lobbyMusicScheduledSources.clear();
+            }
+            document.addEventListener('pointerdown', resumeLobbyMusicAfterGesture, true);
+            document.addEventListener('keydown', resumeLobbyMusicAfterGesture, true);
+            startLobbyMusic();
             function startTrebleFadeIn() {
                 if (!audioCtx) return;
                 const now = audioCtx.currentTime;
@@ -8693,6 +9321,7 @@
             });
             volHighSlider.addEventListener('input', () => {
                 volHigh = parseFloat(volHighSlider.value);
+                updateLobbyMusicVolume();
                 saveSettings();
             });
             graphicsQualitySlider.addEventListener('input', () => {
@@ -9586,7 +10215,7 @@
                         sniper.syncDuration = TEAM_SNIPER_INTERPOLATION_MS;
                     }
                     Object.assign(sniper, {
-                        radius: state.radius * minDimension,
+                        radius: state.radius,
                         hp: state.hp,
                         maxHp: state.maxHp,
                         vx: state.vx * canvas.width,
@@ -9627,7 +10256,6 @@
             function sendTeamSniperState(timestamp) {
                 if (!isTeamWorldAuthority() || timestamp - lastTeamSniperSyncAt < TEAM_SNIPER_SYNC_INTERVAL_MS
                     || !canvas.width || !canvas.height) return;
-                const minDimension = Math.min(canvas.width, canvas.height);
                 const snipers = [];
                 for (const [type, sniperSet] of Object.entries(TEAM_SNIPER_ARRAYS_BY_TYPE)) {
                     for (const sniper of sniperSet) {
@@ -9637,7 +10265,7 @@
                             type,
                             x: sniper.x / canvas.width,
                             y: sniper.y / canvas.height,
-                            radius: sniper.radius / minDimension,
+                            radius: sniper.radius,
                             hp: sniper.hp,
                             maxHp: sniper.maxHp,
                             vx: (sniper.vx || 0) / canvas.width,
@@ -9769,6 +10397,11 @@
             function isOfflineForOnlinePlay() {
                 return !navigator.onLine && !isLocalGameHost(window.location.hostname);
             }
+
+            function updateAccountButtonNetworkState() {
+                btnMenuAccount.classList.toggle('offline', !navigator.onLine);
+            }
+            updateAccountButtonNetworkState();
 
             function renderOnlineLobbyStatus() {
                 if (!onlineLobbyStatus) return;
@@ -9964,6 +10597,7 @@
                     return;
                 }
                 if (message.type === 'match-found') {
+                    stopLobbyMusic();
                     clearOnlineConnectionTimeout();
                     clearMatchmakingTimers();
                     playMatchFoundSound();
@@ -10499,6 +11133,7 @@
 
             function showMenu() {
                 leaveOnlineRoom();
+                stopGameMusic();
                 clearBattleResultNotification();
                 messagesOverlay.classList.add('hidden');
                 messagesOverlay.setAttribute('aria-hidden', 'true');
@@ -10545,7 +11180,7 @@
                 dead = false;
                 updateSoloAdminVisibility();
                 updateCursorVisibility();
-                if (audioCtx) audioCtx.suspend();
+                startLobbyMusic();
                 mainMenuIndex = 0;
                 updateMenuFocus();
                 updateSettingsButtonsVisibility();
@@ -10566,6 +11201,7 @@
                 if (!running && !dead) {
                     menu.classList.remove('hidden');
                     animateMenuSceneEntry(menu);
+                    startLobbyMusic();
                 }
             }
             function animateMenuSceneEntry(screen) {
@@ -10770,12 +11406,14 @@
                 btnOnlineMode.focus({ preventScroll: true });
             });
             window.addEventListener('offline', () => {
+                updateAccountButtonNetworkState();
                 if (!isLocalGameHost(window.location.hostname)) {
                     showOnlineNotification('noInternet');
                     if (!onlineLobbyOverlay.classList.contains('hidden')) setOnlineLobbyStatus('noInternet');
                 }
             });
             window.addEventListener('online', () => {
+                updateAccountButtonNetworkState();
                 if (onlineStatus.key === 'noInternet' && !onlineLobbyOverlay.classList.contains('hidden') && navigator.onLine) {
                     setOnlineLobbyStatus('');
                 }
@@ -11143,7 +11781,48 @@
             }
 
             function setAccountStatus(message) {
+                accountStatus.dataset.uiSource = message;
                 accountStatus.textContent = message;
+                void translateDynamicAccountUi(language);
+            }
+
+            async function translateDynamicAccountUi(targetLanguage) {
+                const generation = ++accountUiTranslationGeneration;
+                const entries = [accountStatus, accountWelcome]
+                    .filter(element => element.dataset.uiSource)
+                    .map(element => ({ element, source: element.dataset.uiSource }));
+                for (const { element, source } of entries) element.textContent = source;
+                if (targetLanguage === 'en') return;
+
+                cacheBuiltInAccountUiTranslations(targetLanguage, entries.map(entry => entry.source));
+                const uniqueTexts = [...new Set(entries.map(entry => entry.source))]
+                    .filter(text => !uiTranslationCache.has(`${targetLanguage}\u0000${text}`));
+                try {
+                    if (uniqueTexts.length) {
+                        const result = await accountApiRequest('/api/translate-ui', 'POST', {
+                            language: targetLanguage,
+                            texts: uniqueTexts
+                        });
+                        if (!Array.isArray(result.translations)
+                            || result.translations.length !== uniqueTexts.length
+                            || result.translations.some(text => typeof text !== 'string')) {
+                            throw new Error('The translation service returned an invalid response.');
+                        }
+                        uniqueTexts.forEach((text, index) => {
+                            uiTranslationCache.set(`${targetLanguage}\u0000${text}`, result.translations[index]);
+                        });
+                    }
+
+                    if (generation !== accountUiTranslationGeneration || targetLanguage !== language) return;
+                    for (const { element, source } of entries) {
+                        if (!element.isConnected || element.dataset.uiSource !== source) continue;
+                        const translated = uiTranslationCache.get(`${targetLanguage}\u0000${source}`);
+                        if (translated !== undefined) element.textContent = translated;
+                    }
+                } catch (error) {
+                    if (generation !== accountUiTranslationGeneration) return;
+                    console.warn('Could not translate account status text.', error);
+                }
             }
 
             function stopAdminAccessConfetti() {
@@ -11322,10 +12001,13 @@
                 updateSoloAdminVisibility();
 
                 if (currentAccount) {
-                    accountWelcome.textContent = `Signed in as ${currentAccount.username}`;
+                    accountWelcome.dataset.uiSource = `Signed in as ${currentAccount.username}`;
+                    accountWelcome.textContent = accountWelcome.dataset.uiSource;
+                    void translateDynamicAccountUi(language);
                     setAccountStatus('Your account is ready.');
                 } else {
                     accountWelcome.textContent = '';
+                    delete accountWelcome.dataset.uiSource;
                 }
             }
 
@@ -11406,7 +12088,14 @@
             }
 
             function setMessagesStatus(message) {
+                if (!message) {
+                    messagesStatus.textContent = '';
+                    delete messagesStatus.dataset.uiSource;
+                    return;
+                }
+                messagesStatus.dataset.uiSource = message;
                 messagesStatus.textContent = message;
+                void translateDynamicMessagesUi(language);
             }
 
             function stopMessagePolling() {
@@ -11449,6 +12138,7 @@
                 }
 
                 for (const { element, source } of entries) element.textContent = source;
+                cacheBuiltInAccountUiTranslations(targetLanguage, entries.map(entry => entry.source));
                 const uniqueTexts = [...new Set(entries.map(entry => entry.source))]
                     .filter(text => !uiTranslationCache.has(`${targetLanguage}\u0000${text}`));
 
@@ -11479,7 +12169,8 @@
                     if (generation !== dynamicUiTranslationGeneration) return;
                     if (error.status === 401) handleAccountSessionFailure(error);
                     else if (!messagesOverlay.classList.contains('hidden')) {
-                        setMessagesStatus(error.message || 'Dynamic interface translation is unavailable.');
+                        messagesStatus.textContent = error.message || 'Dynamic interface translation is unavailable.';
+                        delete messagesStatus.dataset.uiSource;
                     }
                 }
             }
@@ -12284,6 +12975,8 @@
                 applyLanguage();
             }
             function startGame(savedRun = null) {
+                stopLobbyMusic();
+                void startGameMusic();
                 resetGameState();
                 if (savedRun) restoreGameState(savedRun);
                 else mobileMode = lastInputMethod === 'touch';
@@ -14132,6 +14825,7 @@
             function triggerDeathFade() {
                 if (deathTriggered) return;
                 spawnDeathOrbDrops();
+                stopGameMusic(true);
                 deathTriggered = true;
                 dead = true;
                 running = false;
@@ -14162,6 +14856,7 @@
             function triggerDeathImmediate() {
                 if (deathTriggered) return;
                 spawnDeathOrbDrops();
+                stopGameMusic(true);
                 deathTriggered = true;
                 dead = true;
                 running = false;
@@ -14243,6 +14938,28 @@
                     ctx.stroke();
                 }
                 ctx.restore();
+                const musicLevel = getGameMusicGlowLevel();
+                if (musicLevel > 0.005) {
+                    ctx.save();
+                    ctx.globalCompositeOperation = 'screen';
+                    const glowStrength = 0.035 + musicLevel * 0.16;
+                    const glowRadius = Math.max(canvas.width, canvas.height) * 0.46;
+                    for (const glow of [
+                        { x: canvas.width * 0.2, y: canvas.height * 0.22, color: '65, 34, 112' },
+                        { x: canvas.width * 0.82, y: canvas.height * 0.72, color: '18, 83, 111' },
+                        { x: canvas.width * 0.78, y: canvas.height * 0.18, color: '105, 47, 76' }
+                    ]) {
+                        const gradient = ctx.createRadialGradient(
+                            glow.x, glow.y, 0,
+                            glow.x, glow.y, glowRadius
+                        );
+                        gradient.addColorStop(0, `rgba(${glow.color}, ${glowStrength})`);
+                        gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                        ctx.fillStyle = gradient;
+                        ctx.fillRect(0, 0, canvas.width, canvas.height);
+                    }
+                    ctx.restore();
+                }
             }
 
             function fireWhitePlayerBullet(targetX, targetY) {
@@ -14251,7 +14968,7 @@
                 let mobileAimAssistTarget = null;
                 let mobileAimAssist = false;
                 if (ownerAimAssist && (isOwnerSoloSession() || isTeamAdminSession())) {
-                    const target = getNearestSoloSniper(player.x, player.y);
+                    const target = getNearestSoloSniper(targetX, targetY);
                     if (target) {
                         targetX = target.x;
                         targetY = target.y;

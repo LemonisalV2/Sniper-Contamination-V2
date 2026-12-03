@@ -96,7 +96,7 @@ If an asset is missing, the game still runs. The affected effect or sound is sim
 
 For an installed Windows app, create `%APPDATA%\Sniper Contamination\account.env` with `DATABASE_URL`, `MULTIPLAYER_TOKEN_SECRET`, and `DEEPL_API_KEY` entries. Add `DEEPL_API_URL` only when you need to override the endpoint selected from the key suffix. The app reads this per-user file before starting its local server; it is not included in the installer. Use the same multiplayer token secret configured on the Cloudflare Worker. Do not share or package this file.
 
-The friends and messages features require signed-in accounts and PostgreSQL. Their tables are created automatically when first used, so the database account needs permission to create tables and indexes. Friend requests must be accepted before direct messages are allowed. Incoming messages and interface fallback strings are sent to DeepL for translation; the original message remains available in the conversation.
+The friends and messages features require signed-in accounts and PostgreSQL. Their tables are created automatically when first used, so the database account needs permission to create tables and indexes. Friend requests must be accepted before direct messages are allowed. The account and messaging interface includes bundled translations for Chinese, Spanish, Italian, French, Russian, Japanese, German, Portuguese, and Korean, with English as the default. Translating incoming message text and other interface strings in additional languages requires `DEEPL_API_KEY`; the original message remains available in the conversation.
 
 Example (macOS / Linux):
 
