@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const http = require('node:http');
@@ -149,7 +149,10 @@ function startServer() {
         ...process.env,
         ELECTRON_RUN_AS_NODE: '1',
         NODE_PATH: app.isPackaged
-          ? path.join(process.resourcesPath, 'app.asar.unpacked', 'node_modules')
+          ? [
+            path.join(process.resourcesPath, 'app.asar.unpacked', 'node_modules'),
+            path.join(process.resourcesPath, 'app.asar', 'node_modules')
+          ].join(path.delimiter)
           : path.join(__dirname, 'node_modules'),
         HOST: '0.0.0.0',
         PORT: String(port)
@@ -240,8 +243,11 @@ ipcMain.on('quit-app', () => {
 app.whenReady()
   .then(createWindow)
   .catch(error => {
-    // Fix: Updated error logging casing to match new brand name
     console.error('Failed to launch Sniper Contamination:', error);
+    dialog.showErrorBox(
+      'Sniper Contamination could not start',
+      `${error.message || 'The game server did not start.'}\n\nCheck the app account configuration and try again.`
+    );
     app.quit();
   });
 
