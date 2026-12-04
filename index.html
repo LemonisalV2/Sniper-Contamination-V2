@@ -7940,6 +7940,7 @@
             const deathOrbImage = new Image();
             deathOrbImage.src = 'Glowing%20Green%20Energy%20Orb.png';
             const ORB_GRAVITY = 4000;
+            const DEATH_ORB_MAGNET_SPEED = 1000;
             const SNIPER_SPAWN_INTERVALS = {
                 green: 10,
                 red: 20,
@@ -7960,6 +7961,7 @@
             let deathOrbDropsCreated = false;
             let deathOrbCount = 0;
             let deathOrbMagnifyAt = null;
+            let deathOrbCollectionScheduled = false;
             const bullets = [];
             let greenSpawnTimer = 0;
             let redSpawnTimer = 0;
@@ -7997,15 +7999,23 @@
             let lobbyMusicStartingGeneration = -1;
             let lobbyMusicScheduledSources = new Set();
             const LOBBY_MUSIC_CROSSFADE_SECONDS = 3.5;
+            const GAME_MUSIC_CROSSFADE_SECONDS = 3.5;
+            const GAME_MUSIC_CLUB_LIGHTS = [
+                { x: 0.08, y: -0.04, color: '156, 42, 116', band: 'bass', phase: 0 },
+                { x: 0.92, y: -0.04, color: '34, 157, 184', band: 'mid', phase: 2.2 },
+                { x: 0.5, y: 1.04, color: '91, 56, 184', band: 'high', phase: 4.3 }
+            ];
             let gameMusicBufferPromise = null;
             let gameMusicBuffer = null;
             let gameMusicMasterGain = null;
             let gameMusicAnalyser = null;
             let gameMusicFrequencyData = null;
-            let gameMusicSource = null;
+            let gameMusicScheduledSources = new Set();
             let gameMusicGeneration = 0;
             let gameMusicRequested = false;
-            let gameMusicGlowLevel = 0;
+            const gameMusicLightLevels = { bass: 0, mid: 0, high: 0, pulse: 0 };
+            let gameMusicPreviousBass = 0;
+            let gameMusicLastAnalysisAt = 0;
 
             let touchDeathActive = false;
             let touchDeathTimer = 0;
@@ -8785,6 +8795,35 @@
                     );
                 }
             }
+            function scheduleGameMusicSource(generation, startAt, loopInterval, fadeDuration) {
+                if (!gameMusicRequested || generation !== gameMusicGeneration
+                    || !audioCtx || !gameMusicBuffer || !gameMusicMasterGain) return;
+                const source = audioCtx.createBufferSource();
+                const envelope = audioCtx.createGain();
+                const endAt = startAt + gameMusicBuffer.duration;
+                source.buffer = gameMusicBuffer;
+                envelope.gain.setValueAtTime(0, startAt);
+                envelope.gain.setValueCurveAtTime(lobbyMusicFadeInCurve, startAt, fadeDuration);
+                envelope.gain.setValueCurveAtTime(
+                    lobbyMusicFadeOutCurve,
+                    endAt - fadeDuration,
+                    fadeDuration
+                );
+                source.connect(envelope);
+                envelope.connect(gameMusicMasterGain);
+                const scheduledSource = { source, envelope };
+                gameMusicScheduledSources.add(scheduledSource);
+                source.onended = () => {
+                    gameMusicScheduledSources.delete(scheduledSource);
+                    scheduleGameMusicSource(
+                        generation,
+                        startAt + loopInterval * 2,
+                        loopInterval,
+                        fadeDuration
+                    );
+                };
+                source.start(startAt);
+            }
             function loadGameMusicBuffer() {
                 if (!gameMusicBufferPromise) {
                     gameMusicBufferPromise = fetch('Rotting_Chimes_FULL_SONG_musicgpt.mp3')
@@ -8810,13 +8849,18 @@
                 stopGameMusic();
                 if (onlineMode && onlineMatchType !== 'team') return;
                 gameMusicRequested = true;
+                gameMusicLightLevels.bass = 0;
+                gameMusicLightLevels.mid = 0;
+                gameMusicLightLevels.high = 0;
+                gameMusicLightLevels.pulse = 0;
+                gameMusicPreviousBass = 0;
+                gameMusicLastAnalysisAt = 0;
                 const generation = ++gameMusicGeneration;
                 try {
                     initAudio();
                     await audioCtx.resume();
                     const buffer = await loadGameMusicBuffer();
-                    if (!gameMusicRequested || generation !== gameMusicGeneration
-                        || audioCtx.state !== 'running') return;
+                    if (!gameMusicRequested || generation !== gameMusicGeneration) return;
                     if (!gameMusicAnalyser) {
                         gameMusicMasterGain = audioCtx.createGain();
                         gameMusicAnalyser = audioCtx.createAnalyser();
@@ -8824,21 +8868,25 @@
                         gameMusicFrequencyData = new Uint8Array(gameMusicAnalyser.frequencyBinCount);
                         gameMusicMasterGain.connect(gameMusicAnalyser).connect(audioCtx.destination);
                     }
-                    const source = audioCtx.createBufferSource();
-                    source.buffer = buffer;
-                    source.loop = true;
-                    source.connect(gameMusicMasterGain);
+                    if (!Number.isFinite(buffer.duration) || buffer.duration <= 0) {
+                        throw new Error('Gameplay music has an invalid duration.');
+                    }
+                    const fadeDuration = Math.min(GAME_MUSIC_CROSSFADE_SECONDS, buffer.duration * 0.2);
+                    const loopInterval = buffer.duration - fadeDuration;
                     gameMusicMasterGain.gain.cancelScheduledValues(audioCtx.currentTime);
                     gameMusicMasterGain.gain.setValueAtTime(0, audioCtx.currentTime);
                     gameMusicMasterGain.gain.linearRampToValueAtTime(
                         0.35 * volHigh,
                         audioCtx.currentTime + 0.8
                     );
-                    source.onended = () => {
-                        if (gameMusicSource === source) gameMusicSource = null;
-                    };
-                    gameMusicSource = source;
-                    source.start(audioCtx.currentTime + 0.05);
+                    const firstStartAt = audioCtx.currentTime + 0.05;
+                    scheduleGameMusicSource(generation, firstStartAt, loopInterval, fadeDuration);
+                    scheduleGameMusicSource(
+                        generation,
+                        firstStartAt + loopInterval,
+                        loopInterval,
+                        fadeDuration
+                    );
                 } catch (error) {
                     if (generation === gameMusicGeneration) {
                         gameMusicRequested = false;
@@ -8855,10 +8903,11 @@
                 if (immediate) {
                     gain.cancelScheduledValues(now);
                     gain.setValueAtTime(0, now);
-                    if (gameMusicSource) {
-                        gameMusicSource.stop(now);
-                        gameMusicSource = null;
+                    for (const scheduledSource of gameMusicScheduledSources) {
+                        scheduledSource.source.onended = null;
+                        scheduledSource.source.stop(now);
                     }
+                    gameMusicScheduledSources.clear();
                     return;
                 }
                 const stopAt = now + 0.35;
@@ -8868,24 +8917,108 @@
                     gain.setValueAtTime(gain.value, now);
                 }
                 gain.linearRampToValueAtTime(0, stopAt);
-                if (gameMusicSource) {
-                    gameMusicSource.stop(stopAt);
-                    gameMusicSource = null;
+                for (const scheduledSource of gameMusicScheduledSources) {
+                    scheduledSource.source.onended = null;
+                    scheduledSource.source.stop(stopAt);
                 }
+                gameMusicScheduledSources.clear();
             }
-            function getGameMusicGlowLevel() {
+            function getGameMusicLightLevels() {
                 if (!gameMusicRequested || !gameMusicAnalyser) {
-                    gameMusicGlowLevel *= 0.9;
-                    return gameMusicGlowLevel;
+                    const now = audioCtx ? audioCtx.currentTime : gameMusicLastAnalysisAt;
+                    const delta = gameMusicLastAnalysisAt > 0
+                        ? Math.max(0, Math.min(0.1, now - gameMusicLastAnalysisAt))
+                        : 1 / 60;
+                    const decay = Math.exp(-Math.max(1 / 60, delta) * 5);
+                    gameMusicLightLevels.bass *= decay;
+                    gameMusicLightLevels.mid *= decay;
+                    gameMusicLightLevels.high *= decay;
+                    gameMusicLightLevels.pulse *= decay;
+                    gameMusicLastAnalysisAt = now;
+                    return gameMusicLightLevels;
                 }
-                if (!gameMusicFrequencyData) return gameMusicGlowLevel;
+                if (!gameMusicFrequencyData) return gameMusicLightLevels;
                 gameMusicAnalyser.getByteFrequencyData(gameMusicFrequencyData);
-                let total = 0;
-                const count = Math.min(42, gameMusicFrequencyData.length);
-                for (let index = 0; index < count; index++) total += gameMusicFrequencyData[index];
-                const currentLevel = count ? total / (count * 255) : 0;
-                gameMusicGlowLevel += (currentLevel - gameMusicGlowLevel) * 0.22;
-                return gameMusicGlowLevel;
+                const now = audioCtx.currentTime;
+                const delta = gameMusicLastAnalysisAt > 0
+                    ? Math.max(0, Math.min(0.1, now - gameMusicLastAnalysisAt))
+                    : 1 / 60;
+                const averageBand = (firstBin, endBin) => {
+                    const end = Math.min(endBin, gameMusicFrequencyData.length);
+                    let total = 0;
+                    for (let index = firstBin; index < end; index++) total += gameMusicFrequencyData[index];
+                    return end > firstBin ? total / ((end - firstBin) * 255) : 0;
+                };
+                const bass = averageBand(1, 5);
+                const mid = averageBand(5, 24);
+                const high = averageBand(24, 80);
+                const bassRise = bass - gameMusicPreviousBass;
+                if (bass > 0.16 && bassRise > 0.025) {
+                    gameMusicLightLevels.pulse = Math.max(
+                        gameMusicLightLevels.pulse,
+                        Math.min(1, bassRise * 7 + bass * 0.3)
+                    );
+                }
+                gameMusicLightLevels.pulse *= Math.exp(-delta * 4);
+                gameMusicPreviousBass = bass;
+                const smoothBand = (key, target) => {
+                    const rate = target > gameMusicLightLevels[key] ? 12 : 4;
+                    const smoothing = 1 - Math.exp(-delta * rate);
+                    gameMusicLightLevels[key] += (target - gameMusicLightLevels[key]) * smoothing;
+                };
+                smoothBand('bass', bass);
+                smoothBand('mid', mid);
+                smoothBand('high', high);
+                gameMusicLastAnalysisAt = now;
+                return gameMusicLightLevels;
+            }
+            function drawGameMusicClubLights(levels) {
+                if (!gameMusicRequested || !audioCtx) return;
+                const width = canvas.width;
+                const height = canvas.height;
+                const longestSide = Math.max(width, height);
+                const time = audioCtx.currentTime;
+                const sweepRate = 0.42 + levels.mid * 0.7;
+                ctx.save();
+                ctx.globalCompositeOperation = 'screen';
+                for (const light of GAME_MUSIC_CLUB_LIGHTS) {
+                    const originX = width * light.x;
+                    const originY = height * light.y;
+                    const bandLevel = levels[light.band];
+                    const sweep = time * sweepRate + light.phase + levels.pulse * 0.45;
+                    const targetX = width * (0.5 + 0.36 * Math.sin(sweep));
+                    const targetY = height * (0.46 + 0.22 * Math.cos(sweep * 0.72 + light.phase));
+                    const intensity = 0.045 + bandLevel * 0.16 + levels.pulse * 0.14;
+                    const angle = Math.atan2(targetY - originY, targetX - originX);
+                    const spread = 0.19 + levels.high * 0.12;
+                    const beamLength = longestSide * 1.25;
+                    const leftX = originX + Math.cos(angle - spread) * beamLength;
+                    const leftY = originY + Math.sin(angle - spread) * beamLength;
+                    const rightX = originX + Math.cos(angle + spread) * beamLength;
+                    const rightY = originY + Math.sin(angle + spread) * beamLength;
+                    const beam = ctx.createLinearGradient(originX, originY, targetX, targetY);
+                    beam.addColorStop(0, `rgba(${light.color}, ${intensity * 0.02})`);
+                    beam.addColorStop(0.55, `rgba(${light.color}, ${intensity * 0.17})`);
+                    beam.addColorStop(1, `rgba(${light.color}, ${intensity * 0.04})`);
+                    ctx.fillStyle = beam;
+                    ctx.beginPath();
+                    ctx.moveTo(originX, originY);
+                    ctx.lineTo(leftX, leftY);
+                    ctx.lineTo(rightX, rightY);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    const hotspot = ctx.createRadialGradient(
+                        targetX, targetY, 0,
+                        targetX, targetY, longestSide * (0.24 + bandLevel * 0.08)
+                    );
+                    hotspot.addColorStop(0, `rgba(${light.color}, ${intensity * 0.52})`);
+                    hotspot.addColorStop(0.35, `rgba(${light.color}, ${intensity * 0.18})`);
+                    hotspot.addColorStop(1, `rgba(${light.color}, 0)`);
+                    ctx.fillStyle = hotspot;
+                    ctx.fillRect(0, 0, width, height);
+                }
+                ctx.restore();
             }
             function scheduleLobbyMusicSource(generation, startAt, loopInterval, fadeDuration) {
                 if (!lobbyMusicRequested || generation !== lobbyMusicGeneration
@@ -9275,6 +9408,7 @@
                 }
             }
             function playButtonHoverSound() {
+                if (paused && running && !dead) return;
                 initAudio();
                 if (!audioCtx) return;
                 if (audioCtx.state === 'suspended') audioCtx.resume();
@@ -9291,6 +9425,7 @@
                 osc.stop(now + 0.08);
             }
             function playButtonClickSound() {
+                if (paused && running && !dead) return;
                 initAudio();
                 if (!audioCtx) return;
                 if (audioCtx.state === 'suspended') audioCtx.resume();
@@ -13101,12 +13236,21 @@
                     progressText.textContent = (t.progress || LANG.en.progress).replace('{s}', seconds);
                     stopTreble();
                     stopHeartbeat();
+                    if (gameMusicRequested && audioCtx && audioCtx.state === 'running') {
+                        audioCtx.suspend().catch(error => {
+                            console.error('Unable to pause gameplay audio:', error);
+                        });
+                    }
                 } else {
                     pauseOverlay.classList.add('hidden');
                     pauseConfirmOverlay.classList.add('hidden');
                     pauseConfirmOverlay.setAttribute('aria-hidden', 'true');
                     pauseConfirmContent.classList.remove('exiting');
-                    if (audioCtx) audioCtx.resume();
+                    if (audioCtx && audioCtx.state === 'suspended') {
+                        audioCtx.resume().catch(error => {
+                            console.error('Unable to resume gameplay audio:', error);
+                        });
+                    }
                     if (oxygenLoss) {
                         startTrebleFadeIn();
                         startHeartbeat();
@@ -14681,6 +14825,7 @@
                 deathOrbDropsCreated = false;
                 deathOrbCount = 0;
                 deathOrbMagnifyAt = null;
+                deathOrbCollectionScheduled = false;
                 deathOrbReward.textContent = '';
                 deathOrbReward.classList.remove('show');
                 deathOrbCtx.clearRect(0, 0, deathOrbCanvas.width, deathOrbCanvas.height);
@@ -14703,6 +14848,24 @@
                 }
             }
 
+            function scheduleDeathOrbCollection(startAt, targetX, targetY, speed) {
+                let longestTravelSeconds = 0;
+                for (const orb of deathOrbDrops) {
+                    orb.collectStartX = orb.x;
+                    orb.collectStartY = orb.y;
+                    orb.collectDistance = Math.hypot(targetX - orb.x, targetY - orb.y);
+                    orb.collectDuration = orb.collectDistance / speed;
+                    longestTravelSeconds = Math.max(longestTravelSeconds, orb.collectDuration);
+                }
+
+                const arrivalAt = startAt + longestTravelSeconds * 1000;
+                for (const orb of deathOrbDrops) {
+                    orb.collectionStartAt = arrivalAt - orb.collectDuration * 1000;
+                    orb.collectionArrivalAt = arrivalAt;
+                }
+                deathOrbCollectionScheduled = true;
+            }
+
             function animateDeathOrbDrops(timestamp) {
                 if (!deathOrbDrops.length) {
                     deathOrbDropFrame = null;
@@ -14712,11 +14875,13 @@
                 const dt = Math.min(0.05, Math.max(0, (timestamp - (animateDeathOrbDrops.lastTime || timestamp)) / 1000));
                 animateDeathOrbDrops.lastTime = timestamp;
                 let moving = false;
-                const fadeDuration = 1.5;
-                const magnetRampDuration = 0.7;
                 const floor = deathOrbCanvas.height;
                 const targetX = Math.max(24, deathOrbCanvas.width - 24);
                 const targetY = 24;
+                if (!deathOrbCollectionScheduled && deathOrbMagnifyAt !== null
+                    && timestamp >= deathOrbMagnifyAt) {
+                    scheduleDeathOrbCollection(timestamp, targetX, targetY, DEATH_ORB_MAGNET_SPEED);
+                }
                 for (const orb of deathOrbDrops) {
                     orb.age += dt;
                     if (orb.age < 0) {
@@ -14768,22 +14933,23 @@
                         moving = true;
                         continue;
                     }
-                    if (!orb.collecting) {
-                        orb.collecting = true;
-                        orb.collectStartX = orb.x;
-                        orb.collectStartY = orb.y;
+                    if (timestamp < orb.collectionStartAt) {
+                        moving = true;
+                        continue;
                     }
-                    const progress = Math.min(1, animationElapsed / fadeDuration);
-                    const rampProgress = Math.min(1, animationElapsed / magnetRampDuration);
-                    const rampedPull = animationElapsed < magnetRampDuration
-                        ? magnetRampDuration * (rampProgress ** 3 - 0.5 * rampProgress ** 4)
-                        : magnetRampDuration * 0.5 + animationElapsed - magnetRampDuration;
-                    const pullProgress = Math.min(1, rampedPull / (fadeDuration - magnetRampDuration * 0.5));
-                    orb.x = orb.collectStartX + (targetX - orb.collectStartX) * pullProgress;
-                    orb.y = orb.collectStartY + (targetY - orb.collectStartY) * pullProgress;
-                    orb.scale = 0.85 * (1 - pullProgress);
-                    orb.opacity = 1 - progress;
-                    if (progress < 1) moving = true;
+                    const progress = orb.collectDuration > 0
+                        ? Math.min(1, Math.max(0,
+                            (timestamp - orb.collectionStartAt) / (orb.collectDuration * 1000)
+                        ))
+                        : 1;
+                    orb.x = orb.collectStartX + (targetX - orb.collectStartX) * progress;
+                    orb.y = orb.collectStartY + (targetY - orb.collectStartY) * progress;
+                    orb.scale = 0.85 * (1 - progress * 0.75);
+                    orb.opacity = Math.max(0, 1 - Math.max(
+                        0,
+                        (timestamp - orb.collectionArrivalAt) / 250
+                    ));
+                    if (progress < 1 || orb.opacity > 0) moving = true;
                 }
                 drawDeathOrbDrops();
                 for (let i = deathOrbDrops.length - 1; i >= 0; i--) {
@@ -14797,6 +14963,7 @@
                 if (deathOrbDropsCreated || onlineMode || onlineMatchType === 'battle' || onlineMatchType === 'team') return;
                 deathOrbDropsCreated = true;
                 deathOrbCount = Math.max(0, Math.floor(elapsedGameTime));
+                deathOrbCollectionScheduled = false;
                 if (!deathOrbCount) return;
                 deathOrbCanvas.width = canvas.width;
                 deathOrbCanvas.height = canvas.height;
@@ -14938,28 +15105,7 @@
                     ctx.stroke();
                 }
                 ctx.restore();
-                const musicLevel = getGameMusicGlowLevel();
-                if (musicLevel > 0.005) {
-                    ctx.save();
-                    ctx.globalCompositeOperation = 'screen';
-                    const glowStrength = 0.035 + musicLevel * 0.16;
-                    const glowRadius = Math.max(canvas.width, canvas.height) * 0.46;
-                    for (const glow of [
-                        { x: canvas.width * 0.2, y: canvas.height * 0.22, color: '65, 34, 112' },
-                        { x: canvas.width * 0.82, y: canvas.height * 0.72, color: '18, 83, 111' },
-                        { x: canvas.width * 0.78, y: canvas.height * 0.18, color: '105, 47, 76' }
-                    ]) {
-                        const gradient = ctx.createRadialGradient(
-                            glow.x, glow.y, 0,
-                            glow.x, glow.y, glowRadius
-                        );
-                        gradient.addColorStop(0, `rgba(${glow.color}, ${glowStrength})`);
-                        gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
-                        ctx.fillStyle = gradient;
-                        ctx.fillRect(0, 0, canvas.width, canvas.height);
-                    }
-                    ctx.restore();
-                }
+                drawGameMusicClubLights(getGameMusicLightLevels());
             }
 
             function fireWhitePlayerBullet(targetX, targetY) {
