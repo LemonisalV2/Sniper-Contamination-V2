@@ -11562,6 +11562,7 @@
             const OWNER_ACCOUNT_ID = '3';
             const ACCOUNT_PROFILE_CACHE_KEY = 'sniperContaminationAccountProfileV1';
             let currentAccount = null;
+            let accountSessionRefreshInFlight = false;
             let selectedMessageFriend = null;
             let messagePollingTimer = null;
             let messagesRequestInFlight = false;
@@ -12233,11 +12234,32 @@
                 void translateDynamicMessagesUi(language);
             }
 
+            function clearMessagesConnectionError() {
+                const source = messagesStatus.dataset.uiSource || '';
+                if (/^(The account database is temporarily unavailable\.|An account service error occurred\.)/.test(source)) {
+                    setMessagesStatus('');
+                }
+            }
+
             function stopMessagePolling() {
                 if (messagePollingTimer !== null) {
                     clearInterval(messagePollingTimer);
                     messagePollingTimer = null;
                 }
+            }
+
+            function handleMessagesAuthenticationFailure(error) {
+                const username = currentAccount?.username
+                    || readCachedAccountProfile()?.username
+                    || accountUsername.value;
+                handleAccountSessionFailure(error);
+                accountUsername.value = username;
+                accountOverlay.classList.remove('hidden');
+                accountOverlay.setAttribute('aria-hidden', 'false');
+                setAccountStatus(username
+                    ? 'Your saved profile is not signed in. Enter your password to use messages.'
+                    : 'Sign in to use friends and messages.');
+                accountUsername.focus({ preventScroll: true });
             }
 
             function appendMessagesEmptyState(container, message) {
@@ -12381,9 +12403,10 @@
                         throw new Error('The friend list response was invalid.');
                     }
                     renderFriendLists(data);
+                    clearMessagesConnectionError();
                     if (!silent && !selectedMessageFriend) setMessagesStatus('Choose a friend to open a conversation.');
                 } catch (error) {
-                    if (error.status === 401) handleAccountSessionFailure(error);
+                    if (error.status === 401) handleMessagesAuthenticationFailure(error);
                     else if (!silent) setMessagesStatus(error.message || 'Could not load friends.');
                 } finally {
                     friendsRequestInFlight = false;
@@ -12486,10 +12509,11 @@
                         throw new Error('The conversation response was invalid.');
                     }
                     appendConversationMessages(data.messages);
+                    clearMessagesConnectionError();
                     if (data.translationWarning) setMessagesStatus(data.translationWarning);
                     else if (messagesStatus.textContent.includes('translation')) setMessagesStatus('');
                 } catch (error) {
-                    if (error.status === 401) handleAccountSessionFailure(error);
+                    if (error.status === 401) handleMessagesAuthenticationFailure(error);
                     else setMessagesStatus(error.message || 'Could not load this conversation.');
                 } finally {
                     messagesRequestInFlight = false;
@@ -12513,6 +12537,7 @@
 
                 messagesOverlay.classList.remove('hidden');
                 messagesOverlay.setAttribute('aria-hidden', 'false');
+                setMessagesStatus('Checking your account session...');
                 await loadFriendList();
                 if (selectedMessageFriend) await loadConversationMessages();
                 if (messagePollingTimer === null) {
@@ -12548,7 +12573,22 @@
                     options.body = JSON.stringify(body);
                 }
 
-                const response = await fetch(endpoint, options);
+                let response;
+                try {
+                    response = await fetch(endpoint, options);
+                } catch (error) {
+                    if (method !== 'GET') throw error;
+                    await new Promise(resolve => setTimeout(resolve, 300));
+                    try {
+                        response = await fetch(endpoint, options);
+                    } catch (retryError) {
+                        const networkError = new Error(
+                            `Could not connect to the account service at ${location.host}. Check that the game server is running, then try again.`
+                        );
+                        networkError.cause = retryError || error;
+                        throw networkError;
+                    }
+                }
                 let data = {};
 
                 try {
@@ -12594,9 +12634,14 @@
             }
 
             function refreshAccountSession() {
+                if (accountSessionRefreshInFlight) return;
+                accountSessionRefreshInFlight = true;
                 accountApiRequest('/api/me')
                     .then(applyAccountSessionData)
-                    .catch(handleAccountSessionFailure);
+                    .catch(handleAccountSessionFailure)
+                    .finally(() => {
+                        accountSessionRefreshInFlight = false;
+                    });
             }
 
             async function pollAdminAccessNotifications() {
@@ -12657,6 +12702,7 @@
                 accountOverlay.setAttribute('aria-hidden', 'false');
                 actionMenuIndex = 0;
                 updateActiveMenuFocus();
+                refreshAccountSession();
 
                 if (!currentAccount) {
                     accountUsername.focus({ preventScroll: true });

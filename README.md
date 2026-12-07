@@ -89,12 +89,13 @@ If an asset is missing, the game still runs. The affected effect or sound is sim
 | --- | --- | --- |
 | `PORT` | `3000` | Port the server listens on |
 | `HOST` | `0.0.0.0` | Address the server listens on. The default lets other devices reach it when your network allows |
-| `DATABASE_URL` | — | Neon/PostgreSQL connection string used by account sign-in and sessions. Keep it in the server environment; never bundle it into the client. |
+| `DATABASE_URL` | — | Neon/PostgreSQL connection string used by self-hosted account sign-in and sessions. Keep it in the server environment; never bundle it into the client. |
+| `ACCOUNT_API_URL` | — | Optional HTTPS account API used by a local Electron server as a proxy instead of connecting directly to PostgreSQL. |
 | `MULTIPLAYER_TOKEN_SECRET` | — | 32-character minimum secret shared with the Cloudflare multiplayer Worker when using that Worker for authenticated player roles. Guests can still matchmake if account identity is unavailable. |
 | `DEEPL_API_KEY` | — | DeepL API key used to translate incoming friend messages and remaining English interface labels into the selected game language. Keep it server-side; never add it to the client or commit it. |
 | `DEEPL_API_URL` | Auto-detected | Optional DeepL API base URL: `https://api-free.deepl.com` or `https://api.deepl.com`. If omitted, `:fx` keys use the Free API and other keys use the Pro API. |
 
-For an installed Windows app, create `%APPDATA%\Sniper Contamination\account.env` with `DATABASE_URL`, `MULTIPLAYER_TOKEN_SECRET`, and `DEEPL_API_KEY` entries. Add `DEEPL_API_URL` only when you need to override the endpoint selected from the key suffix. The app reads this per-user file before starting its local server; it is not included in the installer. Use the same multiplayer token secret configured on the Cloudflare Worker. Do not share or package this file.
+The installed Electron app proxies account requests over HTTPS to `https://sniper-contamination-v2.onrender.com` by default, so it does not need to open a direct PostgreSQL connection from the user's network. Set `ACCOUNT_API_URL` in `%APPDATA%\SNIPER CONTAMINATION\account.env` only to use a different HTTPS account API. For self-hosted servers, configure `DATABASE_URL` in the server environment instead. Keep all service credentials out of the installer and source repository.
 
 The friends and messages features require signed-in accounts and PostgreSQL. Their tables are created automatically when first used, so the database account needs permission to create tables and indexes. Friend requests must be accepted before direct messages are allowed. The account and messaging interface includes bundled translations for Chinese, Spanish, Italian, French, Russian, Japanese, German, Portuguese, and Korean, with English as the default. Translating incoming message text and other interface strings in additional languages requires `DEEPL_API_KEY`; the original message remains available in the conversation.
 

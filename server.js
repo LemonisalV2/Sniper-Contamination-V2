@@ -1,5 +1,6 @@
 require('dotenv').config();
 const http = require('node:http');
+const https = require('node:https');
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomInt, randomUUID, randomBytes, createHash, createHmac } = require('node:crypto');
@@ -10,7 +11,12 @@ const { Pool } = require('pg');
 const pool = new Pool({
     connectionString: process.env.DATABASE_URL,
     max: 10,
-    connectionTimeoutMillis: 10000
+    connectionTimeoutMillis: 10000,
+    keepAlive: true,
+    keepAliveInitialDelayMillis: 10000
+});
+pool.on('error', error => {
+    console.error('Unexpected account database connection error:', error.message);
 });
 
 const HOST = process.env.HOST || '0.0.0.0';
@@ -63,6 +69,49 @@ const DATABASE_REQUIRED_ROUTES = new Set([
     '/api/friends/remove',
     '/api/messages'
 ]);
+const ACCOUNT_API_ROUTES = new Set([
+    ...DATABASE_REQUIRED_ROUTES,
+    '/api/logout',
+    '/api/translate-ui'
+]);
+const accountApiUrl = process.env.ACCOUNT_API_URL
+    ? new URL(process.env.ACCOUNT_API_URL)
+    : null;
+if (accountApiUrl && accountApiUrl.protocol !== 'https:') {
+    throw new Error('ACCOUNT_API_URL must use HTTPS.');
+}
+
+function getAccountServiceMode() {
+    if (accountApiUrl) return 'proxy';
+    return process.env.DATABASE_URL ? 'direct' : 'none';
+}
+
+function isTransientDatabaseError(error) {
+    return (
+        typeof error.code === 'string'
+        && (error.code.startsWith('08') || [
+            'ECONNRESET',
+            'ETIMEDOUT',
+            'ECONNREFUSED',
+            'ENOTFOUND',
+            'EAI_AGAIN',
+            '57P01',
+            '57P02',
+            '57P03'
+        ].includes(error.code))
+    ) || /connection terminated due to connection timeout|ECONNRESET|ETIMEDOUT|ECONNREFUSED|ENOTFOUND|EAI_AGAIN/i
+        .test(String(error.message || ''));
+}
+
+async function queryDatabaseWithRetry(query, parameters = []) {
+    try {
+        return await pool.query(query, parameters);
+    } catch (error) {
+        if (!isTransientDatabaseError(error)) throw error;
+        await new Promise(resolve => setTimeout(resolve, 300));
+        return pool.query(query, parameters);
+    }
+}
 
 function ensureAdminAccessNotificationSchema() {
     if (!adminAccessNotificationSchemaPromise) {
@@ -91,7 +140,7 @@ function ensureAdminAccessNotificationSchema() {
 function ensureSocialMessagingSchema() {
     if (!socialMessagingSchemaPromise) {
         socialMessagingSchemaPromise = (async () => {
-            await pool.query(`
+            await queryDatabaseWithRetry(`
                 CREATE TABLE IF NOT EXISTS account_friendships (
                     account_low_id BIGINT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
                     account_high_id BIGINT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
@@ -104,11 +153,11 @@ function ensureSocialMessagingSchema() {
                     CHECK (requested_by = account_low_id OR requested_by = account_high_id)
                 )
             `);
-            await pool.query(`
+            await queryDatabaseWithRetry(`
                 CREATE INDEX IF NOT EXISTS account_friendships_inbox_idx
                 ON account_friendships (account_high_id, status, requested_by)
             `);
-            await pool.query(`
+            await queryDatabaseWithRetry(`
                 CREATE TABLE IF NOT EXISTS account_messages (
                     id BIGSERIAL PRIMARY KEY,
                     sender_id BIGINT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
@@ -118,15 +167,15 @@ function ensureSocialMessagingSchema() {
                     CHECK (sender_id <> recipient_id)
                 )
             `);
-            await pool.query(`
+            await queryDatabaseWithRetry(`
                 CREATE INDEX IF NOT EXISTS account_messages_conversation_idx
                 ON account_messages (sender_id, recipient_id, id)
             `);
-            await pool.query(`
+            await queryDatabaseWithRetry(`
                 CREATE INDEX IF NOT EXISTS account_messages_recipient_idx
                 ON account_messages (recipient_id, sender_id, id)
             `);
-            await pool.query(`
+            await queryDatabaseWithRetry(`
                 CREATE TABLE IF NOT EXISTS account_message_translations (
                     message_id BIGINT NOT NULL REFERENCES account_messages(id) ON DELETE CASCADE,
                     target_language TEXT NOT NULL,
@@ -398,7 +447,7 @@ async function getAuthenticatedAccount(request) {
     const token = getCookie(request, SESSION_COOKIE_NAME);
     if (!token || token.length > 200) return null;
 
-    const result = await pool.query(`
+    const result = await queryDatabaseWithRetry(`
         SELECT accounts.id, accounts.username
         FROM account_sessions
         JOIN accounts ON accounts.id = account_sessions.account_id
@@ -409,6 +458,50 @@ async function getAuthenticatedAccount(request) {
 
     return result.rows[0] || null;
 }
+
+function proxyAccountApiRequest(request, response, url) {
+    const upstreamUrl = new URL(`${url.pathname}${url.search}`, accountApiUrl);
+    const headers = {};
+    for (const headerName of ['accept', 'content-type', 'cookie']) {
+        const value = request.headers[headerName];
+        if (value) headers[headerName] = value;
+    }
+
+    const upstreamRequest = https.request(upstreamUrl, {
+        method: request.method,
+        headers
+    }, upstreamResponse => {
+        const responseHeaders = {
+            'Cache-Control': 'no-store'
+        };
+        if (upstreamResponse.headers['content-type']) {
+            responseHeaders['Content-Type'] = upstreamResponse.headers['content-type'];
+        }
+        if (upstreamResponse.headers['set-cookie']) {
+            responseHeaders['Set-Cookie'] = upstreamResponse.headers['set-cookie']
+                .map(cookie => cookie.replace(/;\s*Secure(?=;|$)/ig, ''));
+        }
+        response.writeHead(upstreamResponse.statusCode || 502, responseHeaders);
+        upstreamResponse.pipe(response);
+    });
+
+    upstreamRequest.setTimeout(60000, () => {
+        upstreamRequest.destroy(new Error('Hosted account service request timed out.'));
+    });
+    upstreamRequest.on('error', error => {
+        console.error('Hosted account service proxy error:', error.message);
+        if (!response.headersSent) {
+            sendJson(response, 502, {
+                error: 'The online account service could not be reached. Check the connection and try again.'
+            });
+        } else {
+            response.destroy(error);
+        }
+    });
+    request.on('aborted', () => upstreamRequest.destroy());
+    request.pipe(upstreamRequest);
+}
+
 async function handleAccountApi(request, response) {
     const url = new URL(request.url, `http://${request.headers.host}`);
     const route = url.pathname;
@@ -417,8 +510,14 @@ async function handleAccountApi(request, response) {
     if (route === '/api/health' && request.method === 'GET') {
         sendJson(response, 200, {
             buildId: LOCAL_SERVER_BUILD_ID,
-            accountServiceConfigured: Boolean(process.env.DATABASE_URL)
+            accountServiceConfigured: getAccountServiceMode() !== 'none',
+            accountServiceMode: getAccountServiceMode()
         });
+        return true;
+    }
+
+    if (accountApiUrl && ACCOUNT_API_ROUTES.has(route)) {
+        proxyAccountApiRequest(request, response, url);
         return true;
     }
 
@@ -784,7 +883,7 @@ async function handleAccountApi(request, response) {
             }
 
             await ensureSocialMessagingSchema();
-            const result = await pool.query(`
+            const result = await queryDatabaseWithRetry(`
                 SELECT
                     friendship.requested_by::text AS requested_by,
                     friendship.status,
@@ -832,7 +931,7 @@ async function handleAccountApi(request, response) {
                 return true;
             }
 
-            const targetResult = await pool.query(`
+            const targetResult = await queryDatabaseWithRetry(`
                 SELECT id::text, username
                 FROM accounts
                 WHERE username_normalized = $1
@@ -864,7 +963,7 @@ async function handleAccountApi(request, response) {
             `, [account.id, target.id]);
 
             if (!inserted.rowCount) {
-                const existing = await pool.query(`
+                const existing = await queryDatabaseWithRetry(`
                     SELECT requested_by::text, status
                     FROM account_friendships
                     WHERE account_low_id = LEAST($1::bigint, $2::bigint)
@@ -901,7 +1000,7 @@ async function handleAccountApi(request, response) {
                 return true;
             }
 
-            const targetResult = await pool.query(
+            const targetResult = await queryDatabaseWithRetry(
                 'SELECT id::text, username FROM accounts WHERE username_normalized = $1 LIMIT 1',
                 [username.toLowerCase()]
             );
@@ -1008,7 +1107,7 @@ async function handleAccountApi(request, response) {
                 }
                 messageRateLimits.set(String(account.id), limit);
 
-                const relationship = await pool.query(`
+                const relationship = await queryDatabaseWithRetry(`
                     SELECT 1
                     FROM account_friendships
                     WHERE account_low_id = LEAST($1::bigint, $2::bigint)
@@ -1050,7 +1149,7 @@ async function handleAccountApi(request, response) {
                 return true;
             }
 
-            const relationship = await pool.query(`
+            const relationship = await queryDatabaseWithRetry(`
                 SELECT 1
                 FROM account_friendships
                 WHERE account_low_id = LEAST($1::bigint, $2::bigint)
@@ -1063,7 +1162,7 @@ async function handleAccountApi(request, response) {
                 return true;
             }
 
-            const messagesResult = await pool.query(`
+            const messagesResult = await queryDatabaseWithRetry(`
                 SELECT recent.id::text, recent.sender_id::text, recent.recipient_id::text,
                        recent.body, recent.created_at, sender.username AS sender_name
                 FROM (
@@ -1091,7 +1190,7 @@ async function handleAccountApi(request, response) {
 
             if (incoming.length) {
                 const incomingIds = incoming.map(message => message.id);
-                const cachedResult = await pool.query(`
+                const cachedResult = await queryDatabaseWithRetry(`
                     SELECT message_id::text, translated_text
                     FROM account_message_translations
                     WHERE target_language = $1 AND message_id = ANY($2::bigint[])
@@ -1164,20 +1263,7 @@ async function handleAccountApi(request, response) {
         console.error('Account API error:', error.message);
 
         if (!response.headersSent) {
-            const databaseUnavailable = (
-                typeof error.code === 'string'
-                && (error.code.startsWith('08') || [
-                    'ECONNRESET',
-                    'ETIMEDOUT',
-                    'ECONNREFUSED',
-                    'ENOTFOUND',
-                    'EAI_AGAIN',
-                    '57P01',
-                    '57P02',
-                    '57P03'
-                ].includes(error.code))
-            ) || /connection terminated due to connection timeout|ECONNRESET|ETIMEDOUT|ECONNREFUSED|ENOTFOUND|EAI_AGAIN/i
-                .test(String(error.message || ''));
+            const databaseUnavailable = isTransientDatabaseError(error);
             sendJson(response, error.status || (databaseUnavailable ? 503 : 500), {
                 error: error.publicMessage || (error.status === 413
                     ? 'Request too large.'

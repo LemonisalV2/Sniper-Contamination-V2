@@ -28,13 +28,16 @@ let port = 3000;
 let serverUrl = '';
 const LAST_PORT = 3010;
 
-const SERVER_PATH = app.isPackaged
+const PACKAGED_SERVER_PATH = app.isPackaged
   ? path.join(process.resourcesPath, 'app.asar.unpacked', 'server.js')
   : path.join(__dirname, 'server.js');
-const SERVER_BUILD_ID = createHash('sha256')
-  .update(fs.readFileSync(SERVER_PATH))
-  .update(fs.readFileSync(path.join(path.dirname(SERVER_PATH), 'index.html')))
-  .digest('hex');
+const PACKAGED_ACCOUNT_API_URL = 'https://sniper-contamination-v2.onrender.com';
+let workspacePath = null;
+let serverPath = PACKAGED_SERVER_PATH;
+let serverBuildId = '';
+let workspaceWatcher = null;
+let workspaceReloadTimer = null;
+let workspaceServerRestarting = false;
 
 // Dynamically handles the runtime window shell icon based on production status
 const ICON_PATH = app.isPackaged
@@ -43,6 +46,18 @@ const ICON_PATH = app.isPackaged
 
 function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+function getServerBuildId(candidateServerPath = serverPath) {
+  return createHash('sha256')
+    .update(fs.readFileSync(candidateServerPath))
+    .update(fs.readFileSync(path.join(path.dirname(candidateServerPath), 'index.html')))
+    .digest('hex');
+}
+
+function getAccountServiceMode() {
+  if (process.env.ACCOUNT_API_URL) return 'proxy';
+  return process.env.DATABASE_URL ? 'direct' : 'none';
 }
 
 function getRunningServerHealth(serverPort) {
@@ -68,6 +83,7 @@ function getRunningServerHealth(serverPort) {
           const health = JSON.parse(body);
           resolve(typeof health.buildId === 'string'
             && typeof health.accountServiceConfigured === 'boolean'
+            && typeof health.accountServiceMode === 'string'
             ? health
             : null);
         } catch {
@@ -83,8 +99,9 @@ function getRunningServerHealth(serverPort) {
 
 function isCurrentServer(health) {
   return health
-    && health.buildId === SERVER_BUILD_ID
-    && health.accountServiceConfigured === Boolean(process.env.DATABASE_URL);
+    && health.buildId === serverBuildId
+    && health.accountServiceMode === getAccountServiceMode()
+    && health.accountServiceConfigured === (getAccountServiceMode() !== 'none');
 }
 
 function findAvailablePort(preferredPort) {
@@ -134,26 +151,28 @@ async function waitForServer() {
 }
 
 function startServer() {
-  if (!fs.existsSync(SERVER_PATH)) {
-    throw new Error(`Cannot find server.js: ${SERVER_PATH}`);
+  if (!fs.existsSync(serverPath)) {
+    throw new Error(`Cannot find server.js: ${serverPath}`);
   }
 
-  console.log('Starting server:', SERVER_PATH);
+  console.log('Starting server:', serverPath);
 
   serverProcess = spawn(
     process.execPath,
-    [SERVER_PATH],
+    [serverPath],
     {
-      cwd: path.dirname(SERVER_PATH),
+      cwd: path.dirname(serverPath),
       env: {
         ...process.env,
         ELECTRON_RUN_AS_NODE: '1',
-        NODE_PATH: app.isPackaged
-          ? [
+        NODE_PATH: [
+          path.join(path.dirname(serverPath), 'node_modules'),
+          ...(app.isPackaged ? [
             path.join(process.resourcesPath, 'app.asar.unpacked', 'node_modules'),
             path.join(process.resourcesPath, 'app.asar', 'node_modules')
-          ].join(path.delimiter)
-          : path.join(__dirname, 'node_modules'),
+          ] : [])
+        ].join(path.delimiter),
+        ACCOUNT_API_URL: process.env.ACCOUNT_API_URL || '',
         HOST: '0.0.0.0',
         PORT: String(port)
       },
@@ -172,6 +191,141 @@ function startServer() {
   });
 }
 
+function isWorkspaceDirectory(candidatePath) {
+  return typeof candidatePath === 'string'
+    && fs.existsSync(path.join(candidatePath, 'server.js'))
+    && fs.existsSync(path.join(candidatePath, 'index.html'));
+}
+
+async function configureWorkspaceLiveReload() {
+  if (!app.isPackaged) return;
+
+  const configPath = path.join(app.getPath('userData'), 'live-reload-workspace.json');
+  if (fs.existsSync(configPath)) {
+    try {
+      const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+      if (isWorkspaceDirectory(config.workspacePath)) {
+        workspacePath = config.workspacePath;
+      } else {
+        console.warn('Saved live-reload workspace is no longer available:', config.workspacePath);
+      }
+    } catch (error) {
+      console.error('Unable to read live-reload workspace configuration:', error);
+    }
+  }
+
+  if (!workspacePath) {
+    const selection = await dialog.showOpenDialog({
+      title: 'Choose the Sniper Contamination source folder for live reload',
+      message: 'Select the folder containing server.js and index.html. The installed app will use these files when it starts.',
+      properties: ['openDirectory']
+    });
+    if (selection.canceled || !selection.filePaths[0]) return;
+
+    const selectedPath = selection.filePaths[0];
+    if (!isWorkspaceDirectory(selectedPath)) {
+      await dialog.showMessageBox({
+        type: 'error',
+        title: 'Invalid source folder',
+        message: 'The selected folder must contain both server.js and index.html.'
+      });
+      return;
+    }
+
+    workspacePath = selectedPath;
+    fs.mkdirSync(path.dirname(configPath), { recursive: true });
+    fs.writeFileSync(configPath, JSON.stringify({ workspacePath }, null, 2));
+  }
+
+  serverPath = path.join(workspacePath, 'server.js');
+  serverBuildId = getServerBuildId();
+  console.log('Live reload enabled for workspace:', workspacePath);
+}
+
+function scheduleWorkspaceReload(filename) {
+  if (!workspacePath || !mainWindow || !filename) return;
+  const changedFile = String(filename);
+  if (!/\.(html|css|js|json|png|jpe?g|svg|mp3|webp|ico)$/i.test(changedFile)) return;
+
+  clearTimeout(workspaceReloadTimer);
+  workspaceReloadTimer = setTimeout(() => {
+    const normalizedName = changedFile.toLowerCase();
+    if (normalizedName === 'main.js' || normalizedName === 'preload.js') {
+      dialog.showMessageBox(mainWindow, {
+        type: 'info',
+        title: 'Rebuild required',
+        message: 'Changes to main.js or preload.js are part of the installed Electron app and cannot be hot-reloaded. Rebuild and reinstall the setup to apply them.'
+      });
+      return;
+    }
+    if (normalizedName === 'server.js') {
+      restartWorkspaceServer().catch(error => {
+        console.error('Unable to restart the workspace server:', error);
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          dialog.showMessageBox(mainWindow, {
+            type: 'error',
+            title: 'Workspace server restart failed',
+            message: error.message || 'The workspace server could not be restarted.'
+          });
+        }
+      });
+      return;
+    }
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.reloadIgnoringCache();
+    }
+  }, 250);
+}
+
+function watchWorkspace() {
+  if (!workspacePath || workspaceWatcher) return;
+  try {
+    workspaceWatcher = fs.watch(workspacePath, { persistent: false }, (_eventType, filename) => {
+      scheduleWorkspaceReload(filename);
+    });
+  } catch (error) {
+    console.error('Workspace live-reload watcher failed:', error);
+    dialog.showMessageBox(mainWindow, {
+      type: 'warning',
+      title: 'Live reload unavailable',
+      message: error.message || 'The app could not watch the selected workspace folder.'
+    });
+    return;
+  }
+  workspaceWatcher.on('error', error => {
+    console.error('Workspace live-reload watcher failed:', error);
+    dialog.showMessageBox(mainWindow, {
+      type: 'warning',
+      title: 'Live reload unavailable',
+      message: error.message || 'The workspace file watcher stopped.'
+    });
+    workspaceWatcher.close();
+    workspaceWatcher = null;
+  });
+}
+
+async function restartWorkspaceServer() {
+  if (workspaceServerRestarting || !workspacePath) return;
+  workspaceServerRestarting = true;
+  try {
+    if (serverProcess) {
+      const oldServer = serverProcess;
+      const stopped = new Promise(resolve => oldServer.once('exit', resolve));
+      if (oldServer.exitCode === null && oldServer.signalCode === null) oldServer.kill();
+      await stopped;
+    }
+    serverProcess = null;
+    serverBuildId = getServerBuildId();
+    startServer();
+    await waitForServer();
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.reloadIgnoringCache();
+    }
+  } finally {
+    workspaceServerRestarting = false;
+  }
+}
+
 function loadPackagedServerConfig() {
   if (!app.isPackaged) {
     dotenv.config({ path: path.join(__dirname, '.env') });
@@ -182,10 +336,15 @@ function loadPackagedServerConfig() {
   if (fs.existsSync(configPath)) {
     dotenv.config({ path: configPath });
   }
+  if (!process.env.ACCOUNT_API_URL) {
+    process.env.ACCOUNT_API_URL = PACKAGED_ACCOUNT_API_URL;
+  }
 }
 
 async function createWindow() {
   loadPackagedServerConfig();
+  await configureWorkspaceLiveReload();
+  if (!serverBuildId) serverBuildId = getServerBuildId();
 
   const currentServerPort = await findCurrentServer();
   if (currentServerPort !== null) {
@@ -234,6 +393,7 @@ async function createWindow() {
   );
 
   await mainWindow.loadURL(serverUrl);
+  watchWorkspace();
 }
 
 ipcMain.on('quit-app', () => {
@@ -253,6 +413,11 @@ app.whenReady()
 
 app.on('before-quit', () => {
   quitting = true;
+  clearTimeout(workspaceReloadTimer);
+  if (workspaceWatcher) {
+    workspaceWatcher.close();
+    workspaceWatcher = null;
+  }
 
   if (serverProcess && !serverProcess.killed) {
     serverProcess.kill();
