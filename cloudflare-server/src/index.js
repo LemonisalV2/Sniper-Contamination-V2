@@ -12,6 +12,31 @@ var ROOM_CODE_CHARACTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 var TEAM_SNIPER_TYPES = ["green", "red", "orange", "purpleTriangle", "blue", "yellowStar"];
 var TEAM_PROJECTILE_TYPES = ["green", "red", "orange", "purple", "blue", "yellowStar"];
 var TEAM_EMP_COOLDOWN_MS = 25e3;
+var DEEPL_SUPPORTED_LANGUAGES = [
+  "AR", "BG", "CS", "DA", "DE", "EL", "EN-US", "EN-GB",
+  "ES", "ET", "FI", "FR", "HU", "ID", "IT", "JA",
+  "KO", "LT", "LV", "NB", "NL", "PL", "PT-BR", "PT-PT",
+  "RO", "RU", "SK", "SL", "SV", "TR", "UK", "ZH"
+];
+
+function normalizeDeepLLanguage(language) {
+  if (typeof language !== "string") return null;
+
+  const code = language.trim().replace(/_/g, "-").toUpperCase();
+
+  const aliases = {
+    EN: "EN-US",
+    PT: "PT-BR",
+    "ZH-CN": "ZH",
+    "ZH-TW": "ZH"
+  };
+
+  const normalized = aliases[code] || code;
+
+  return DEEPL_SUPPORTED_LANGUAGES.includes(normalized)
+    ? normalized
+    : null;
+}
 function createInitialState() {
   return { queues: {}, rooms: {}, admins: {} };
 }
@@ -198,6 +223,7 @@ var GameServer = class extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.env = env;
+    this.translationCache = new Map();
     this.ready = ctx.blockConcurrencyWhile(async () => {
       this.data = await ctx.storage.get("gameState") ?? createInitialState();
       this.data.admins ??= {};
@@ -355,7 +381,59 @@ var GameServer = class extends DurableObject {
       this.send(socket, { type: "authenticated", success: false, reason: "verification_exception" });
     }
   }
+  async translateChatText(text, targetLanguage) {
+    const apiKey = this.env.DEEPL_API_KEY;
+    if (!apiKey) return null;
 
+    const cacheKey = `${targetLanguage}:${text}`;
+    const cached = this.translationCache.get(cacheKey);
+
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.text;
+    }
+
+    try {
+      const endpoint = apiKey.endsWith(":fx")
+        ? "https://api-free.deepl.com/v2/translate"
+        : "https://api.deepl.com/v2/translate";
+
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Authorization": `DeepL-Auth-Key ${apiKey}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          text: [text],
+          target_lang: targetLanguage
+        })
+      });
+
+      if (!response.ok) {
+        console.error("DeepL translation failed:", response.status);
+        return null;
+      }
+
+      const data = await response.json();
+      const translated = data.translations?.[0]?.text;
+
+      if (typeof translated !== "string") return null;
+
+      if (this.translationCache.size >= 1000) {
+        this.translationCache.clear();
+      }
+
+      this.translationCache.set(cacheKey, {
+        text: translated,
+        expiresAt: Date.now() + 10 * 60 * 1000
+      });
+
+      return translated;
+    } catch (error) {
+      console.error("DeepL request failed:", error.name);
+      return null;
+    }
+  }
   async handleChatMessage(socket, message) {
     const result = this.getRoomForSocket(socket);
     if (!result) return;
@@ -761,12 +839,60 @@ var GameServer = class extends DurableObject {
     }
     room.lastChatAt[playerId] = now;
 
-    this.broadcastPlayerIds(room.playerIds, {
-      type: "chat-message",
-      senderId: playerId,
-      senderName: this.getAttachment(socket).username || `Player ${playerId.slice(0, 4)}`,
-      text
-    });
+    const senderName =
+      this.getAttachment(socket).username ||
+      `Player ${playerId.slice(0, 4)}`;
+
+    const recipientsByLanguage = new Map();
+    const originalRecipients = [];
+
+    for (const recipientId of room.playerIds) {
+      const recipientSocket = this.getSocket(recipientId);
+      if (!recipientSocket) continue;
+
+      const language = normalizeDeepLLanguage(
+        this.getAttachment(recipientSocket).preferredLanguage
+      );
+
+      if (!language) {
+        originalRecipients.push(recipientId);
+        continue;
+      }
+
+      if (!recipientsByLanguage.has(language)) {
+        recipientsByLanguage.set(language, []);
+      }
+
+      recipientsByLanguage.get(language).push(recipientId);
+    }
+
+    const sendMessage = (recipientIds, displayedText, translatedLanguage) => {
+      this.broadcastPlayerIds(recipientIds, {
+        type: "chat-message",
+        senderId: playerId,
+        senderName,
+        text: displayedText,
+        originalText: text,
+        translated: translatedLanguage !== null,
+        language: translatedLanguage
+      });
+    };
+
+    sendMessage(originalRecipients, text, null);
+
+    await Promise.all(
+      [...recipientsByLanguage.entries()].map(
+        async ([language, recipientIds]) => {
+          const translated = await this.translateChatText(text, language);
+
+          sendMessage(
+            recipientIds,
+            translated || text,
+            translated ? language : null
+          );
+        }
+      )
+    );
   }
 
   async handlePlayerState(socket, message) {
@@ -1353,6 +1479,16 @@ var GameServer = class extends DurableObject {
       case "chat-message":
         await this.handleChatMessage(socket, data);
         break;
+      case "set-language": {
+        const language = normalizeDeepLLanguage(data.language);
+
+        if (language) {
+          this.updateAttachment(socket, {
+            preferredLanguage: language
+          });
+        }
+        break;
+      }
       case "player-state":
         await this.handlePlayerState(socket, data);
         break;
