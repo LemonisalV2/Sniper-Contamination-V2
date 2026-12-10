@@ -9569,7 +9569,7 @@
         color: #eafff1;
         background: #02040a;
         border: 1px solid #176b3b;
-        border-radius: 7px;
+        border-radius: 999px;
         outline: none;
         font: 16px 'Trebuchet MS', sans-serif;
     }
@@ -9594,7 +9594,7 @@
         background: linear-gradient(110deg, rgba(2,18,10,.97), rgba(3,35,18,.96));
         border: 1px solid #00ff66;
         border-left: 5px solid #00ff66;
-        border-radius: 12px 12px 12px 3px;
+        border-radius: 22px;
         box-shadow: 0 0 22px rgba(0,255,102,.28);
         pointer-events: none;
         opacity: 0;
@@ -9863,7 +9863,7 @@
                             playerLabel.classList.add('eliminated');
                         }
                         const playerName = document.createElement('span');
-                        playerName.textContent = `P${state.teamSlot || index + 1} ${getLocalizedNumber(state.hp, { maximumFractionDigits: 0 })}`;
+                        playerName.textContent = `${state.isBot ? (state.botName || "AI") : `P${state.teamSlot || index + 1}`} ${getLocalizedNumber(state.hp, { maximumFractionDigits: 0 })}`;
                         playerLabel.appendChild(playerName);
                         if (!state.connected) {
                             const disconnectedIcon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -10447,11 +10447,15 @@
                 const polarity = message.polarity === 'positive' || message.polarity === 'negative'
                     ? message.polarity
                     : 'neutral';
+                const isBotShot = message.isBotShot === true;
+                const pixelSpeed = isBotShot && Number.isFinite(message.pixelSpeed)
+                    ? Math.min(1000, Math.max(0, message.pixelSpeed))
+                    : null;
                 const bullet = {
                     x: message.x * canvas.width,
                     y: message.y * canvas.height,
-                    vx: message.vx * canvas.width,
-                    vy: message.vy * canvas.height,
+                    vx: pixelSpeed === null ? message.vx * canvas.width : message.vx * pixelSpeed,
+                    vy: pixelSpeed === null ? message.vy * canvas.height : message.vy * pixelSpeed,
                     radius: 5,
                     projectileType: 'whitePlayer',
                     playerShot: true,
@@ -10465,7 +10469,10 @@
                     damage: 1,
                     knock: 180
                 };
-                if (onlineMatchType === 'battle') bullet.shotId = createRuntimeId();
+                if (onlineMatchType === 'battle' && typeof message.shotId === 'string') {
+                    bullet.shotId = message.shotId;
+                }
+                if (isBotShot) bullet.isBotShot = true;
                 if (message.kind === 'grenade'
                     && Number.isFinite(message.targetX) && Number.isFinite(message.targetY)) {
                     bullet.isGrenade = true;
@@ -10772,7 +10779,10 @@
                     matchLoadingTitle.textContent = getOnlineText('loadingMatch');
                     matchLoadingCountdown.classList.add('hidden');
                     matchLoadingSpinner.classList.remove('hidden');
-                    setOnlineNotificationMessage(getOnlineText('matchFound'), { green: true, persistent: true });
+                    setOnlineNotificationMessage(getOnlineText('matchFound'), {
+                        green: true,
+                        persistent: true
+                    });
                     matchLaunchTimeout = setTimeout(() => {
                         matchLaunchTimeout = null;
                         onlineNotification.classList.remove('show');
@@ -10855,6 +10865,21 @@
                     return;
                 }
                 if (message.type === 'error') {
+                    if (message.code === 'duplicate-account-match') {
+                        clearOnlineConnectionTimeout();
+                        clearMatchmakingTimers();
+                        onlineMatchType = '';
+                        onlineRequiredPlayers = 0;
+                        queueStartedAt = 0;
+                        setOnlineNotificationMessage(
+                            typeof message.message === 'string' && message.message.trim()
+                                ? message.message
+                                : getOnlineText('serverError'),
+                            { disconnect: false, duration: 5000 }
+                        );
+                        setOnlineLobbyStep('mode');
+                        return;
+                    }
                     clearOnlineConnectionTimeout();
                     clearMatchmakingTimers();
                     const errorKeys = {
@@ -16516,6 +16541,12 @@
                     y: canvas.height ? player.y / canvas.height : 0.5,
                     angle: player.swirlAngle,
                     sprinting,
+                    viewportAspectRatio: canvas.width && canvas.height
+                        ? canvas.width / canvas.height
+                        : 1,
+                    viewportMinDimension: canvas.width && canvas.height
+                        ? Math.min(canvas.width, canvas.height)
+                        : 900,
                     phaseShift: phaseShiftTimer > 0,
                     touchDeathActive,
                     touchDeathTimer,
@@ -16932,7 +16963,7 @@
                                 )
                             );
                             if (hitPlayer) {
-                                if (b.shotId) {
+                                if (b.shotId && !b.isBotShot) {
                                     sendOnlineMessage({
                                         type: 'battle-hit',
                                         targetId: hitPlayer.id,

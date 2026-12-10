@@ -8,6 +8,9 @@ var BATTLE_MAX_ROUND_WINS = 5;
 var BATTLE_HIT_DAMAGE = 1;
 var BATTLE_HIT_COOLDOWN_MS = 50;
 var GAME_UPDATE_INTERVAL_MS = 1e3;
+var BOT_UPDATE_INTERVAL_MS = 60;
+var BOT_SHOT_INTERVAL_MS = 60;
+var QUEUE_BOT_WAIT_MS = 10e3;
 var ROOM_CODE_CHARACTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 var TEAM_SNIPER_TYPES = ["green", "red", "orange", "purpleTriangle", "blue", "yellowStar"];
 var TEAM_PROJECTILE_TYPES = ["green", "red", "orange", "purple", "blue", "yellowStar"];
@@ -66,8 +69,10 @@ function createPlayer() {
 }
 __name(createPlayer, "createPlayer");
 function playersIn(room) {
-  return room.playerIds.map((id) => room.players[id]).filter(Boolean).map((player) => ({
+  return [...room.playerIds, ...(room.botIds || [])].map((id) => room.players[id]).filter(Boolean).map((player) => ({
     id: player.id,
+    isBot: player.isBot === true,
+    botName: typeof player.botName === "string" ? player.botName : null,
     teamId: player.teamId,
     teamSlot: player.teamSlot,
     teamScore: player.teamId === 0 || player.teamId === 1 ? room.teamScores?.[player.teamId] || 0 : 0,
@@ -89,6 +94,8 @@ __name(playersIn, "playersIn");
 function battlePlayersIn(room) {
   return Object.values(room.battleRoster || {}).map((player) => ({
     id: player.id,
+    isBot: player.isBot === true,
+    botName: typeof player.botName === "string" ? player.botName : null,
     teamId: player.teamId,
     teamSlot: player.teamSlot,
     teamScore: room.teamScores[player.teamId] || 0,
@@ -175,6 +182,33 @@ function battleShotCanHitTarget(shot, targetX, targetY, radius) {
   return false;
 }
 __name(battleShotCanHitTarget, "battleShotCanHitTarget");
+function battleShotCanHitTargetWithinElapsed(shot, targetX, targetY, radius, now = Date.now()) {
+  const elapsed = (now - shot.createdAt) / 1e3;
+  if (!Number.isFinite(elapsed) || elapsed < 0.02 || elapsed > 2.5) return false;
+
+  const aspectRatio = Number.isFinite(shot.aspectRatio) ? shot.aspectRatio : 1;
+  const scaleX = Math.max(1, aspectRatio);
+  const scaleY = Math.max(1, 1 / aspectRatio);
+  const x = shot.x * scaleX;
+  const y = shot.y * scaleY;
+  const vx = shot.vx * scaleX;
+  const vy = shot.vy * scaleY;
+  const scaledTargetX = targetX * scaleX;
+  const scaledTargetY = targetY * scaleY;
+  const radiusSquared = radius * radius;
+  const endX = x + vx * elapsed;
+  const endY = y + vy * elapsed;
+
+  return distanceToSegmentSquared(
+    scaledTargetX,
+    scaledTargetY,
+    x,
+    y,
+    endX,
+    endY
+  ) <= radiusSquared;
+}
+__name(battleShotCanHitTargetWithinElapsed, "battleShotCanHitTargetWithinElapsed");
 function battleShotNearAimAssistTarget(shot, targetX, targetY) {
   const aspectRatio = Number.isFinite(shot.aspectRatio) ? shot.aspectRatio : 1;
   const scaleX = Math.max(1, aspectRatio);
@@ -204,6 +238,34 @@ function battleShotCanHitGuidedTarget(shot, targetX, targetY, radius, now = Date
   return speed > 0 && distance <= speed * elapsed + radius;
 }
 __name(battleShotCanHitGuidedTarget, "battleShotCanHitGuidedTarget");
+function predictBotIntercept(shooter, target, velocity, projectileSpeed) {
+  const offsetX = target.x - shooter.x;
+  const offsetY = target.y - shooter.y;
+  const velocityX = velocity.x;
+  const velocityY = velocity.y;
+  const a = velocityX * velocityX + velocityY * velocityY - projectileSpeed * projectileSpeed;
+  const b = 2 * (offsetX * velocityX + offsetY * velocityY);
+  const c = offsetX * offsetX + offsetY * offsetY;
+  const discriminant = b * b - 4 * a * c;
+  let interceptTime = Math.sqrt(c) / projectileSpeed;
+
+  if (Math.abs(a) > 1e-6 && discriminant >= 0) {
+    const root = Math.sqrt(discriminant);
+    const times = [(-b - root) / (2 * a), (-b + root) / (2 * a)]
+      .filter((time) => Number.isFinite(time) && time > 0);
+    if (times.length) interceptTime = Math.min(...times);
+  } else if (Math.abs(a) <= 1e-6 && Math.abs(b) > 1e-6) {
+    const time = -c / b;
+    if (Number.isFinite(time) && time > 0) interceptTime = time;
+  }
+
+  interceptTime = Math.max(0, Math.min(1.25, interceptTime));
+  return {
+    x: Math.max(0.02, Math.min(0.98, target.x + velocityX * interceptTime)),
+    y: Math.max(0.02, Math.min(0.98, target.y + velocityY * interceptTime))
+  };
+}
+__name(predictBotIntercept, "predictBotIntercept");
 function createRoomCode(existingRooms) {
   let code;
   do {
@@ -224,6 +286,7 @@ var GameServer = class extends DurableObject {
     super(ctx, env);
     this.env = env;
     this.translationCache = new Map();
+    this.pendingAccountMatchmaking = new Set();
     this.ready = ctx.blockConcurrencyWhile(async () => {
       this.data = await ctx.storage.get("gameState") ?? createInitialState();
       this.data.admins ??= {};
@@ -922,6 +985,16 @@ var GameServer = class extends DurableObject {
       );
     }
     player.alive = message.alive !== false;
+    if (Number.isFinite(message.viewportAspectRatio)
+        && message.viewportAspectRatio >= 0.5
+        && message.viewportAspectRatio <= 3) {
+      room.viewportAspectRatio = message.viewportAspectRatio;
+    }
+    if (Number.isFinite(message.viewportMinDimension)
+        && message.viewportMinDimension >= 240
+        && message.viewportMinDimension <= 4320) {
+      room.viewportMinDimension = message.viewportMinDimension;
+    }
     player.lastStateAt = Date.now();
     this.broadcastPlayerIds(room.playerIds, {
       type: "player-states",
@@ -1292,7 +1365,7 @@ var GameServer = class extends DurableObject {
       return;
     }
     const activeTeams = new Set(
-      room.playerIds.map((id) => room.players[id]).filter(
+      Object.values(room.battleRoster || {}).filter(
         (player) => player && player.connected && player.hp > 0
       ).map((player) => player.teamId)
     );
@@ -1313,7 +1386,7 @@ var GameServer = class extends DurableObject {
     room.battleShots = {};
     room.resolvedBattleShots = [];
     room.lastBattleHitAt = {};
-    const entries = room.playerIds.map((id) => room.players[id]).filter(Boolean);
+    const entries = Object.values(room.battleRoster || {}).filter((player) => player && player.connected);
     entries.forEach((player, index) => {
       player.hp = 100;
       player.alive = true;
@@ -1387,7 +1460,7 @@ var GameServer = class extends DurableObject {
     await this.scheduleNextAlarm();
   }
   resetBattleRound(room) {
-    const entries = room.playerIds.map((id) => room.players[id]).filter(Boolean);
+    const entries = Object.values(room.battleRoster || {}).filter((player) => player && player.connected);
     entries.forEach((player, index) => {
       player.hp = 100;
       player.alive = true;
@@ -1535,37 +1608,70 @@ var GameServer = class extends DurableObject {
       });
       return;
     }
-    await this.leaveRoom(socket);
-    await this.leaveQueue(socket);
-    const playerId = this.getAttachment(socket).playerId;
-    const queueKey = `${mode}:${requiredPlayers}`;
-    if (!this.data.queues[queueKey]) {
-      this.data.queues[queueKey] = [];
+    const attachment = this.getAttachment(socket);
+    const accountId = attachment.accountId;
+    const accountAlreadyActive = accountId && (
+      this.pendingAccountMatchmaking.has(accountId)
+      || this.ctx.getWebSockets().some((candidate) => {
+        if (candidate === socket) return false;
+        const candidateAttachment = this.getAttachment(candidate);
+        return candidateAttachment.accountId === accountId
+          && (candidateAttachment.queueKey || candidateAttachment.roomCode);
+      })
+    );
+    if (accountAlreadyActive) {
+      const language = this.getAttachment(socket).preferredLanguage;
+      const englishMessage = "This account is already queued or in a match. Use a different account to play alongside it.";
+      const localizedMessage = language
+        ? await this.translateChatText(englishMessage, language)
+        : null;
+      this.send(socket, {
+        type: "error",
+        code: "duplicate-account-match",
+        message: localizedMessage
+      });
+      return;
     }
-    const queue = this.data.queues[queueKey];
-    queue.push(playerId);
-    this.updateAttachment(socket, {
-      queueKey,
-      roomCode: null
-    });
-    while (queue.length >= requiredPlayers) {
-      const players = queue.splice(0, requiredPlayers);
-      for (const id of players) {
-        const playerSocket = this.getSocket(id);
-        if (playerSocket) {
-          this.updateAttachment(playerSocket, {
-            queueKey: null
-          });
-        }
+    if (accountId) this.pendingAccountMatchmaking.add(accountId);
+
+    try {
+      await this.leaveRoom(socket);
+      await this.leaveQueue(socket);
+      const playerId = this.getAttachment(socket).playerId;
+      const queueKey = `${mode}:${requiredPlayers}`;
+      if (!this.data.queues[queueKey]) {
+        this.data.queues[queueKey] = [];
       }
-      this.createMatch(players, mode, requiredPlayers);
+      const queue = this.data.queues[queueKey];
+      queue.push(playerId);
+      this.updateAttachment(socket, {
+        queueKey,
+        roomCode: null,
+        queueStartedAt: Date.now()
+      });
+      while (queue.length >= requiredPlayers) {
+        const players = queue.splice(0, requiredPlayers);
+        for (const id of players) {
+          const playerSocket = this.getSocket(id);
+          if (playerSocket) {
+            this.updateAttachment(playerSocket, {
+              queueKey: null,
+              queueStartedAt: null
+            });
+          }
+        }
+        this.createMatch(players, mode, requiredPlayers);
+      }
+      if (queue.length === 0) {
+        delete this.data.queues[queueKey];
+      } else {
+        this.broadcastQueueStatus(queueKey);
+      }
+      await this.save();
+      await this.scheduleNextAlarm();
+    } finally {
+      if (accountId) this.pendingAccountMatchmaking.delete(accountId);
     }
-    if (queue.length === 0) {
-      delete this.data.queues[queueKey];
-    } else {
-      this.broadcastQueueStatus(queueKey);
-    }
-    await this.save();
   }
   broadcastQueueStatus(queueKey) {
     const queue = this.data.queues[queueKey] ?? [];
@@ -1585,7 +1691,7 @@ var GameServer = class extends DurableObject {
     const queueKey = attachment.queueKey;
     if (!queueKey) return;
     const queue = this.data.queues[queueKey];
-    this.updateAttachment(socket, { queueKey: null });
+    this.updateAttachment(socket, { queueKey: null, queueStartedAt: null });
     if (queue) {
       const index = queue.indexOf(attachment.playerId);
       if (index !== -1) queue.splice(index, 1);
@@ -1599,6 +1705,55 @@ var GameServer = class extends DurableObject {
       }
     }
     await this.save();
+  }
+  playBotsFromQueue(queueKey, now) {
+    const queue = this.data.queues[queueKey];
+    if (!Array.isArray(queue) || queue.length === 0) return false;
+    const [mode, requiredPlayersText] = queueKey.split(":");
+    const requiredPlayers = Number(requiredPlayersText);
+    const validSize = mode === "team"
+      ? Number.isInteger(requiredPlayers) && requiredPlayers >= 2 && requiredPlayers <= 5
+      : mode === "battle" && Number.isInteger(requiredPlayers) &&
+        requiredPlayers >= 2 && requiredPlayers <= MAX_PLAYERS &&
+        requiredPlayers % 2 === 0;
+    const humanIds = queue.filter((id) => {
+      const playerSocket = this.getSocket(id);
+      return playerSocket
+        && this.getAttachment(playerSocket).queueKey === queueKey;
+    });
+    const queuedAt = humanIds
+      .map((id) => {
+        const playerSocket = this.getSocket(id);
+        return playerSocket ? this.getAttachment(playerSocket).queueStartedAt : null;
+      })
+      .filter(Number.isFinite)
+      .reduce((oldest, timestamp) => Math.min(oldest, timestamp), Infinity);
+
+    if (humanIds.length === 0) {
+      delete this.data.queues[queueKey];
+      return true;
+    }
+
+    if (!validSize || humanIds.length >= requiredPlayers
+        || !Number.isFinite(queuedAt) || now - queuedAt < QUEUE_BOT_WAIT_MS) {
+      return false;
+    }
+
+    delete this.data.queues[queueKey];
+
+    for (const id of humanIds) {
+      const playerSocket = this.getSocket(id);
+      if (playerSocket) {
+        this.updateAttachment(playerSocket, {
+          queueKey: null,
+          queueStartedAt: null
+        });
+      }
+    }
+
+    const botCount = requiredPlayers - humanIds.length;
+    this.createMatch(humanIds, mode, requiredPlayers, botCount);
+    return true;
   }
   async markPlayerLoaded(socket) {
     const attachment = this.getAttachment(socket);
@@ -1624,9 +1779,338 @@ var GameServer = class extends DurableObject {
     await this.save();
     await this.scheduleNextAlarm();
   }
+  async resolveBotBattleShots(room, now) {
+    for (const [shotId, shot] of Object.entries(room.battleShots || {})) {
+      if (!shot || shot.isBotShot !== true) continue;
+
+      const elapsed = (now - shot.createdAt) / 1e3;
+      if (!Number.isFinite(elapsed) || elapsed > 2.5 || elapsed < 0) {
+        delete room.battleShots[shotId];
+        continue;
+      }
+
+      const shooter = room.players[shot.ownerPlayerId];
+      if (!shooter || !shooter.isBot || !shooter.connected || !shooter.alive || shooter.hp <= 0) {
+        delete room.battleShots[shotId];
+        continue;
+      }
+
+      const lastHitAt = room.lastBattleHitAt[shooter.id] || 0;
+      if (now - lastHitAt < BATTLE_HIT_COOLDOWN_MS) continue;
+
+      const targets = Object.values(room.battleRoster || {}).filter((player) =>
+        player &&
+        player.id !== shooter.id &&
+        player.connected &&
+        player.alive &&
+        player.hp > 0 &&
+        player.teamId !== shooter.teamId
+      );
+      const hitRadius = Math.max(
+        0.012,
+        Math.min(
+          0.05,
+          29.3 / (Number.isFinite(room.viewportMinDimension)
+            ? room.viewportMinDimension
+            : 900)
+        )
+      );
+
+      let hitTarget = null;
+
+      for (const target of targets) {
+        if (battleShotCanHitTargetWithinElapsed(
+          shot,
+          target.x,
+          target.y,
+          hitRadius,
+          now
+        )) {
+          hitTarget = target;
+          break;
+        }
+      }
+
+      if (!hitTarget) continue;
+
+      delete room.battleShots[shotId];
+      room.resolvedBattleShots.push(shotId);
+      room.lastBattleHitAt[shooter.id] = now;
+
+      if (hitTarget.invincible !== true) {
+        hitTarget.hp = Math.max(0, hitTarget.hp - BATTLE_HIT_DAMAGE);
+      }
+
+      if (hitTarget.hp === 0) {
+        hitTarget.alive = false;
+        shooter.matchScore += 1;
+
+        const activePlayers = Object.values(room.battleRoster || {}).filter(
+          (player) => player && player.hp > 0 && player.connected
+        );
+
+        const remainingTeams = new Set(
+          activePlayers.map((player) => player.teamId)
+        );
+
+        this.broadcastPlayerIds(room.playerIds, {
+          type: "battle-player-eliminated",
+          playerId: hitTarget.id,
+          x: hitTarget.x,
+          y: hitTarget.y,
+          remainingPlayers: activePlayers.length
+        });
+
+        if (remainingTeams.size <= 1) {
+          const winnerTeamId = remainingTeams.size
+            ? [...remainingTeams][0]
+            : null;
+          await this.finishBattleRound(room, winnerTeamId);
+          return true;
+        }
+      }
+
+      this.sendToPlayer(hitTarget.id, {
+        type: "battle-hit-confirmed",
+        hp: hitTarget.hp
+      });
+    }
+
+    return false;
+  }
+  async updateBotMovement(room, now) {
+    if (!Array.isArray(room.botIds) || room.botIds.length === 0 || room.startedAt === null) return;
+
+    const previousTick = Number.isFinite(room.lastBotTickAt) ? room.lastBotTickAt : now;
+    const delta = Math.max(0, Math.min(0.5, (now - previousTick) / 1000));
+    room.lastBotTickAt = now;
+    if (delta <= 0) return;
+
+    room.botTargetMotion ??= {};
+    room.botAi ??= {};
+    const possibleTargets = room.mode === "battle"
+      ? Object.values(room.battleRoster || {}).filter((player) =>
+        player && !player.isBot && player.connected && player.alive && player.hp > 0
+      )
+      : room.playerIds.map((id) => room.players[id]).filter((player) =>
+        player && player.connected && player.alive
+      );
+    const targetVelocities = new Map();
+    for (const target of possibleTargets) {
+      const previous = room.botTargetMotion[target.id];
+      let vx = 0;
+      let vy = 0;
+
+      if (previous) {
+        const sampleDelta = (now - previous.at) / 1000;
+        if (sampleDelta >= 0.08 && sampleDelta <= 1.5) {
+          vx = (target.x - previous.x) / sampleDelta;
+          vy = (target.y - previous.y) / sampleDelta;
+          const speed = Math.hypot(vx, vy);
+          if (speed > 1.2) {
+            vx *= 1.2 / speed;
+            vy *= 1.2 / speed;
+          }
+          vx = previous.vx * 0.4 + vx * 0.6;
+          vy = previous.vy * 0.4 + vy * 0.6;
+        }
+      }
+
+      room.botTargetMotion[target.id] = {
+        x: target.x,
+        y: target.y,
+        at: now,
+        vx,
+        vy
+      };
+      targetVelocities.set(target.id, { x: vx, y: vy });
+    }
+
+    for (let index = 0; index < room.botIds.length; index++) {
+      const bot = room.players[room.botIds[index]];
+      if (!bot || !bot.connected || !bot.alive || bot.hp <= 0) continue;
+      const botAi = room.botAi[bot.id] ??= {
+        goalX: bot.x,
+        goalY: bot.y,
+        goalAt: 0,
+        sprintStamina: 25,
+        sprinting: false,
+        sprintEndsAt: 0,
+        nextSprintAt: now + 1500 + Math.random() * 6500,
+        nextShotAt: now + index * 20
+      };
+
+      let targets = [];
+
+      if (room.mode === "battle") {
+        targets = Object.values(room.battleRoster || {}).filter((player) =>
+          player &&
+          player.id !== bot.id &&
+          player.connected &&
+          player.alive &&
+          player.hp > 0 &&
+          player.teamId !== bot.teamId
+        );
+      } else {
+        targets = room.playerIds
+          .map((id) => room.players[id])
+          .filter((player) =>
+            player &&
+            player.connected &&
+            player.alive
+          );
+      }
+
+      if (targets.length === 0) continue;
+
+      let target = targets[0];
+      let nearestDistance = Infinity;
+
+      for (const candidate of targets) {
+        const distance = Math.hypot(candidate.x - bot.x, candidate.y - bot.y);
+        if (distance < nearestDistance) {
+          nearestDistance = distance;
+          target = candidate;
+        }
+      }
+
+      if (botAi.sprinting && (now >= botAi.sprintEndsAt || botAi.sprintStamina <= 0)) {
+        botAi.sprinting = false;
+        botAi.nextSprintAt = now + 3000 + Math.random() * 7000;
+      }
+
+      if (!botAi.sprinting && now >= botAi.nextSprintAt && botAi.sprintStamina > 1) {
+        botAi.sprinting = true;
+        botAi.sprintEndsAt = now + 3000 + Math.random() * 7000;
+      }
+
+      if (botAi.sprinting) {
+        botAi.sprintStamina = Math.max(0, botAi.sprintStamina - delta);
+      } else {
+        botAi.sprintStamina = Math.min(25, botAi.sprintStamina + delta * 1.25);
+      }
+      bot.sprinting = botAi.sprinting;
+
+      let distance = Math.hypot(botAi.goalX - bot.x, botAi.goalY - bot.y);
+      if (now >= botAi.goalAt || distance < 0.035) {
+        const pursueTarget = Math.random() < 0.35;
+        const radius = pursueTarget ? 0.16 + Math.random() * 0.22 : 0.12 + Math.random() * 0.56;
+        const angle = Math.random() * Math.PI * 2;
+        const anchorX = pursueTarget ? target.x : Math.random();
+        const anchorY = pursueTarget ? target.y : Math.random();
+        let goalX = Math.max(0.04, Math.min(0.96, anchorX + Math.cos(angle) * radius));
+        let goalY = Math.max(0.04, Math.min(0.96, anchorY + Math.sin(angle) * radius));
+        let goalDistance = Math.hypot(goalX - bot.x, goalY - bot.y);
+        if (goalDistance < 0.12) {
+          const fallbackAngle = Math.random() * Math.PI * 2;
+          const fallbackX = bot.x + Math.cos(fallbackAngle) * 0.18;
+          const fallbackY = bot.y + Math.sin(fallbackAngle) * 0.18;
+          goalX = Math.max(0.04, Math.min(0.96, fallbackX));
+          goalY = Math.max(0.04, Math.min(0.96, fallbackY));
+          goalDistance = Math.hypot(goalX - bot.x, goalY - bot.y);
+          if (goalDistance < 0.12) {
+            goalX = bot.x < 0.5 ? 0.78 : 0.22;
+            goalY = bot.y < 0.5 ? 0.78 : 0.22;
+          }
+        }
+        botAi.goalX = goalX;
+        botAi.goalY = goalY;
+        botAi.goalAt = now + 1200 + Math.random() * 1800;
+      }
+
+      const dx = botAi.goalX - bot.x;
+      const dy = botAi.goalY - bot.y;
+      distance = Math.hypot(dx, dy);
+
+      if (distance > 0.001) {
+        const minDimension = Number.isFinite(room.viewportMinDimension)
+          ? room.viewportMinDimension
+          : 900;
+        const moveSpeed = botAi.sprinting
+          ? 385 / minDimension
+          : room.mode === "battle" ? 220 / minDimension : 190 / minDimension;
+        const moveDistance = Math.min(distance, moveSpeed * delta, 0.025);
+        bot.x = Math.max(0.02, Math.min(0.98, bot.x + (dx / distance) * moveDistance));
+        bot.y = Math.max(0.02, Math.min(0.98, bot.y + (dy / distance) * moveDistance));
+        bot.angle = Math.atan2(dy, dx);
+      }
+
+      bot.lastStateAt = now;
+
+      if (room.mode === "battle") {
+        if (now >= botAi.nextShotAt) {
+          bot.lastBotShotAt = now;
+          botAi.nextShotAt = now + BOT_SHOT_INTERVAL_MS;
+
+          const shotSpeed = 1;
+          const velocity = targetVelocities.get(target.id) || { x: 0, y: 0 };
+          const aimTarget = predictBotIntercept(bot, target, velocity, shotSpeed);
+          const aimAngle = Math.atan2(aimTarget.y - bot.y, aimTarget.x - bot.x)
+            + (Math.random() - 0.5) * 0.025;
+          const shotId = `BOT-${crypto.randomUUID()}`;
+          const directionX = Math.cos(aimAngle);
+          const directionY = Math.sin(aimAngle);
+          const vx = directionX * shotSpeed;
+          const vy = directionY * shotSpeed;
+
+          room.battleShots[shotId] = {
+            ownerPlayerId: bot.id,
+            x: bot.x,
+            y: bot.y,
+            vx,
+            vy,
+            aspectRatio: Number.isFinite(room.viewportAspectRatio)
+              ? room.viewportAspectRatio
+              : 1,
+            createdAt: now,
+            isBotShot: true
+          };
+
+          this.broadcastPlayerIds(room.playerIds, {
+            type: "player-projectile",
+            shooterId: bot.id,
+            shotId,
+            isBotShot: true,
+            kind: "shot",
+            x: bot.x,
+            y: bot.y,
+            vx: directionX,
+            vy: directionY,
+            pixelSpeed: 1000,
+            aspectRatio: 1,
+            polarity: "neutral"
+          });
+        }
+      }
+    }
+
+    if (room.mode === "battle") {
+      await this.resolveBotBattleShots(room, now);
+    }
+  }
   async scheduleNextAlarm() {
     let nextAlarm = null;
     const now = Date.now();
+    for (const [queueKey, queue] of Object.entries(this.data.queues || {})) {
+      if (!Array.isArray(queue) || queue.length === 0) continue;
+      const [mode, requiredPlayersText] = queueKey.split(":");
+      const requiredPlayers = Number(requiredPlayersText);
+      if ((mode !== "team" && mode !== "battle")
+          || !Number.isInteger(requiredPlayers)
+          || queue.length >= requiredPlayers) continue;
+
+      for (const playerId of queue) {
+        const playerSocket = this.getSocket(playerId);
+        if (!playerSocket) continue;
+        const queuedAt = this.getAttachment(playerSocket).queueStartedAt;
+        const botFallbackAt = Number.isFinite(queuedAt)
+          ? queuedAt + QUEUE_BOT_WAIT_MS
+          : now;
+        if (nextAlarm === null || botFallbackAt < nextAlarm) {
+          nextAlarm = botFallbackAt;
+        }
+      }
+    }
     for (const room of Object.values(this.data.rooms)) {
       const alarmTimes = [
         room.countdownEndsAt,
@@ -1634,7 +2118,11 @@ var GameServer = class extends DurableObject {
         room.battleRoundResetAt
       ];
       if (room.startedAt !== null && !room.battleEnded && !room.battleRoundOver) {
-        alarmTimes.push(now + GAME_UPDATE_INTERVAL_MS);
+        alarmTimes.push(now + (
+          (room.botIds || []).length
+            ? BOT_UPDATE_INTERVAL_MS
+            : GAME_UPDATE_INTERVAL_MS
+        ));
       }
       for (const time of alarmTimes) {
         if (Number.isFinite(time) && (nextAlarm === null || time < nextAlarm)) {
@@ -1652,12 +2140,16 @@ var GameServer = class extends DurableObject {
     await this.ready;
     const now = Date.now();
     let changed = false;
+    for (const queueKey of Object.keys(this.data.queues || {})) {
+      if (this.playBotsFromQueue(queueKey, now)) changed = true;
+    }
     for (const room of Object.values(this.data.rooms)) {
       if (room.startedAt !== null && !room.battleEnded && !room.battleRoundOver) {
+        if ((room.botIds || []).length) await this.updateBotMovement(room, now);
         if (room.mode === "battle") {
           this.broadcastPlayerIds(room.playerIds, {
             type: "battle-state",
-            players: playersIn(room),
+            players: battlePlayersIn(room),
             round: room.battleRound
           });
         } else {
@@ -1671,12 +2163,18 @@ var GameServer = class extends DurableObject {
             room.playerIds,
             oxygenState(room)
           );
+          if ((room.botIds || []).length) {
+            this.broadcastPlayerIds(room.playerIds, {
+              type: "player-states",
+              players: playersIn(room)
+            });
+          }
         }
         changed = true;
       }
       if (room.countdownEndsAt !== null && room.countdownEndsAt <= now) {
         room.countdownEndsAt = null;
-        if (room.startedAt === null && room.playerIds.length === room.requiredPlayers && room.playerIds.length >= 2 && room.loadedPlayers.length === room.requiredPlayers) {
+        if (room.startedAt === null && room.playerIds.length + (room.botIds || []).length === room.requiredPlayers && room.playerIds.length >= 1 && room.loadedPlayers.length === room.requiredPlayers) {
           room.oxygen = 35.5;
           room.startedAt = Date.now();
           room.lastTick = room.startedAt;
@@ -1716,13 +2214,19 @@ var GameServer = class extends DurableObject {
     }
     await this.scheduleNextAlarm();
   }
-  createMatch(playerIds, mode, requiredPlayers) {
+  createMatch(playerIds, mode, requiredPlayers, botCount = 0) {
     const code = createRoomCode(this.data.rooms);
     const hostId = playerIds[0];
+    const botIds = Array.from(
+      { length: Math.max(0, Math.min(botCount, requiredPlayers - playerIds.length, MAX_PLAYERS)) },
+      () => `bot-${crypto.randomUUID()}`
+    );
+    const allPlayerIds = [...playerIds, ...botIds];
     const room = {
       code,
       hostId,
       playerIds: [...playerIds],
+      botIds: [...botIds],
       players: {},
       oxygen: 35.5,
       startedAt: null,
@@ -1730,7 +2234,7 @@ var GameServer = class extends DurableObject {
       mode,
       requiredPlayers,
       matchmade: true,
-      loadedPlayers: [],
+      loadedPlayers: [...botIds],
       countdownEndsAt: null,
       battleRound: 0,
       battleRoundOver: false,
@@ -1746,7 +2250,7 @@ var GameServer = class extends DurableObject {
     };
     const assignments = /* @__PURE__ */ new Map();
     if (mode === "battle") {
-      const shuffled = [...playerIds];
+      const shuffled = [...allPlayerIds];
       for (let i = shuffled.length - 1; i > 0; i--) {
         const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1);
         [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
@@ -1759,9 +2263,14 @@ var GameServer = class extends DurableObject {
         });
       });
     }
-    for (const playerId of playerIds) {
+    for (const playerId of allPlayerIds) {
       const player = createPlayer();
       player.id = playerId;
+      const botIndex = botIds.indexOf(playerId);
+      if (botIndex !== -1) {
+        player.isBot = true;
+        player.botName = `AI ${botIndex + 1}`;
+      }
       const team = assignments.get(playerId);
       if (team) {
         player.teamId = team.teamId;
@@ -1775,6 +2284,7 @@ var GameServer = class extends DurableObject {
       if (playerSocket) {
         this.updateAttachment(playerSocket, {
           queueKey: null,
+          queueStartedAt: null,
           roomCode: code
         });
       }
@@ -1789,7 +2299,8 @@ var GameServer = class extends DurableObject {
         requiredPlayers,
         playerId,
         hostId,
-        players
+        players,
+        botCount: botIds.length
       });
     }
   }
@@ -1885,7 +2396,9 @@ var index_default = {
     if (url.pathname === "/multiplayer" || url.pathname === "/test-game-server" || url.pathname === "/multiplayer-battle") {
       const isBattle = url.pathname === "/multiplayer-battle";
       const id = env.GAME_SERVER.idFromName(
-        isBattle ? "sniper-contamination-battle" : "sniper-contamination-global"
+        isBattle
+          ? "sniper-contamination-battle-v3"
+          : "sniper-contamination-global-v3"
       );
       const stub = env.GAME_SERVER.get(id, {
         locationHint: "oc"
