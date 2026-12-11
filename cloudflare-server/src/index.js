@@ -10,7 +10,6 @@ var BATTLE_HIT_COOLDOWN_MS = 50;
 var GAME_UPDATE_INTERVAL_MS = 1e3;
 var BOT_UPDATE_INTERVAL_MS = 60;
 var BOT_SHOT_INTERVAL_MS = 60;
-var QUEUE_BOT_WAIT_MS = 10e3;
 var ROOM_CODE_CHARACTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 var TEAM_SNIPER_TYPES = ["green", "red", "orange", "purpleTriangle", "blue", "yellowStar"];
 var TEAM_PROJECTILE_TYPES = ["green", "red", "orange", "purple", "blue", "yellowStar"];
@@ -986,13 +985,13 @@ var GameServer = class extends DurableObject {
     }
     player.alive = message.alive !== false;
     if (Number.isFinite(message.viewportAspectRatio)
-        && message.viewportAspectRatio >= 0.5
-        && message.viewportAspectRatio <= 3) {
+      && message.viewportAspectRatio >= 0.5
+      && message.viewportAspectRatio <= 3) {
       room.viewportAspectRatio = message.viewportAspectRatio;
     }
     if (Number.isFinite(message.viewportMinDimension)
-        && message.viewportMinDimension >= 240
-        && message.viewportMinDimension <= 4320) {
+      && message.viewportMinDimension >= 240
+      && message.viewportMinDimension <= 4320) {
       room.viewportMinDimension = message.viewportMinDimension;
     }
     player.lastStateAt = Date.now();
@@ -1706,55 +1705,6 @@ var GameServer = class extends DurableObject {
     }
     await this.save();
   }
-  playBotsFromQueue(queueKey, now) {
-    const queue = this.data.queues[queueKey];
-    if (!Array.isArray(queue) || queue.length === 0) return false;
-    const [mode, requiredPlayersText] = queueKey.split(":");
-    const requiredPlayers = Number(requiredPlayersText);
-    const validSize = mode === "team"
-      ? Number.isInteger(requiredPlayers) && requiredPlayers >= 2 && requiredPlayers <= 5
-      : mode === "battle" && Number.isInteger(requiredPlayers) &&
-        requiredPlayers >= 2 && requiredPlayers <= MAX_PLAYERS &&
-        requiredPlayers % 2 === 0;
-    const humanIds = queue.filter((id) => {
-      const playerSocket = this.getSocket(id);
-      return playerSocket
-        && this.getAttachment(playerSocket).queueKey === queueKey;
-    });
-    const queuedAt = humanIds
-      .map((id) => {
-        const playerSocket = this.getSocket(id);
-        return playerSocket ? this.getAttachment(playerSocket).queueStartedAt : null;
-      })
-      .filter(Number.isFinite)
-      .reduce((oldest, timestamp) => Math.min(oldest, timestamp), Infinity);
-
-    if (humanIds.length === 0) {
-      delete this.data.queues[queueKey];
-      return true;
-    }
-
-    if (!validSize || humanIds.length >= requiredPlayers
-        || !Number.isFinite(queuedAt) || now - queuedAt < QUEUE_BOT_WAIT_MS) {
-      return false;
-    }
-
-    delete this.data.queues[queueKey];
-
-    for (const id of humanIds) {
-      const playerSocket = this.getSocket(id);
-      if (playerSocket) {
-        this.updateAttachment(playerSocket, {
-          queueKey: null,
-          queueStartedAt: null
-        });
-      }
-    }
-
-    const botCount = requiredPlayers - humanIds.length;
-    this.createMatch(humanIds, mode, requiredPlayers, botCount);
-    return true;
-  }
   async markPlayerLoaded(socket) {
     const attachment = this.getAttachment(socket);
     const room = this.data.rooms[attachment.roomCode];
@@ -2091,26 +2041,6 @@ var GameServer = class extends DurableObject {
   async scheduleNextAlarm() {
     let nextAlarm = null;
     const now = Date.now();
-    for (const [queueKey, queue] of Object.entries(this.data.queues || {})) {
-      if (!Array.isArray(queue) || queue.length === 0) continue;
-      const [mode, requiredPlayersText] = queueKey.split(":");
-      const requiredPlayers = Number(requiredPlayersText);
-      if ((mode !== "team" && mode !== "battle")
-          || !Number.isInteger(requiredPlayers)
-          || queue.length >= requiredPlayers) continue;
-
-      for (const playerId of queue) {
-        const playerSocket = this.getSocket(playerId);
-        if (!playerSocket) continue;
-        const queuedAt = this.getAttachment(playerSocket).queueStartedAt;
-        const botFallbackAt = Number.isFinite(queuedAt)
-          ? queuedAt + QUEUE_BOT_WAIT_MS
-          : now;
-        if (nextAlarm === null || botFallbackAt < nextAlarm) {
-          nextAlarm = botFallbackAt;
-        }
-      }
-    }
     for (const room of Object.values(this.data.rooms)) {
       const alarmTimes = [
         room.countdownEndsAt,
@@ -2140,9 +2070,6 @@ var GameServer = class extends DurableObject {
     await this.ready;
     const now = Date.now();
     let changed = false;
-    for (const queueKey of Object.keys(this.data.queues || {})) {
-      if (this.playBotsFromQueue(queueKey, now)) changed = true;
-    }
     for (const room of Object.values(this.data.rooms)) {
       if (room.startedAt !== null && !room.battleEnded && !room.battleRoundOver) {
         if ((room.botIds || []).length) await this.updateBotMovement(room, now);
