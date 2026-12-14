@@ -371,7 +371,9 @@ async function createWindow() {
       contextIsolation: true
     }
   });
-
+  // 🔒 Lock Electron game zoom to 100%
+  mainWindow.webContents.setVisualZoomLevelLimits(0, 0);
+  mainWindow.webContents.setZoomFactor(1);
   // 🔒 ULTIMATE FIX: Block the game server/HTML from changing the native top title bar casing
   mainWindow.on('page-title-updated', (event) => {
     event.preventDefault();
