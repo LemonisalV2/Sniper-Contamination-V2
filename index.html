@@ -43,7 +43,6 @@
     <link rel="icon" type="image/x-icon" href="icon.ico">
     <title>Sniper Contamination</title>
     <style>
-
         /* Branded asset-preload screen. It stays above the game until assets settle. */
         #scAssetLoading {
             position: fixed;
@@ -61,11 +60,13 @@
             visibility: visible;
             transition: opacity .55s ease, visibility .55s ease;
         }
+
         #scAssetLoading.scLoadingDone {
             opacity: 0;
             visibility: hidden;
             pointer-events: none;
         }
+
         .scLoadingCard {
             width: min(440px, 92vw);
             text-align: center;
@@ -75,6 +76,7 @@
             background: linear-gradient(145deg, rgba(8, 23, 19, .96), rgba(3, 8, 13, .98));
             box-shadow: 0 0 32px rgba(0, 255, 102, .13), inset 0 0 32px rgba(0, 255, 102, .035);
         }
+
         .scLoadingOrb {
             width: 54px;
             height: 54px;
@@ -86,6 +88,7 @@
             box-shadow: 0 0 16px rgba(0, 255, 102, .45), inset 0 0 18px rgba(0, 255, 102, .18);
             animation: scLoadingOrbit 2.2s linear infinite;
         }
+
         .scLoadingOrb span {
             width: 19px;
             height: 19px;
@@ -94,12 +97,14 @@
             background: radial-gradient(circle at 35% 30%, #effff5, #62ff9c 42%, #00a84c 100%);
             box-shadow: 0 0 14px #00ff66, 0 0 30px rgba(0, 255, 102, .65);
         }
+
         .scLoadingEyebrow {
             color: #8affb2;
             font-size: .7rem;
             font-weight: 800;
             letter-spacing: .24em;
         }
+
         .scLoadingTitle {
             margin-top: 9px;
             color: #f2fff6;
@@ -108,6 +113,7 @@
             letter-spacing: .16em;
             text-shadow: 0 0 18px rgba(0, 255, 102, .42);
         }
+
         .scLoadingSubtitle {
             min-height: 1.2em;
             margin: 10px 0 23px;
@@ -115,6 +121,7 @@
             font-size: .82rem;
             letter-spacing: .035em;
         }
+
         .scLoadingTrack {
             width: 100%;
             height: 13px;
@@ -125,6 +132,7 @@
             background: rgba(0, 0, 0, .62);
             box-shadow: inset 0 1px 5px rgba(0, 0, 0, .75), 0 0 14px rgba(0, 255, 102, .12);
         }
+
         .scLoadingFill {
             width: 0%;
             height: 100%;
@@ -133,6 +141,7 @@
             box-shadow: 0 0 12px rgba(0, 255, 102, .8), 0 0 22px rgba(0, 255, 102, .42);
             transition: width .2s ease;
         }
+
         .scLoadingMeta {
             display: flex;
             justify-content: space-between;
@@ -141,18 +150,29 @@
             font: 700 .68rem ui-monospace, Consolas, monospace;
             letter-spacing: .08em;
         }
+
         .scLoadingFoot {
             margin-top: 25px;
             color: rgba(143, 255, 181, .58);
             font-size: .58rem;
             letter-spacing: .18em;
         }
+
         @keyframes scLoadingOrbit {
-            to { transform: rotate(360deg); }
+            to {
+                transform: rotate(360deg);
+            }
         }
+
         @media (prefers-reduced-motion: reduce) {
-            .scLoadingOrb { animation: none; }
-            #scAssetLoading, .scLoadingFill { transition-duration: .01ms; }
+            .scLoadingOrb {
+                animation: none;
+            }
+
+            #scAssetLoading,
+            .scLoadingFill {
+                transition-duration: .01ms;
+            }
         }
 
         /*
@@ -169,15 +189,16 @@
                 border-radius: 999px;
                 color: var(--button-ink) !important;
                 background:
-                    linear-gradient(180deg, rgba(255,255,255,.98), rgba(239,247,242,.96)),
+                    linear-gradient(180deg, rgba(255, 255, 255, .98), rgba(239, 247, 242, .96)),
                     linear-gradient(135deg, var(--button-accent), transparent) !important;
                 box-shadow:
                     0 5px 14px rgba(23, 48, 35, .11),
-                    0 0 0 1px rgba(255,255,255,.88) inset,
+                    0 0 0 1px rgba(255, 255, 255, .88) inset,
                     0 0 15px color-mix(in srgb, var(--button-accent) 19%, transparent) !important;
-                text-shadow: 0 1px rgba(255,255,255,.8);
+                text-shadow: 0 1px rgba(255, 255, 255, .8);
                 transition: transform .18s ease, box-shadow .18s ease, filter .18s ease, background .18s ease;
             }
+
             #gameContainer button.btnPlay,
             #gameContainer button.btnNeonGreen,
             #gameContainer button.btnNeonSave,
@@ -187,17 +208,20 @@
                 --button-ink: #07351b;
                 background: linear-gradient(135deg, #dffff0, #aaffca 48%, #eafff2) !important;
             }
+
             #gameContainer button.btnBlue,
             #gameContainer button.btnNeon {
                 --button-accent: #008fd1;
                 --button-ink: #07334b;
                 background: linear-gradient(135deg, #e5f8ff, #b9eaff 52%, #f4fcff) !important;
             }
+
             #gameContainer button.btnNeonRed {
                 --button-accent: #e52d50;
                 --button-ink: #541020;
                 background: linear-gradient(135deg, #fff0f2, #ffd0d8 52%, #fff8f9) !important;
             }
+
             #gameContainer button.btnNeonYellow,
             #gameContainer button.btnNeonOrange,
             #gameContainer #playModeOverlay #btnAiBotsMode {
@@ -205,6 +229,7 @@
                 --button-ink: #4a3000;
                 background: linear-gradient(135deg, #fff8d9, #ffe49a 52%, #fffdf2) !important;
             }
+
             #gameContainer button.btnNeonGrey,
             #gameContainer button.btnSettings,
             #gameContainer button#btnCancelPlayMode {
@@ -212,6 +237,7 @@
                 --button-ink: #263642;
                 background: linear-gradient(135deg, #ffffff, #e8edf1 55%, #f9fbfc) !important;
             }
+
             #gameContainer button:hover:not(:disabled),
             #gameContainer button:focus-visible:not(:disabled),
             #gameContainer button.btnFocused {
@@ -219,35 +245,41 @@
                 filter: saturate(1.12) brightness(1.025);
                 box-shadow:
                     0 8px 20px rgba(23, 48, 35, .15),
-                    0 0 0 2px rgba(255,255,255,.92),
+                    0 0 0 2px rgba(255, 255, 255, .92),
                     0 0 0 4px color-mix(in srgb, var(--button-accent) 46%, transparent),
                     0 0 22px color-mix(in srgb, var(--button-accent) 32%, transparent),
-                    inset 0 1px rgba(255,255,255,.95) !important;
+                    inset 0 1px rgba(255, 255, 255, .95) !important;
                 outline: none;
             }
+
             #gameContainer button:active:not(:disabled) {
                 transform: translateY(1px) scale(.975);
-                box-shadow: 0 2px 7px rgba(23,48,35,.13), inset 0 2px 5px rgba(22,50,34,.12) !important;
+                box-shadow: 0 2px 7px rgba(23, 48, 35, .13), inset 0 2px 5px rgba(22, 50, 34, .12) !important;
             }
+
             #gameContainer button:disabled {
                 filter: grayscale(.55);
                 opacity: .58;
                 box-shadow: none !important;
             }
+
             #gameContainer button .buttonIcon {
-                filter: drop-shadow(0 1px 1px rgba(255,255,255,.7));
+                filter: drop-shadow(0 1px 1px rgba(255, 255, 255, .7));
             }
+
             #gameContainer .settingsChoiceButtons button {
                 --button-accent: #81909d;
                 --button-ink: #263642;
                 border-radius: 13px;
             }
+
             #gameContainer .settingsChoiceButtons button.selected,
             #gameContainer .settingsToggleButton[aria-pressed="true"] {
                 border-color: #00b957 !important;
-                box-shadow: 0 0 0 1px rgba(0,185,87,.2), 0 5px 16px rgba(0,185,87,.16), inset 0 1px white !important;
+                box-shadow: 0 0 0 1px rgba(0, 185, 87, .2), 0 5px 16px rgba(0, 185, 87, .16), inset 0 1px white !important;
             }
         }
+
         html,
         body,
         #gameContainer {
@@ -5113,8 +5145,11 @@
             <div class="scLoadingEyebrow">SNIPER CONTAMINATION</div>
             <div class="scLoadingTitle">INITIALIZING</div>
             <div class="scLoadingSubtitle" id="scLoadingStatus">Preparing visual systems...</div>
-            <div class="scLoadingTrack"><div class="scLoadingFill" id="scLoadingFill"></div></div>
-            <div class="scLoadingMeta"><span id="scLoadingPercent">0%</span><span id="scLoadingCount">0 / 0 ASSETS</span></div>
+            <div class="scLoadingTrack">
+                <div class="scLoadingFill" id="scLoadingFill"></div>
+            </div>
+            <div class="scLoadingMeta"><span id="scLoadingPercent">0%</span><span id="scLoadingCount">0 / 0
+                    ASSETS</span></div>
             <div class="scLoadingFoot">CALIBRATING THE CONTAMINATION FIELD</div>
         </div>
     </div>
@@ -16168,12 +16203,19 @@
                         continue;
                     }
 
-                    // A quick overshooting scale pulse before the magnet pickup.
                     if (timestamp < orb.collectionStartAt) {
-                        const pulse = Math.min(1, Math.max(0,
-                            (timestamp - orb.magnifyStartAt) / 300));
-                        const overshoot = Math.sin(pulse * Math.PI);
-                        orb.scale = 0.85 + 0.43 * overshoot;
+                        const magnifyDuration = 650;
+                        const magnifyProgress = Math.min(
+                            1,
+                            Math.max(0, (timestamp - deathOrbMagnifyAt) / magnifyDuration)
+                        );
+
+                        // Smooth ease-in-out magnification
+                        const easedMagnify = magnifyProgress * magnifyProgress
+                            * (3 - 2 * magnifyProgress);
+
+                        orb.scale = 0.85 + easedMagnify * 0.35;
+
                         moving = true;
                         continue;
                     }
@@ -20035,6 +20077,51 @@
             }
         }
 
+        /* DARK MODE: Death menu neon buttons */
+        @media (prefers-color-scheme: dark) {
+
+            .deathOverlay .deathButtons .btnNeonRed {
+                background: linear-gradient(145deg, #4b0717, #26040d 58%, #160208) !important;
+                border: 1px solid #ff315b !important;
+                color: #ffd8e0 !important;
+                text-shadow: 0 0 8px rgba(255, 49, 91, .8),
+                    0 0 16px rgba(255, 0, 51, .42) !important;
+                box-shadow:
+                    0 0 7px rgba(255, 0, 51, .48),
+                    0 0 18px rgba(255, 0, 51, .28),
+                    inset 0 0 13px rgba(255, 0, 51, .19) !important;
+            }
+
+            .deathOverlay .deathButtons .btnNeonGrey {
+                background: linear-gradient(145deg, #26313b, #151d26 58%, #0b1118) !important;
+                border: 1px solid #a8bac8 !important;
+                color: #e3edf4 !important;
+                text-shadow: 0 0 8px rgba(190, 220, 240, .45) !important;
+                box-shadow:
+                    0 0 7px rgba(160, 195, 220, .28),
+                    0 0 17px rgba(110, 150, 180, .18),
+                    inset 0 0 13px rgba(170, 205, 230, .1) !important;
+            }
+
+            .deathOverlay .deathButtons .btnNeonYellow {
+                background: linear-gradient(145deg, #493500, #2a1d00 58%, #171000) !important;
+                border: 1px solid #ffd43b !important;
+                color: #fff0ae !important;
+                text-shadow: 0 0 8px rgba(255, 212, 59, .8),
+                    0 0 16px rgba(255, 190, 0, .38) !important;
+                box-shadow:
+                    0 0 7px rgba(255, 204, 0, .42),
+                    0 0 18px rgba(255, 190, 0, .25),
+                    inset 0 0 13px rgba(255, 210, 0, .16) !important;
+            }
+
+            .deathOverlay .deathButtons .btn:hover:not(:disabled),
+            .deathOverlay .deathButtons .btn:focus-visible:not(:disabled) {
+                filter: brightness(1.22) saturate(1.18) !important;
+                transform: translateY(-2px) scale(1.035);
+            }
+        }
+
         /* Light mode: flat bright-green selection and neutral grey alternatives. */
         @media (prefers-color-scheme: light) {
             .settingsChoiceButtons button[data-setting-group="crosshairStyle"] {
@@ -20049,6 +20136,60 @@
                 border: 1px solid #00c94f !important;
                 color: #002b10 !important;
                 box-shadow: none !important;
+            }
+        }
+
+        /* LIGHT MODE — soft tinted neon buttons, never plain white */
+        @media (prefers-color-scheme: light) {
+            #gameContainer button {
+                background: linear-gradient(145deg, #e5eee8, #d5e2da) !important;
+                border: 1px solid #9db8a5 !important;
+                color: #173c28 !important;
+                box-shadow:
+                    0 3px 9px rgba(25, 75, 45, .13),
+                    inset 0 1px rgba(255, 255, 255, .35) !important;
+            }
+
+            #gameContainer button.btnNeonGreen,
+            #gameContainer button.btnPlay,
+            #gameContainer button.btnNeonSave {
+                background: linear-gradient(145deg, #b8f2c9, #83dda2) !important;
+                border-color: #24b968 !important;
+                color: #07391d !important;
+                box-shadow: 0 0 12px rgba(0, 200, 90, .2) !important;
+            }
+
+            #gameContainer button.btnBlue,
+            #gameContainer button.btnNeon {
+                background: linear-gradient(145deg, #c5e6f5, #9acde5) !important;
+                border-color: #48a8d4 !important;
+                color: #12384d !important;
+                box-shadow: 0 0 12px rgba(0, 145, 210, .17) !important;
+            }
+
+            #gameContainer button.btnNeonRed {
+                background: linear-gradient(145deg, #f3c5ce, #e7a2b0) !important;
+                border-color: #d65b75 !important;
+                color: #541524 !important;
+            }
+
+            #gameContainer button.btnNeonYellow,
+            #gameContainer button.btnNeonOrange {
+                background: linear-gradient(145deg, #f5e5ad, #e9ce78) !important;
+                border-color: #c9a02e !important;
+                color: #493500 !important;
+            }
+
+            #gameContainer button.btnNeonGrey,
+            #gameContainer button.btnSettings {
+                background: linear-gradient(145deg, #dce2e5, #c5d0d5) !important;
+                border-color: #9baab1 !important;
+                color: #273940 !important;
+            }
+
+            #gameContainer button:hover:not(:disabled) {
+                filter: brightness(1.04) saturate(1.12);
+                transform: translateY(-2px);
             }
         }
     </style>
@@ -20070,13 +20211,13 @@
             for (const match of sourceText.matchAll(assetPattern)) {
                 const raw = match[1];
                 if (!raw || raw.startsWith("data:") || raw.startsWith("blob:")) continue;
-                try { assets.add(new URL(raw, document.baseURI).href); } catch (_) {}
+                try { assets.add(new URL(raw, document.baseURI).href); } catch (_) { }
             }
 
             document.querySelectorAll("img[src], audio[src], video[src], source[src], video[poster]").forEach(node => {
                 const raw = node.getAttribute("src") || node.getAttribute("poster");
                 if (!raw) return;
-                try { assets.add(new URL(raw, document.baseURI).href); } catch (_) {}
+                try { assets.add(new URL(raw, document.baseURI).href); } catch (_) { }
             });
 
             const list = [...assets];
