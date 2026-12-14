@@ -1,6 +1,6 @@
 
 app = "sniper-contamination-v2"
-primary_region = "syd"
+primary_region = "sin"
 
 [build]
 
