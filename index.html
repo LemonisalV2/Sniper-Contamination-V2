@@ -43,6 +43,211 @@
     <link rel="icon" type="image/x-icon" href="icon.ico">
     <title>Sniper Contamination</title>
     <style>
+
+        /* Branded asset-preload screen. It stays above the game until assets settle. */
+        #scAssetLoading {
+            position: fixed;
+            inset: 0;
+            z-index: 2147483000;
+            display: grid;
+            place-items: center;
+            padding: 24px;
+            background:
+                radial-gradient(circle at 50% 38%, rgba(0, 255, 102, .13), transparent 32%),
+                radial-gradient(ellipse at 50% 100%, rgba(0, 170, 255, .09), transparent 55%),
+                #02040a;
+            color: #eafff1;
+            opacity: 1;
+            visibility: visible;
+            transition: opacity .55s ease, visibility .55s ease;
+        }
+        #scAssetLoading.scLoadingDone {
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+        }
+        .scLoadingCard {
+            width: min(440px, 92vw);
+            text-align: center;
+            padding: 34px 30px 28px;
+            border: 1px solid rgba(0, 255, 102, .34);
+            border-radius: 24px;
+            background: linear-gradient(145deg, rgba(8, 23, 19, .96), rgba(3, 8, 13, .98));
+            box-shadow: 0 0 32px rgba(0, 255, 102, .13), inset 0 0 32px rgba(0, 255, 102, .035);
+        }
+        .scLoadingOrb {
+            width: 54px;
+            height: 54px;
+            margin: 0 auto 18px;
+            display: grid;
+            place-items: center;
+            border: 1px solid rgba(158, 255, 158, .75);
+            border-radius: 50%;
+            box-shadow: 0 0 16px rgba(0, 255, 102, .45), inset 0 0 18px rgba(0, 255, 102, .18);
+            animation: scLoadingOrbit 2.2s linear infinite;
+        }
+        .scLoadingOrb span {
+            width: 19px;
+            height: 19px;
+            border-radius: 6px;
+            transform: rotate(45deg);
+            background: radial-gradient(circle at 35% 30%, #effff5, #62ff9c 42%, #00a84c 100%);
+            box-shadow: 0 0 14px #00ff66, 0 0 30px rgba(0, 255, 102, .65);
+        }
+        .scLoadingEyebrow {
+            color: #8affb2;
+            font-size: .7rem;
+            font-weight: 800;
+            letter-spacing: .24em;
+        }
+        .scLoadingTitle {
+            margin-top: 9px;
+            color: #f2fff6;
+            font-size: clamp(1.45rem, 5vw, 2rem);
+            font-weight: 900;
+            letter-spacing: .16em;
+            text-shadow: 0 0 18px rgba(0, 255, 102, .42);
+        }
+        .scLoadingSubtitle {
+            min-height: 1.2em;
+            margin: 10px 0 23px;
+            color: #a8cdb7;
+            font-size: .82rem;
+            letter-spacing: .035em;
+        }
+        .scLoadingTrack {
+            width: 100%;
+            height: 13px;
+            padding: 2px;
+            overflow: hidden;
+            border: 1px solid rgba(132, 255, 174, .4);
+            border-radius: 999px;
+            background: rgba(0, 0, 0, .62);
+            box-shadow: inset 0 1px 5px rgba(0, 0, 0, .75), 0 0 14px rgba(0, 255, 102, .12);
+        }
+        .scLoadingFill {
+            width: 0%;
+            height: 100%;
+            border-radius: 999px;
+            background: linear-gradient(90deg, #00b94f, #00ff66 55%, #c2ffd4);
+            box-shadow: 0 0 12px rgba(0, 255, 102, .8), 0 0 22px rgba(0, 255, 102, .42);
+            transition: width .2s ease;
+        }
+        .scLoadingMeta {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 10px;
+            color: #b6eac8;
+            font: 700 .68rem ui-monospace, Consolas, monospace;
+            letter-spacing: .08em;
+        }
+        .scLoadingFoot {
+            margin-top: 25px;
+            color: rgba(143, 255, 181, .58);
+            font-size: .58rem;
+            letter-spacing: .18em;
+        }
+        @keyframes scLoadingOrbit {
+            to { transform: rotate(360deg); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .scLoadingOrb { animation: none; }
+            #scAssetLoading, .scLoadingFill { transition-duration: .01ms; }
+        }
+
+        /*
+         * LIGHT MODE BUTTON SYSTEM
+         * Brighter glass-like surfaces, crisp borders and soft coloured bloom.
+         * Each button keeps its own accent identity rather than copying dark mode.
+         */
+        @media (prefers-color-scheme: light) {
+            #gameContainer button {
+                --button-accent: #00a94f;
+                --button-ink: #123b27;
+                position: relative;
+                border: 1px solid color-mix(in srgb, var(--button-accent) 48%, #ffffff) !important;
+                border-radius: 999px;
+                color: var(--button-ink) !important;
+                background:
+                    linear-gradient(180deg, rgba(255,255,255,.98), rgba(239,247,242,.96)),
+                    linear-gradient(135deg, var(--button-accent), transparent) !important;
+                box-shadow:
+                    0 5px 14px rgba(23, 48, 35, .11),
+                    0 0 0 1px rgba(255,255,255,.88) inset,
+                    0 0 15px color-mix(in srgb, var(--button-accent) 19%, transparent) !important;
+                text-shadow: 0 1px rgba(255,255,255,.8);
+                transition: transform .18s ease, box-shadow .18s ease, filter .18s ease, background .18s ease;
+            }
+            #gameContainer button.btnPlay,
+            #gameContainer button.btnNeonGreen,
+            #gameContainer button.btnNeonSave,
+            #gameContainer button.settingsToggleButton[aria-pressed="true"],
+            #gameContainer .settingsChoiceButtons button.selected {
+                --button-accent: #00bd58;
+                --button-ink: #07351b;
+                background: linear-gradient(135deg, #dffff0, #aaffca 48%, #eafff2) !important;
+            }
+            #gameContainer button.btnBlue,
+            #gameContainer button.btnNeon {
+                --button-accent: #008fd1;
+                --button-ink: #07334b;
+                background: linear-gradient(135deg, #e5f8ff, #b9eaff 52%, #f4fcff) !important;
+            }
+            #gameContainer button.btnNeonRed {
+                --button-accent: #e52d50;
+                --button-ink: #541020;
+                background: linear-gradient(135deg, #fff0f2, #ffd0d8 52%, #fff8f9) !important;
+            }
+            #gameContainer button.btnNeonYellow,
+            #gameContainer button.btnNeonOrange,
+            #gameContainer #playModeOverlay #btnAiBotsMode {
+                --button-accent: #e79a00;
+                --button-ink: #4a3000;
+                background: linear-gradient(135deg, #fff8d9, #ffe49a 52%, #fffdf2) !important;
+            }
+            #gameContainer button.btnNeonGrey,
+            #gameContainer button.btnSettings,
+            #gameContainer button#btnCancelPlayMode {
+                --button-accent: #81909d;
+                --button-ink: #263642;
+                background: linear-gradient(135deg, #ffffff, #e8edf1 55%, #f9fbfc) !important;
+            }
+            #gameContainer button:hover:not(:disabled),
+            #gameContainer button:focus-visible:not(:disabled),
+            #gameContainer button.btnFocused {
+                transform: translateY(-2px) scale(1.025);
+                filter: saturate(1.12) brightness(1.025);
+                box-shadow:
+                    0 8px 20px rgba(23, 48, 35, .15),
+                    0 0 0 2px rgba(255,255,255,.92),
+                    0 0 0 4px color-mix(in srgb, var(--button-accent) 46%, transparent),
+                    0 0 22px color-mix(in srgb, var(--button-accent) 32%, transparent),
+                    inset 0 1px rgba(255,255,255,.95) !important;
+                outline: none;
+            }
+            #gameContainer button:active:not(:disabled) {
+                transform: translateY(1px) scale(.975);
+                box-shadow: 0 2px 7px rgba(23,48,35,.13), inset 0 2px 5px rgba(22,50,34,.12) !important;
+            }
+            #gameContainer button:disabled {
+                filter: grayscale(.55);
+                opacity: .58;
+                box-shadow: none !important;
+            }
+            #gameContainer button .buttonIcon {
+                filter: drop-shadow(0 1px 1px rgba(255,255,255,.7));
+            }
+            #gameContainer .settingsChoiceButtons button {
+                --button-accent: #81909d;
+                --button-ink: #263642;
+                border-radius: 13px;
+            }
+            #gameContainer .settingsChoiceButtons button.selected,
+            #gameContainer .settingsToggleButton[aria-pressed="true"] {
+                border-color: #00b957 !important;
+                box-shadow: 0 0 0 1px rgba(0,185,87,.2), 0 5px 16px rgba(0,185,87,.16), inset 0 1px white !important;
+            }
+        }
         html,
         body,
         #gameContainer {
@@ -4902,6 +5107,17 @@
 </head>
 
 <body>
+    <div id="scAssetLoading" role="status" aria-live="polite" aria-label="Loading game assets">
+        <div class="scLoadingCard">
+            <div class="scLoadingOrb" aria-hidden="true"><span></span></div>
+            <div class="scLoadingEyebrow">SNIPER CONTAMINATION</div>
+            <div class="scLoadingTitle">INITIALIZING</div>
+            <div class="scLoadingSubtitle" id="scLoadingStatus">Preparing visual systems...</div>
+            <div class="scLoadingTrack"><div class="scLoadingFill" id="scLoadingFill"></div></div>
+            <div class="scLoadingMeta"><span id="scLoadingPercent">0%</span><span id="scLoadingCount">0 / 0 ASSETS</span></div>
+            <div class="scLoadingFoot">CALIBRATING THE CONTAMINATION FIELD</div>
+        </div>
+    </div>
     <div id="gameContainer">
         <canvas id="gameCanvas"></canvas>
 
@@ -15849,21 +16065,36 @@
             }
 
             function scheduleDeathOrbCollection(startAt, targetX, targetY, speed) {
-                let longestTravelSeconds = 0;
-                for (const orb of deathOrbDrops) {
+                // Mana-orb style pickup: each orb gets its own curved flight,
+                // staggered slightly so the reward stream feels like a cascade.
+                deathOrbDrops.forEach((orb, index) => {
+                    const dx = targetX - orb.x;
+                    const dy = targetY - orb.y;
+                    const distance = Math.hypot(dx, dy);
+                    const side = index % 2 === 0 ? 1 : -1;
+                    const arc = Math.min(190, Math.max(55, distance * 0.2));
                     orb.collectStartX = orb.x;
                     orb.collectStartY = orb.y;
-                    orb.collectDistance = Math.hypot(targetX - orb.x, targetY - orb.y);
-                    orb.collectDuration = orb.collectDistance / speed;
-                    longestTravelSeconds = Math.max(longestTravelSeconds, orb.collectDuration);
-                }
-
-                const arrivalAt = startAt + longestTravelSeconds * 1000;
-                for (const orb of deathOrbDrops) {
-                    orb.collectionStartAt = arrivalAt - orb.collectDuration * 1000;
-                    orb.collectionArrivalAt = arrivalAt;
-                }
+                    orb.collectControl1X = orb.x + dx * 0.18 - (dy / Math.max(1, distance)) * arc * side;
+                    orb.collectControl1Y = orb.y + dy * 0.12 + (dx / Math.max(1, distance)) * arc * side - arc;
+                    orb.collectControl2X = targetX - dx * 0.28 + (dy / Math.max(1, distance)) * arc * side;
+                    orb.collectControl2Y = targetY - dy * 0.22 - (dx / Math.max(1, distance)) * arc * side - arc * 0.35;
+                    orb.collectTargetX = targetX;
+                    orb.collectTargetY = targetY;
+                    orb.collectDuration = Math.max(0.38, Math.min(1.45, distance / speed));
+                    orb.collectionStartAt = startAt + 300 + index * 24;
+                    orb.magnifyStartAt = startAt;
+                    orb.collectionArrivalAt = orb.collectionStartAt + orb.collectDuration * 1000;
+                });
                 deathOrbCollectionScheduled = true;
+            }
+
+            function cubicOrbPoint(p0, p1, p2, p3, t) {
+                const inv = 1 - t;
+                return inv * inv * inv * p0
+                    + 3 * inv * inv * t * p1
+                    + 3 * inv * t * t * p2
+                    + t * t * t * p3;
             }
 
             function animateDeathOrbDrops(timestamp) {
@@ -15872,16 +16103,19 @@
                     drawDeathOrbDrops();
                     return;
                 }
-                const dt = Math.min(0.05, Math.max(0, (timestamp - (animateDeathOrbDrops.lastTime || timestamp)) / 1000));
+                const dt = Math.min(0.05, Math.max(0,
+                    (timestamp - (animateDeathOrbDrops.lastTime || timestamp)) / 1000));
                 animateDeathOrbDrops.lastTime = timestamp;
                 let moving = false;
                 const floor = deathOrbCanvas.height;
                 const targetX = Math.max(24, deathOrbCanvas.width - 24);
                 const targetY = 24;
+
                 if (!deathOrbCollectionScheduled && deathOrbMagnifyAt !== null
                     && timestamp >= deathOrbMagnifyAt) {
                     scheduleDeathOrbCollection(timestamp, targetX, targetY, DEATH_ORB_MAGNET_SPEED);
                 }
+
                 for (const orb of deathOrbDrops) {
                     orb.age += dt;
                     if (orb.age < 0) {
@@ -15889,10 +16123,12 @@
                         continue;
                     }
                     orb.rotation += orb.spin * dt;
+
                     const animationElapsed = deathOrbMagnifyAt === null
-                        ? -Infinity
-                        : (timestamp - deathOrbMagnifyAt) / 1000;
+                        ? -Infinity : (timestamp - deathOrbMagnifyAt) / 1000;
+
                     if (animationElapsed < 0) {
+                        // Initial burst and gravity-driven bounce, like loose collectibles.
                         orb.vy += ORB_GRAVITY * dt;
                         orb.x += orb.vx * dt;
                         orb.y += orb.vy * dt;
@@ -15915,9 +16151,7 @@
                                 orb.vy = Math.abs(orb.vy) * 0.86;
                                 orb.vx *= 0.9;
                                 orb.spin *= 0.9;
-                            } else {
-                                orb.vy = 0;
-                            }
+                            } else orb.vy = 0;
                         } else if (orb.y > bottomEdge) {
                             orb.y = bottomEdge;
                             if (orb.vy > 12) {
@@ -15933,24 +16167,35 @@
                         moving = true;
                         continue;
                     }
+
+                    // A quick overshooting scale pulse before the magnet pickup.
                     if (timestamp < orb.collectionStartAt) {
+                        const pulse = Math.min(1, Math.max(0,
+                            (timestamp - orb.magnifyStartAt) / 300));
+                        const overshoot = Math.sin(pulse * Math.PI);
+                        orb.scale = 0.85 + 0.43 * overshoot;
                         moving = true;
                         continue;
                     }
-                    const progress = orb.collectDuration > 0
+
+                    const rawProgress = orb.collectDuration > 0
                         ? Math.min(1, Math.max(0,
-                            (timestamp - orb.collectionStartAt) / (orb.collectDuration * 1000)
-                        ))
+                            (timestamp - orb.collectionStartAt) / (orb.collectDuration * 1000)))
                         : 1;
-                    orb.x = orb.collectStartX + (targetX - orb.collectStartX) * progress;
-                    orb.y = orb.collectStartY + (targetY - orb.collectStartY) * progress;
-                    orb.scale = 0.85 * (1 - progress * 0.75);
-                    orb.opacity = Math.max(0, 1 - Math.max(
-                        0,
-                        (timestamp - orb.collectionArrivalAt) / 250
-                    ));
-                    if (progress < 1 || orb.opacity > 0) moving = true;
+                    // Strong acceleration near the end gives the classic snappy pickup feel.
+                    const progress = rawProgress * rawProgress * (3 - 2 * rawProgress);
+                    orb.x = cubicOrbPoint(
+                        orb.collectStartX, orb.collectControl1X,
+                        orb.collectControl2X, orb.collectTargetX, progress);
+                    orb.y = cubicOrbPoint(
+                        orb.collectStartY, orb.collectControl1Y,
+                        orb.collectControl2Y, orb.collectTargetY, progress);
+                    orb.scale = 1.18 - 0.88 * progress;
+                    orb.opacity = Math.max(0, 1 - Math.max(0,
+                        (timestamp - orb.collectionArrivalAt) / 150));
+                    if (rawProgress < 1 || orb.opacity > 0) moving = true;
                 }
+
                 drawDeathOrbDrops();
                 for (let i = deathOrbDrops.length - 1; i >= 0; i--) {
                     if (deathOrbDrops[i].opacity <= 0) deathOrbDrops.splice(i, 1);
@@ -19807,6 +20052,113 @@
             }
         }
     </style>
+
+    <script id="sc-asset-preloader">
+        (() => {
+            "use strict";
+            const overlay = document.getElementById("scAssetLoading");
+            if (!overlay) return;
+
+            const fill = document.getElementById("scLoadingFill");
+            const percent = document.getElementById("scLoadingPercent");
+            const count = document.getElementById("scLoadingCount");
+            const status = document.getElementById("scLoadingStatus");
+            const sourceText = document.documentElement.innerHTML;
+            const assetPattern = /["'(]([^"'()\s<>]+\.(?:png|jpe?g|webp|gif|svg|mp3|wav|ogg|m4a|mp4|webm)(?:\?[^"'()\s<>]*)?)["')]/gi;
+            const assets = new Set();
+
+            for (const match of sourceText.matchAll(assetPattern)) {
+                const raw = match[1];
+                if (!raw || raw.startsWith("data:") || raw.startsWith("blob:")) continue;
+                try { assets.add(new URL(raw, document.baseURI).href); } catch (_) {}
+            }
+
+            document.querySelectorAll("img[src], audio[src], video[src], source[src], video[poster]").forEach(node => {
+                const raw = node.getAttribute("src") || node.getAttribute("poster");
+                if (!raw) return;
+                try { assets.add(new URL(raw, document.baseURI).href); } catch (_) {}
+            });
+
+            const list = [...assets];
+            const total = list.length;
+            let completed = 0;
+            let failed = 0;
+            let settled = false;
+
+            const update = (label) => {
+                const ratio = total ? completed / total : 1;
+                const value = Math.round(ratio * 100);
+                if (fill) fill.style.width = value + "%";
+                if (percent) percent.textContent = value + "%";
+                if (count) count.textContent = `${completed} / ${total} ASSETS`;
+                if (status && label) status.textContent = label;
+            };
+
+            const finish = () => {
+                if (settled) return;
+                settled = true;
+                update(failed ? "Ready — some optional assets were unavailable." : "All systems ready.");
+                if (fill) fill.style.width = "100%";
+                if (percent) percent.textContent = "100%";
+                window.setTimeout(() => {
+                    overlay.classList.add("scLoadingDone");
+                    window.setTimeout(() => overlay.remove(), 650);
+                }, 220);
+            };
+
+            if (count) count.textContent = `0 / ${total} ASSETS`;
+            if (!total) {
+                update("All systems ready.");
+                finish();
+                return;
+            }
+
+            const settleOne = (ok) => {
+                if (settled) return;
+                if (!ok) failed++;
+                completed++;
+                update(completed === total ? "Finishing startup..." : "Loading visual and audio assets...");
+                if (completed >= total) finish();
+            };
+
+            // Avoid a permanently stuck splash screen if a remote/optional asset stalls.
+            const safetyTimeout = window.setTimeout(finish, 12000);
+
+            const jobs = list.map(url => new Promise(resolve => {
+                let done = false;
+                const settle = ok => {
+                    if (done) return;
+                    done = true;
+                    resolve(ok);
+                    settleOne(ok);
+                };
+                const isAudio = /\.(?:mp3|wav|ogg|m4a)(?:\?|$)/i.test(url);
+                if (isAudio) {
+                    const audio = new Audio();
+                    audio.preload = "auto";
+                    audio.addEventListener("canplaythrough", () => settle(true), { once: true });
+                    audio.addEventListener("loadeddata", () => settle(true), { once: true });
+                    audio.addEventListener("error", () => settle(false), { once: true });
+                    audio.src = url;
+                    audio.load();
+                    window.setTimeout(() => settle(!!(audio.readyState >= 2)), 6500);
+                } else {
+                    const image = new Image();
+                    image.onload = () => settle(true);
+                    image.onerror = () => settle(false);
+                    image.src = url;
+                    if (image.complete) settle(image.naturalWidth > 0);
+                }
+            }));
+
+            Promise.all(jobs).then(() => {
+                window.clearTimeout(safetyTimeout);
+                finish();
+            });
+            update("Loading visual and audio assets...");
+        })();
+    </script>
+
 </body>
 
 </html>
