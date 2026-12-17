@@ -1,7 +1,7 @@
 {
   "name": "sniper-contamination-game",
-  "productName": "Sniper Contamination",
-  "version": "1.0.1",
+  "productName": "Sniper Contamination V2",
+  "version": "1.0.2",
   "private": true,
   "description": "Sniper Contamination",
   "author": "LemonisalV2",
@@ -14,11 +14,18 @@
     "dist:fast": "electron-builder --win --dir"
   },
   "build": {
-    "appId": "com.yourname.snipercontaminationgame",
-    "productName": "Sniper Contamination",
+    "appId": "com.lemonisalv2.snipercontamination",
+    "artifactName": "Sniper Contamination V2 Portable.${ext}",
+    "productName": "Sniper Contamination V2",
     "compression": "store",
     "directories": {
       "output": "C:/SniperBuildNew"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "LemonisalV2",
+      "repo": "Sniper-Contamination-V2",
+      "releaseType": "release"
     },
     "asarUnpack": [
       "server.js",
@@ -70,6 +77,7 @@
   "dependencies": {
     "bcryptjs": "^3.0.3",
     "dotenv": "^18.0.10",
+    "electron-updater": "^6.6.2",
     "pg": "^8.23.1",
     "ws": "^8.18.0"
   },

@@ -1959,17 +1959,7 @@
             box-shadow: 0 0 18px rgba(0, 255, 102, .45);
         }
 
-        #menu #btnMenuAccount.offline {
-            background: rgba(50, 50, 50, .92);
-            border-color: #777;
-            color: #aaa;
-            box-shadow: none;
-            filter: grayscale(1);
-        }
 
-        #menu #btnMenuAccount.offline .buttonLabel {
-            text-decoration: line-through;
-        }
 
         #menu #btnOpenMessages {
             position: absolute;
@@ -5134,6 +5124,68 @@
             .screenTransition[class*="transitionStyle"]::before {
                 animation: none !important
             }
+        }
+
+        /* NETWORK DIAGNOSTICS CLOSE BUTTON */
+        #scNetworkDiagnostics button.scDiagClose {
+            all: unset !important;
+            box-sizing: border-box !important;
+
+            position: absolute !important;
+            top: max(18px, env(safe-area-inset-top)) !important;
+            right: max(18px, env(safe-area-inset-right)) !important;
+
+            width: 42px !important;
+            height: 42px !important;
+            min-width: 42px !important;
+            min-height: 42px !important;
+
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+
+            border: 1.5px solid #00ff66 !important;
+            border-radius: 50% !important;
+            background: rgba(0, 20, 10, 0.85) !important;
+
+            color: #00ff66 !important;
+            font-family: Arial, sans-serif !important;
+            font-size: 27px !important;
+            font-weight: 400 !important;
+            line-height: 1 !important;
+
+            text-align: center !important;
+            padding: 0 !important;
+            margin: 0 !important;
+
+            cursor: pointer !important;
+            z-index: 100001 !important;
+
+            box-shadow: 0 0 12px rgba(0, 255, 102, 0.25) !important;
+
+            transition: background 0.2s ease, box-shadow 0.2s ease,
+                border-color 0.2s ease, transform 0.2s ease !important;
+        }
+
+        /* Remove unwanted dots and decorative pseudo-elements */
+        #scNetworkDiagnostics button.scDiagClose::before,
+        #scNetworkDiagnostics button.scDiagClose::after {
+            content: none !important;
+            display: none !important;
+        }
+
+        #scNetworkDiagnostics button.scDiagClose:hover {
+            background: rgba(0, 70, 32, 0.9) !important;
+            border-color: #9eff9e !important;
+            box-shadow: 0 0 18px rgba(0, 255, 102, 0.5) !important;
+            transform: rotate(90deg) !important;
+            animation: none !important;
+            filter: none !important;
+        }
+
+        #scNetworkDiagnostics button.scDiagClose:active {
+            transform: scale(0.94) !important;
+            animation: none !important;
         }
     </style>
 </head>
@@ -9171,6 +9223,8 @@
                 };
                 const localizedTitle = TITLE_TRANSLATIONS[language] || t.titleMain || baseText.titleMain;
                 document.documentElement.lang = language;
+                window.__scCurrentLanguage = language;
+                window.dispatchEvent(new Event('sc-language-change'));
                 titleMain.textContent = localizedTitle;
                 document.title = localizedTitle;
                 const menuBranding = MENU_BRANDING_TRANSLATIONS[language] || MENU_BRANDING_TRANSLATIONS.en;
@@ -20192,6 +20246,33 @@
                 transform: translateY(-2px);
             }
         }
+
+        #scNetworkDiagnostics button.scDiagClose {
+            font-size: 0 !important;
+            overflow: hidden !important;
+            gap: 0 !important;
+        }
+
+        #scNetworkDiagnostics button.scDiagClose::before,
+        #scNetworkDiagnostics button.scDiagClose::after {
+            content: none !important;
+            display: none !important;
+        }
+
+        #scNetworkDiagnostics .scDiagCloseX {
+            display: block !important;
+            width: 19px !important;
+            height: 19px !important;
+            flex-shrink: 0 !important;
+
+            fill: none !important;
+            stroke: #00ff66 !important;
+            stroke-width: 2 !important;
+            stroke-linecap: round !important;
+            stroke-linejoin: round !important;
+
+            pointer-events: none !important;
+        }
     </style>
 
     <script id="sc-asset-preloader">
@@ -20297,6 +20378,345 @@
                 finish();
             });
             update("Loading visual and audio assets...");
+        })();
+    </script>
+
+
+
+    <script id="sc-network-diagnostics-controller">
+        (() => {
+            'use strict';
+            if (window.__scNetworkDiagnosticsInstalled) return;
+            window.__scNetworkDiagnosticsInstalled = true;
+
+            const HEALTH_URL = 'https://sniper-contamination-server.lemonisalgd-86.workers.dev/health';
+            const POLL_MS = 3000;
+            const CHECK_TIMEOUT_MS = 2600;
+            const translations = {
+                en: { title: 'NETWORK DIAGNOSTICS', device: 'DEVICE', wifi: 'WI-FI', internet: 'INTERNET', close: 'Close diagnostics', noNetwork: 'No Network Connection, connect to a Wi-Fi network with internet access to use messages and play online.', lan: 'Your device has a local-only (LAN) connection to the router, meaning it can reach other devices on the internal network without an active link to the wider internet. You need an active internet connection to use messages and online mode.', online: 'You are connected to the internet.', noNetworkStatus: 'NO NETWORK CONNECTION', lanStatus: 'LOCAL NETWORK — NO INTERNET', onlineStatus: 'INTERNET CONNECTED', signal: 'WI-FI SIGNAL', signalUnavailable: 'Signal strength unavailable', excellent: 'Excellent signal', good: 'Good signal', fair: 'Fair signal', weak: 'Weak signal' },
+                zh: { title: '网络诊断', device: '设备', wifi: '无线网络', internet: '互联网', close: '关闭诊断', noNetwork: '没有网络连接。请连接到可访问互联网的 Wi-Fi 网络，以使用消息和在线游戏。', lan: '您的设备仅连接到本地网络（LAN），可以访问路由器内部的其他设备，但无法连接到互联网。使用消息和在线模式需要有效的互联网连接。', online: '您已连接到互联网。', noNetworkStatus: '无网络连接', lanStatus: '本地网络 — 无互联网', onlineStatus: '互联网已连接', signal: 'Wi-Fi 信号', signalUnavailable: '信号强度不可用', excellent: '信号极佳', good: '信号良好', fair: '信号一般', weak: '信号较弱' },
+                es: { title: 'DIAGNÓSTICO DE RED', device: 'DISPOSITIVO', wifi: 'WI-FI', internet: 'INTERNET', close: 'Cerrar diagnóstico', noNetwork: 'No hay conexión de red. Conéctate a una red Wi-Fi con acceso a Internet para usar los mensajes y jugar en línea.', lan: 'Tu dispositivo solo tiene una conexión de red local (LAN) al router. Puede comunicarse con otros dispositivos de la red interna, pero no con Internet. Necesitas una conexión a Internet activa para usar los mensajes y el modo en línea.', online: 'Estás conectado a Internet.', noNetworkStatus: 'SIN CONEXIÓN DE RED', lanStatus: 'RED LOCAL — SIN INTERNET', onlineStatus: 'CONECTADO A INTERNET', signal: 'SEÑAL WI-FI', signalUnavailable: 'Intensidad de señal no disponible', excellent: 'Señal excelente', good: 'Buena señal', fair: 'Señal media', weak: 'Señal débil' },
+                it: { title: 'DIAGNOSTICA DI RETE', device: 'DISPOSITIVO', wifi: 'WI-FI', internet: 'INTERNET', close: 'Chiudi diagnostica', noNetwork: 'Nessuna connessione di rete. Connettiti a una rete Wi-Fi con accesso a Internet per usare i messaggi e giocare online.', lan: 'Il dispositivo è collegato solo alla rete locale (LAN) del router. Può raggiungere gli altri dispositivi della rete interna, ma non Internet. Per usare i messaggi e la modalità online serve una connessione Internet attiva.', online: 'Sei connesso a Internet.', noNetworkStatus: 'NESSUNA CONNESSIONE DI RETE', lanStatus: 'RETE LOCALE — NESSUN INTERNET', onlineStatus: 'CONNESSO A INTERNET', signal: 'SEGNALE WI-FI', signalUnavailable: 'Potenza del segnale non disponibile', excellent: 'Segnale eccellente', good: 'Buon segnale', fair: 'Segnale discreto', weak: 'Segnale debole' },
+                fr: { title: 'DIAGNOSTIC RÉSEAU', device: 'APPAREIL', wifi: 'WI-FI', internet: 'INTERNET', close: 'Fermer le diagnostic', noNetwork: 'Aucune connexion réseau. Connectez-vous à un réseau Wi-Fi disposant d’un accès Internet pour utiliser les messages et jouer en ligne.', lan: 'Votre appareil est connecté uniquement au réseau local (LAN) du routeur. Il peut joindre les autres appareils du réseau interne, mais pas Internet. Une connexion Internet active est nécessaire pour utiliser les messages et le mode en ligne.', online: 'Vous êtes connecté à Internet.', noNetworkStatus: 'AUCUNE CONNEXION RÉSEAU', lanStatus: 'RÉSEAU LOCAL — SANS INTERNET', onlineStatus: 'CONNECTÉ À INTERNET', signal: 'SIGNAL WI-FI', signalUnavailable: 'Puissance du signal indisponible', excellent: 'Excellent signal', good: 'Bon signal', fair: 'Signal moyen', weak: 'Signal faible' },
+                ru: { title: 'ДИАГНОСТИКА СЕТИ', device: 'УСТРОЙСТВО', wifi: 'WI-FI', internet: 'ИНТЕРНЕТ', close: 'Закрыть диагностику', noNetwork: 'Нет подключения к сети. Подключитесь к сети Wi-Fi с доступом в интернет, чтобы пользоваться сообщениями и играть онлайн.', lan: 'Ваше устройство подключено только к локальной сети (LAN) маршрутизатора. Оно может связываться с другими устройствами внутренней сети, но не имеет доступа к интернету. Для сообщений и онлайн-режима требуется активное подключение к интернету.', online: 'Вы подключены к интернету.', noNetworkStatus: 'НЕТ ПОДКЛЮЧЕНИЯ К СЕТИ', lanStatus: 'ЛОКАЛЬНАЯ СЕТЬ — НЕТ ИНТЕРНЕТА', onlineStatus: 'ИНТЕРНЕТ ПОДКЛЮЧЁН', signal: 'СИГНАЛ WI-FI', signalUnavailable: 'Уровень сигнала недоступен', excellent: 'Отличный сигнал', good: 'Хороший сигнал', fair: 'Средний сигнал', weak: 'Слабый сигнал' },
+                ja: { title: 'ネットワーク診断', device: 'デバイス', wifi: 'Wi-Fi', internet: 'インターネット', close: '診断を閉じる', noNetwork: 'ネットワークに接続されていません。メッセージとオンラインプレイを利用するには、インターネットに接続できる Wi-Fi に接続してください。', lan: 'デバイスはルーターのローカルネットワーク（LAN）のみに接続されています。内部ネットワーク上の他のデバイスには接続できますが、インターネットには接続できません。メッセージとオンラインモードにはインターネット接続が必要です。', online: 'インターネットに接続されています。', noNetworkStatus: 'ネットワーク未接続', lanStatus: 'ローカルネットワーク — インターネットなし', onlineStatus: 'インターネット接続済み', signal: 'WI-FI 信号', signalUnavailable: '信号強度を取得できません', excellent: '非常に強い信号', good: '良好な信号', fair: '普通の信号', weak: '弱い信号' },
+                de: { title: 'NETZWERKDIAGNOSE', device: 'GERÄT', wifi: 'WI-FI', internet: 'INTERNET', close: 'Diagnose schließen', noNetwork: 'Keine Netzwerkverbindung. Verbinde dich mit einem WLAN mit Internetzugang, um Nachrichten zu verwenden und online zu spielen.', lan: 'Dein Gerät ist nur mit dem lokalen Netzwerk (LAN) des Routers verbunden. Es kann andere Geräte im internen Netzwerk erreichen, aber nicht das Internet. Für Nachrichten und den Onlinemodus ist eine aktive Internetverbindung erforderlich.', online: 'Du bist mit dem Internet verbunden.', noNetworkStatus: 'KEINE NETZWERKVERBINDUNG', lanStatus: 'LOKALES NETZWERK — KEIN INTERNET', onlineStatus: 'MIT INTERNET VERBUNDEN', signal: 'WI-FI-SIGNAL', signalUnavailable: 'Signalstärke nicht verfügbar', excellent: 'Ausgezeichnetes Signal', good: 'Gutes Signal', fair: 'Mittleres Signal', weak: 'Schwaches Signal' },
+                pt: { title: 'DIAGNÓSTICO DE REDE', device: 'DISPOSITIVO', wifi: 'WI-FI', internet: 'INTERNET', close: 'Fechar diagnóstico', noNetwork: 'Sem conexão de rede. Conecte-se a uma rede Wi-Fi com acesso à internet para usar mensagens e jogar online.', lan: 'Seu dispositivo está conectado apenas à rede local (LAN) do roteador. Ele pode acessar outros dispositivos da rede interna, mas não a internet. É necessária uma conexão ativa com a internet para usar mensagens e o modo online.', online: 'Você está conectado à internet.', noNetworkStatus: 'SEM CONEXÃO DE REDE', lanStatus: 'REDE LOCAL — SEM INTERNET', onlineStatus: 'CONECTADO À INTERNET', signal: 'SINAL WI-FI', signalUnavailable: 'Intensidade do sinal indisponível', excellent: 'Sinal excelente', good: 'Bom sinal', fair: 'Sinal razoável', weak: 'Sinal fraco' },
+                ko: { title: '네트워크 진단', device: '장치', wifi: 'WI-FI', internet: '인터넷', close: '진단 닫기', noNetwork: '네트워크에 연결되어 있지 않습니다. 메시지와 온라인 플레이를 이용하려면 인터넷에 연결된 Wi-Fi 네트워크에 연결하세요.', lan: '기기가 라우터의 로컬 네트워크(LAN)에만 연결되어 있습니다. 내부 네트워크의 다른 기기에는 연결할 수 있지만 인터넷에는 연결할 수 없습니다. 메시지와 온라인 모드를 사용하려면 인터넷 연결이 필요합니다.', online: '인터넷에 연결되어 있습니다.', noNetworkStatus: '네트워크 연결 없음', lanStatus: '로컬 네트워크 — 인터넷 없음', onlineStatus: '인터넷 연결됨', signal: 'WI-FI 신호', signalUnavailable: '신호 세기를 사용할 수 없음', excellent: '매우 강한 신호', good: '좋은 신호', fair: '보통 신호', weak: '약한 신호' },
+                ar: { title: 'تشخيص الشبكة', device: 'الجهاز', wifi: 'واي فاي', internet: 'الإنترنت', close: 'إغلاق التشخيص', noNetwork: 'لا يوجد اتصال بالشبكة. اتصل بشبكة Wi-Fi لديها إمكانية الوصول إلى الإنترنت لاستخدام الرسائل واللعب عبر الإنترنت.', lan: 'جهازك متصل بالشبكة المحلية (LAN) الخاصة بالموجّه فقط. يمكنه الوصول إلى الأجهزة الأخرى داخل الشبكة، لكنه لا يستطيع الوصول إلى الإنترنت. يلزم اتصال إنترنت نشط لاستخدام الرسائل والوضع عبر الإنترنت.', online: 'أنت متصل بالإنترنت.', noNetworkStatus: 'لا يوجد اتصال بالشبكة', lanStatus: 'شبكة محلية — لا يوجد إنترنت', onlineStatus: 'متصل بالإنترنت', signal: 'إشارة WI-FI', signalUnavailable: 'قوة الإشارة غير متاحة', excellent: 'إشارة ممتازة', good: 'إشارة جيدة', fair: 'إشارة متوسطة', weak: 'إشارة ضعيفة' },
+                hi: { title: 'नेटवर्क निदान', device: 'डिवाइस', wifi: 'वाई-फ़ाई', internet: 'इंटरनेट', close: 'निदान बंद करें', noNetwork: 'कोई नेटवर्क कनेक्शन नहीं है। संदेशों और ऑनलाइन खेलने के लिए इंटरनेट एक्सेस वाले Wi-Fi नेटवर्क से कनेक्ट करें।', lan: 'आपका डिवाइस केवल राउटर के स्थानीय नेटवर्क (LAN) से जुड़ा है। यह आंतरिक नेटवर्क के अन्य डिवाइस तक पहुँच सकता है, लेकिन इंटरनेट तक नहीं। संदेशों और ऑनलाइन मोड के लिए सक्रिय इंटरनेट कनेक्शन आवश्यक है।', online: 'आप इंटरनेट से जुड़े हैं।', noNetworkStatus: 'कोई नेटवर्क कनेक्शन नहीं', lanStatus: 'स्थानीय नेटवर्क — इंटरनेट नहीं', onlineStatus: 'इंटरनेट से जुड़ा है', signal: 'वाई-फ़ाई सिग्नल', signalUnavailable: 'सिग्नल की क्षमता उपलब्ध नहीं', excellent: 'बहुत अच्छा सिग्नल', good: 'अच्छा सिग्नल', fair: 'मध्यम सिग्नल', weak: 'कमज़ोर सिग्नल' },
+                bn: { title: 'নেটওয়ার্ক ডায়াগনস্টিক', device: 'ডিভাইস', wifi: 'ওয়াই-ফাই', internet: 'ইন্টারনেট', close: 'ডায়াগনস্টিক বন্ধ করুন', noNetwork: 'কোনো নেটওয়ার্ক সংযোগ নেই। বার্তা ব্যবহার ও অনলাইনে খেলতে ইন্টারনেট-সংযুক্ত Wi-Fi নেটওয়ার্কে সংযোগ করুন।', lan: 'আপনার ডিভাইসটি কেবল রাউটারের স্থানীয় নেটওয়ার্কে (LAN) যুক্ত। এটি অভ্যন্তরীণ নেটওয়ার্কের অন্য ডিভাইসে পৌঁছাতে পারে, কিন্তু ইন্টারনেটে নয়। বার্তা ও অনলাইন মোডের জন্য সক্রিয় ইন্টারনেট সংযোগ প্রয়োজন।', online: 'আপনি ইন্টারনেটে সংযুক্ত।', noNetworkStatus: 'কোনো নেটওয়ার্ক সংযোগ নেই', lanStatus: 'স্থানীয় নেটওয়ার্ক — ইন্টারনেট নেই', onlineStatus: 'ইন্টারনেটে সংযুক্ত', signal: 'ওয়াই-ফাই সিগন্যাল', signalUnavailable: 'সিগন্যালের শক্তি পাওয়া যাচ্ছে না', excellent: 'চমৎকার সিগন্যাল', good: 'ভালো সিগন্যাল', fair: 'মাঝারি সিগন্যাল', weak: 'দুর্বল সিগন্যাল' },
+                tr: { title: 'AĞ TANILAMASI', device: 'CİHAZ', wifi: 'WI-FI', internet: 'İNTERNET', close: 'Tanılamayı kapat', noNetwork: 'Ağ bağlantısı yok. Mesajları kullanmak ve çevrimiçi oynamak için internet erişimi olan bir Wi-Fi ağına bağlanın.', lan: 'Cihazınız yalnızca yönlendiricinin yerel ağına (LAN) bağlı. İç ağdaki diğer cihazlara erişebilir ancak internete erişemez. Mesajlar ve çevrimiçi mod için etkin internet bağlantısı gerekir.', online: 'İnternete bağlısınız.', noNetworkStatus: 'AĞ BAĞLANTISI YOK', lanStatus: 'YEREL AĞ — İNTERNET YOK', onlineStatus: 'İNTERNETE BAĞLI', signal: 'WI-FI SİNYALİ', signalUnavailable: 'Sinyal gücü kullanılamıyor', excellent: 'Mükemmel sinyal', good: 'İyi sinyal', fair: 'Orta düzey sinyal', weak: 'Zayıf sinyal' },
+                nl: { title: 'NETWERKDIAGNOSE', device: 'APPARAAT', wifi: 'WI-FI', internet: 'INTERNET', close: 'Diagnose sluiten', noNetwork: 'Geen netwerkverbinding. Maak verbinding met een wifi-netwerk met internettoegang om berichten te gebruiken en online te spelen.', lan: 'Je apparaat is alleen verbonden met het lokale netwerk (LAN) van de router. Het kan andere apparaten op het interne netwerk bereiken, maar niet het internet. Voor berichten en de onlinemodus is een actieve internetverbinding nodig.', online: 'Je bent verbonden met het internet.', noNetworkStatus: 'GEEN NETWERKVERBINDING', lanStatus: 'LOKAAL NETWERK — GEEN INTERNET', onlineStatus: 'VERBONDEN MET INTERNET', signal: 'WI-FI-SIGNAAL', signalUnavailable: 'Signaalsterkte niet beschikbaar', excellent: 'Uitstekend signaal', good: 'Goed signaal', fair: 'Redelijk signaal', weak: 'Zwak signaal' },
+                sv: { title: 'NÄTVERKSDIAGNOSTIK', device: 'ENHET', wifi: 'WI-FI', internet: 'INTERNET', close: 'Stäng diagnostik', noNetwork: 'Ingen nätverksanslutning. Anslut till ett Wi-Fi-nätverk med internetåtkomst för att använda meddelanden och spela online.', lan: 'Din enhet är endast ansluten till routerns lokala nätverk (LAN). Den kan nå andra enheter i det interna nätverket men inte internet. En aktiv internetanslutning krävs för meddelanden och onlineläge.', online: 'Du är ansluten till internet.', noNetworkStatus: 'INGEN NÄTVERKSANSLUTNING', lanStatus: 'LOKALT NÄTVERK — INGET INTERNET', onlineStatus: 'ANSLUTEN TILL INTERNET', signal: 'WI-FI-SIGNAL', signalUnavailable: 'Signalstyrka är inte tillgänglig', excellent: 'Utmärkt signal', good: 'Bra signal', fair: 'Medelgod signal', weak: 'Svag signal' },
+                pl: { title: 'DIAGNOSTYKA SIECI', device: 'URZĄDZENIE', wifi: 'WI-FI', internet: 'INTERNET', close: 'Zamknij diagnostykę', noNetwork: 'Brak połączenia z siecią. Połącz się z siecią Wi-Fi z dostępem do internetu, aby korzystać z wiadomości i grać online.', lan: 'Urządzenie jest połączone tylko z lokalną siecią (LAN) routera. Może komunikować się z innymi urządzeniami w sieci wewnętrznej, ale nie z internetem. Wiadomości i tryb online wymagają aktywnego połączenia z internetem.', online: 'Masz połączenie z internetem.', noNetworkStatus: 'BRAK POŁĄCZENIA Z SIECIĄ', lanStatus: 'SIEĆ LOKALNA — BRAK INTERNETU', onlineStatus: 'POŁĄCZONO Z INTERNETEM', signal: 'SYGNAŁ WI-FI', signalUnavailable: 'Siła sygnału niedostępna', excellent: 'Doskonały sygnał', good: 'Dobry sygnał', fair: 'Średni sygnał', weak: 'Słaby sygnał' },
+                uk: { title: 'ДІАГНОСТИКА МЕРЕЖІ', device: 'ПРИСТРІЙ', wifi: 'WI-FI', internet: 'ІНТЕРНЕТ', close: 'Закрити діагностику', noNetwork: 'Немає підключення до мережі. Підключіться до Wi-Fi з доступом до інтернету, щоб користуватися повідомленнями та грати онлайн.', lan: 'Ваш пристрій підключений лише до локальної мережі (LAN) маршрутизатора. Він може зв’язуватися з іншими пристроями внутрішньої мережі, але не має доступу до інтернету. Для повідомлень та онлайн-режиму потрібне активне підключення до інтернету.', online: 'Ви підключені до інтернету.', noNetworkStatus: 'НЕМАЄ ПІДКЛЮЧЕННЯ ДО МЕРЕЖІ', lanStatus: 'ЛОКАЛЬНА МЕРЕЖА — НЕМАЄ ІНТЕРНЕТУ', onlineStatus: 'ПІДКЛЮЧЕНО ДО ІНТЕРНЕТУ', signal: 'СИГНАЛ WI-FI', signalUnavailable: 'Рівень сигналу недоступний', excellent: 'Відмінний сигнал', good: 'Хороший сигнал', fair: 'Середній сигнал', weak: 'Слабкий сигнал' },
+                cs: { title: 'DIAGNOSTIKA SÍTĚ', device: 'ZAŘÍZENÍ', wifi: 'WI-FI', internet: 'INTERNET', close: 'Zavřít diagnostiku', noNetwork: 'Není k dispozici síťové připojení. Připojte se k Wi-Fi s přístupem k internetu, abyste mohli používat zprávy a hrát online.', lan: 'Vaše zařízení je připojeno pouze k místní síti (LAN) routeru. Může komunikovat s ostatními zařízeními v interní síti, ale nemá přístup k internetu. Zprávy a online režim vyžadují aktivní připojení k internetu.', online: 'Jste připojeni k internetu.', noNetworkStatus: 'ŽÁDNÉ SÍŤOVÉ PŘIPOJENÍ', lanStatus: 'MÍSTNÍ SÍŤ — BEZ INTERNETU', onlineStatus: 'PŘIPOJENO K INTERNETU', signal: 'SIGNÁL WI-FI', signalUnavailable: 'Síla signálu není dostupná', excellent: 'Výborný signál', good: 'Dobrý signál', fair: 'Střední signál', weak: 'Slabý signál' },
+                el: { title: 'ΔΙΑΓΝΩΣΗ ΔΙΚΤΥΟΥ', device: 'ΣΥΣΚΕΥΗ', wifi: 'WI-FI', internet: 'ΔΙΑΔΙΚΤΥΟ', close: 'Κλείσιμο διάγνωσης', noNetwork: 'Δεν υπάρχει σύνδεση δικτύου. Συνδεθείτε σε δίκτυο Wi-Fi με πρόσβαση στο διαδίκτυο για να χρησιμοποιήσετε τα μηνύματα και να παίξετε online.', lan: 'Η συσκευή σας είναι συνδεδεμένη μόνο στο τοπικό δίκτυο (LAN) του δρομολογητή. Μπορεί να επικοινωνεί με άλλες συσκευές του εσωτερικού δικτύου, αλλά όχι με το διαδίκτυο. Για τα μηνύματα και τη διαδικτυακή λειτουργία απαιτείται ενεργή σύνδεση στο διαδίκτυο.', online: 'Είστε συνδεδεμένοι στο διαδίκτυο.', noNetworkStatus: 'ΧΩΡΙΣ ΣΥΝΔΕΣΗ ΔΙΚΤΥΟΥ', lanStatus: 'ΤΟΠΙΚΟ ΔΙΚΤΥΟ — ΧΩΡΙΣ ΔΙΑΔΙΚΤΥΟ', onlineStatus: 'ΣΥΝΔΕΣΗ ΣΤΟ ΔΙΑΔΙΚΤΥΟ', signal: 'ΣΗΜΑ WI-FI', signalUnavailable: 'Η ισχύς σήματος δεν είναι διαθέσιμη', excellent: 'Εξαιρετικό σήμα', good: 'Καλό σήμα', fair: 'Μέτριο σήμα', weak: 'Αδύναμο σήμα' },
+                he: { title: 'אבחון רשת', device: 'מכשיר', wifi: 'WI-FI', internet: 'אינטרנט', close: 'סגירת האבחון', noNetwork: 'אין חיבור לרשת. התחברו לרשת Wi-Fi עם גישה לאינטרנט כדי להשתמש בהודעות ולשחק באופן מקוון.', lan: 'המכשיר מחובר רק לרשת המקומית (LAN) של הנתב. הוא יכול להגיע למכשירים אחרים ברשת הפנימית, אך לא לאינטרנט. כדי להשתמש בהודעות ובמצב מקוון נדרש חיבור אינטרנט פעיל.', online: 'אתם מחוברים לאינטרנט.', noNetworkStatus: 'אין חיבור לרשת', lanStatus: 'רשת מקומית — אין אינטרנט', onlineStatus: 'מחובר לאינטרנט', signal: 'אות WI-FI', signalUnavailable: 'עוצמת האות אינה זמינה', excellent: 'אות מצוין', good: 'אות טוב', fair: 'אות בינוני', weak: 'אות חלש' },
+                th: { title: 'การวินิจฉัยเครือข่าย', device: 'อุปกรณ์', wifi: 'WI-FI', internet: 'อินเทอร์เน็ต', close: 'ปิดการวินิจฉัย', noNetwork: 'ไม่มีการเชื่อมต่อเครือข่าย โปรดเชื่อมต่อ Wi-Fi ที่ใช้อินเทอร์เน็ตได้เพื่อใช้ข้อความและเล่นออนไลน์', lan: 'อุปกรณ์ของคุณเชื่อมต่อกับเครือข่ายท้องถิ่น (LAN) ของเราเตอร์เท่านั้น สามารถเข้าถึงอุปกรณ์อื่นในเครือข่ายภายในได้ แต่ไม่สามารถเข้าถึงอินเทอร์เน็ต ต้องมีการเชื่อมต่ออินเทอร์เน็ตที่ใช้งานได้เพื่อใช้ข้อความและโหมดออนไลน์', online: 'คุณเชื่อมต่ออินเทอร์เน็ตแล้ว', noNetworkStatus: 'ไม่มีการเชื่อมต่อเครือข่าย', lanStatus: 'เครือข่ายท้องถิ่น — ไม่มีอินเทอร์เน็ต', onlineStatus: 'เชื่อมต่ออินเทอร์เน็ตแล้ว', signal: 'สัญญาณ WI-FI', signalUnavailable: 'ไม่มีข้อมูลความแรงสัญญาณ', excellent: 'สัญญาณดีเยี่ยม', good: 'สัญญาณดี', fair: 'สัญญาณปานกลาง', weak: 'สัญญาณอ่อน' },
+                vi: { title: 'CHẨN ĐOÁN MẠNG', device: 'THIẾT BỊ', wifi: 'WI-FI', internet: 'INTERNET', close: 'Đóng chẩn đoán', noNetwork: 'Không có kết nối mạng. Hãy kết nối với mạng Wi-Fi có Internet để sử dụng tin nhắn và chơi trực tuyến.', lan: 'Thiết bị của bạn chỉ kết nối với mạng cục bộ (LAN) của bộ định tuyến. Thiết bị có thể truy cập các thiết bị khác trong mạng nội bộ nhưng không thể truy cập Internet. Cần có kết nối Internet đang hoạt động để sử dụng tin nhắn và chế độ trực tuyến.', online: 'Bạn đã kết nối Internet.', noNetworkStatus: 'KHÔNG CÓ KẾT NỐI MẠNG', lanStatus: 'MẠNG CỤC BỘ — KHÔNG CÓ INTERNET', onlineStatus: 'ĐÃ KẾT NỐI INTERNET', signal: 'TÍN HIỆU WI-FI', signalUnavailable: 'Không có thông tin cường độ tín hiệu', excellent: 'Tín hiệu rất tốt', good: 'Tín hiệu tốt', fair: 'Tín hiệu trung bình', weak: 'Tín hiệu yếu' },
+                id: { title: 'DIAGNOSTIK JARINGAN', device: 'PERANGKAT', wifi: 'WI-FI', internet: 'INTERNET', close: 'Tutup diagnostik', noNetwork: 'Tidak ada koneksi jaringan. Sambungkan ke jaringan Wi-Fi dengan akses internet untuk menggunakan pesan dan bermain online.', lan: 'Perangkat Anda hanya terhubung ke jaringan lokal (LAN) router. Perangkat dapat menjangkau perangkat lain di jaringan internal, tetapi tidak dapat mengakses internet. Koneksi internet aktif diperlukan untuk menggunakan pesan dan mode online.', online: 'Anda terhubung ke internet.', noNetworkStatus: 'TIDAK ADA KONEKSI JARINGAN', lanStatus: 'JARINGAN LOKAL — TANPA INTERNET', onlineStatus: 'TERHUBUNG KE INTERNET', signal: 'SINYAL WI-FI', signalUnavailable: 'Kekuatan sinyal tidak tersedia', excellent: 'Sinyal sangat kuat', good: 'Sinyal bagus', fair: 'Sinyal sedang', weak: 'Sinyal lemah' },
+                ro: { title: 'DIAGNOSTICARE REȚEA', device: 'DISPOZITIV', wifi: 'WI-FI', internet: 'INTERNET', close: 'Închide diagnosticul', noNetwork: 'Nu există conexiune la rețea. Conectează-te la o rețea Wi-Fi cu acces la internet pentru a folosi mesajele și a juca online.', lan: 'Dispozitivul este conectat doar la rețeaua locală (LAN) a routerului. Poate accesa alte dispozitive din rețeaua internă, dar nu internetul. Pentru mesaje și modul online este necesară o conexiune activă la internet.', online: 'Ești conectat la internet.', noNetworkStatus: 'FĂRĂ CONEXIUNE LA REȚEA', lanStatus: 'REȚEA LOCALĂ — FĂRĂ INTERNET', onlineStatus: 'CONECTAT LA INTERNET', signal: 'SEMNALE WI-FI', signalUnavailable: 'Puterea semnalului nu este disponibilă', excellent: 'Semnal excelent', good: 'Semnal bun', fair: 'Semnal mediu', weak: 'Semnal slab' },
+                hu: { title: 'HÁLÓZATI DIAGNOSZTIKA', device: 'ESZKÖZ', wifi: 'WI-FI', internet: 'INTERNET', close: 'Diagnosztika bezárása', noNetwork: 'Nincs hálózati kapcsolat. Az üzenetek és az online játék használatához csatlakozz internet-hozzáféréssel rendelkező Wi-Fi-hálózathoz.', lan: 'Az eszköz csak az útválasztó helyi hálózatához (LAN) csatlakozik. Eléri a belső hálózat más eszközeit, de az internetet nem. Az üzenetekhez és az online módhoz aktív internetkapcsolat szükséges.', online: 'Csatlakoztál az internethez.', noNetworkStatus: 'NINCS HÁLÓZATI KAPCSOLAT', lanStatus: 'HELYI HÁLÓZAT — NINCS INTERNET', onlineStatus: 'INTERNETKAPCSOLAT', signal: 'WI-FI JEL', signalUnavailable: 'A jelerősség nem érhető el', excellent: 'Kiváló jel', good: 'Jó jel', fair: 'Közepes jel', weak: 'Gyenge jel' },
+                fi: { title: 'VERKKODIAGNOSTIIKKA', device: 'LAITE', wifi: 'WI-FI', internet: 'INTERNET', close: 'Sulje diagnostiikka', noNetwork: 'Verkkoyhteyttä ei ole. Yhdistä internetiin pääsevään Wi-Fi-verkkoon käyttääksesi viestejä ja pelataksesi verkossa.', lan: 'Laitteesi on yhteydessä vain reitittimen paikallisverkkoon (LAN). Se voi tavoittaa sisäverkon muut laitteet, mutta ei internetiä. Viestit ja verkkotila edellyttävät aktiivista internetyhteyttä.', online: 'Olet yhteydessä internetiin.', noNetworkStatus: 'EI VERKKOYHTEYTTÄ', lanStatus: 'PAIKALLISVERKKO — EI INTERNETIÄ', onlineStatus: 'YHTEYS INTERNETIIN', signal: 'WI-FI-SIGNAALI', signalUnavailable: 'Signaalin voimakkuus ei ole saatavilla', excellent: 'Erinomainen signaali', good: 'Hyvä signaali', fair: 'Kohtalainen signaali', weak: 'Heikko signaali' },
+                da: { title: 'NETVÆRKSDIAGNOSTIK', device: 'ENHED', wifi: 'WI-FI', internet: 'INTERNET', close: 'Luk diagnostik', noNetwork: 'Ingen netværksforbindelse. Opret forbindelse til et Wi-Fi-netværk med internetadgang for at bruge beskeder og spille online.', lan: 'Din enhed er kun forbundet til routerens lokale netværk (LAN). Den kan nå andre enheder på det interne netværk, men ikke internettet. Beskeder og onlinetilstand kræver en aktiv internetforbindelse.', online: 'Du har forbindelse til internettet.', noNetworkStatus: 'INGEN NETVÆRKSFORBINDELSE', lanStatus: 'LOKALT NETVÆRK — INTET INTERNET', onlineStatus: 'FORBUNDET TIL INTERNETTET', signal: 'WI-FI-SIGNAL', signalUnavailable: 'Signalstyrke er ikke tilgængelig', excellent: 'Fremragende signal', good: 'Godt signal', fair: 'Middel signal', weak: 'Svagt signal' },
+                no: { title: 'NETTVERKSDIAGNOSTIKK', device: 'ENHET', wifi: 'WI-FI', internet: 'INTERNETT', close: 'Lukk diagnostikk', noNetwork: 'Ingen nettverkstilkobling. Koble til et Wi-Fi-nettverk med internettilgang for å bruke meldinger og spille online.', lan: 'Enheten er bare koblet til ruterens lokale nettverk (LAN). Den kan nå andre enheter på det interne nettverket, men ikke internett. Meldinger og online-modus krever en aktiv internettilkobling.', online: 'Du er koblet til internett.', noNetworkStatus: 'INGEN NETTVERKSTILKOBLING', lanStatus: 'LOKALT NETTVERK — INGEN INTERNETT', onlineStatus: 'KOBLET TIL INTERNETT', signal: 'WI-FI-SIGNAL', signalUnavailable: 'Signalstyrke er ikke tilgjengelig', excellent: 'Utmerket signal', good: 'Godt signal', fair: 'Middels signal', weak: 'Svakt signal' },
+                sk: { title: 'DIAGNOSTIKA SIETE', device: 'ZARIADENIE', wifi: 'WI-FI', internet: 'INTERNET', close: 'Zavrieť diagnostiku', noNetwork: 'Nie je k dispozícii sieťové pripojenie. Pripojte sa k Wi-Fi s prístupom na internet, aby ste mohli používať správy a hrať online.', lan: 'Vaše zariadenie je pripojené iba k miestnej sieti (LAN) smerovača. Môže komunikovať s ostatnými zariadeniami v internej sieti, ale nie s internetom. Správy a online režim vyžadujú aktívne internetové pripojenie.', online: 'Ste pripojení na internet.', noNetworkStatus: 'ŽIADNE SIEŤOVÉ PRIPOJENIE', lanStatus: 'MIESTNA SIEŤ — BEZ INTERNETU', onlineStatus: 'PRIPOJENÉ NA INTERNET', signal: 'SIGNÁL WI-FI', signalUnavailable: 'Sila signálu nie je dostupná', excellent: 'Výborný signál', good: 'Dobrý signál', fair: 'Priemerný signál', weak: 'Slabý signál' },
+                sl: { title: 'DIAGNOSTIKA OMREŽJA', device: 'NAPRAVA', wifi: 'WI-FI', internet: 'INTERNET', close: 'Zapri diagnostiko', noNetwork: 'Ni omrežne povezave. Za uporabo sporočil in spletno igranje se povežite z omrežjem Wi-Fi z dostopom do interneta.', lan: 'Naprava je povezana samo z lokalnim omrežjem (LAN) usmerjevalnika. Doseže lahko druge naprave v notranjem omrežju, ne pa interneta. Za sporočila in spletni način je potrebna aktivna internetna povezava.', online: 'Povezani ste z internetom.', noNetworkStatus: 'NI OMREŽNE POVEZAVE', lanStatus: 'LOKALNO OMREŽJE — BREZ INTERNETA', onlineStatus: 'POVEZANI Z INTERNETOM', signal: 'SIGNAL WI-FI', signalUnavailable: 'Moč signala ni na voljo', excellent: 'Odličen signal', good: 'Dober signal', fair: 'Srednji signal', weak: 'Šibek signal' },
+                sr: { title: 'ДИЈАГНОСТИКА МРЕЖЕ', device: 'УРЕЂАЈ', wifi: 'WI-FI', internet: 'ИНТЕРНЕТ', close: 'Затвори дијагностику', noNetwork: 'Нема мрежне везе. Повежите се на Wi-Fi мрежу са приступом интернету да бисте користили поруке и играли онлајн.', lan: 'Ваш уређај је повезан само са локалном мрежом (LAN) рутера. Може да приступи другим уређајима у интерној мрежи, али не и интернету. За поруке и онлајн режим потребна је активна интернет веза.', online: 'Повезани сте на интернет.', noNetworkStatus: 'НЕМА МРЕЖНЕ ВЕЗЕ', lanStatus: 'ЛОКАЛНА МРЕЖА — НЕМА ИНТЕРНЕТА', onlineStatus: 'ПОВЕЗАНО НА ИНТЕРНЕТ', signal: 'WI-FI СИГНАЛ', signalUnavailable: 'Јачина сигнала није доступна', excellent: 'Одличан сигнал', good: 'Добар сигнал', fair: 'Средњи сигнал', weak: 'Слаб сигнал' },
+                hr: { title: 'DIJAGNOSTIKA MREŽE', device: 'UREĐAJ', wifi: 'WI-FI', internet: 'INTERNET', close: 'Zatvori dijagnostiku', noNetwork: 'Nema mrežne veze. Povežite se s Wi-Fi mrežom koja ima pristup internetu kako biste koristili poruke i igrali online.', lan: 'Vaš je uređaj povezan samo s lokalnom mrežom (LAN) usmjerivača. Može pristupiti drugim uređajima u internoj mreži, ali ne i internetu. Za poruke i online način potreban je aktivan pristup internetu.', online: 'Povezani ste s internetom.', noNetworkStatus: 'NEMA MREŽNE VEZE', lanStatus: 'LOKALNA MREŽA — NEMA INTERNETA', onlineStatus: 'POVEZANO S INTERNETOM', signal: 'WI-FI SIGNAL', signalUnavailable: 'Jačina signala nije dostupna', excellent: 'Izvrstan signal', good: 'Dobar signal', fair: 'Srednji signal', weak: 'Slab signal' },
+                bg: { title: 'ДИАГНОСТИКА НА МРЕЖАТА', device: 'УСТРОЙСТВО', wifi: 'WI-FI', internet: 'ИНТЕРНЕТ', close: 'Затвори диагностиката', noNetwork: 'Няма мрежова връзка. Свържете се с Wi-Fi мрежа с достъп до интернет, за да използвате съобщенията и да играете онлайн.', lan: 'Устройството ви е свързано само с локалната мрежа (LAN) на маршрутизатора. То може да достига до други устройства във вътрешната мрежа, но не и до интернет. За съобщенията и онлайн режима е необходима активна интернет връзка.', online: 'Свързани сте с интернет.', noNetworkStatus: 'НЯМА МРЕЖОВА ВРЪЗКА', lanStatus: 'ЛОКАЛНА МРЕЖА — НЯМА ИНТЕРНЕТ', onlineStatus: 'СВЪРЗАНО С ИНТЕРНЕТ', signal: 'WI-FI СИГНАЛ', signalUnavailable: 'Силата на сигнала не е налична', excellent: 'Отличен сигнал', good: 'Добър сигнал', fair: 'Среден сигнал', weak: 'Слаб сигнал' },
+                lt: { title: 'TINKLO DIAGNOSTIKA', device: 'ĮRENGINYS', wifi: 'WI-FI', internet: 'INTERNETAS', close: 'Uždaryti diagnostiką', noNetwork: 'Nėra tinklo ryšio. Prisijunkite prie Wi-Fi tinklo su interneto prieiga, kad galėtumėte naudoti žinutes ir žaisti internetu.', lan: 'Jūsų įrenginys prijungtas tik prie maršrutizatoriaus vietinio tinklo (LAN). Jis gali pasiekti kitus vidinio tinklo įrenginius, bet ne internetą. Žinutėms ir internetiniam režimui būtinas aktyvus interneto ryšys.', online: 'Esate prisijungę prie interneto.', noNetworkStatus: 'NĖRA TINKLO RYŠIO', lanStatus: 'VIETINIS TINKLAS — NĖRA INTERNETO', onlineStatus: 'PRISIJUNGTA PRIE INTERNETO', signal: 'WI-FI SIGNALAS', signalUnavailable: 'Signalo stiprumas nepasiekiamas', excellent: 'Puikus signalas', good: 'Geras signalas', fair: 'Vidutinis signalas', weak: 'Silpnas signalas' },
+                lv: { title: 'TĪKLA DIAGNOSTIKA', device: 'IERĪCE', wifi: 'WI-FI', internet: 'INTERNETS', close: 'Aizvērt diagnostiku', noNetwork: 'Nav tīkla savienojuma. Lai izmantotu ziņojumus un spēlētu tiešsaistē, izveidojiet savienojumu ar Wi-Fi tīklu, kuram ir piekļuve internetam.', lan: 'Jūsu ierīce ir savienota tikai ar maršrutētāja lokālo tīklu (LAN). Tā var sasniegt citas iekšējā tīkla ierīces, bet ne internetu. Ziņojumiem un tiešsaistes režīmam nepieciešams aktīvs interneta savienojums.', online: 'Jūs esat savienots ar internetu.', noNetworkStatus: 'NAV TĪKLA SAVIENOJUMA', lanStatus: 'LOKĀLAIS TĪKLS — NAV INTERNETA', onlineStatus: 'SAVIENOJUMS AR INTERNETU', signal: 'WI-FI SIGNĀLS', signalUnavailable: 'Signāla stiprums nav pieejams', excellent: 'Lielisks signāls', good: 'Labs signāls', fair: 'Vidējs signāls', weak: 'Vājš signāls' },
+                et: { title: 'VÕRGUDIAGNOSTIKA', device: 'SEADE', wifi: 'WI-FI', internet: 'INTERNET', close: 'Sulge diagnostika', noNetwork: 'Võrguühendus puudub. Sõnumite kasutamiseks ja võrgus mängimiseks ühendu internetiühendusega Wi-Fi-võrguga.', lan: 'Sinu seade on ühendatud ainult ruuteri kohtvõrguga (LAN). See pääseb ligi sisevõrgu teistele seadmetele, kuid mitte internetile. Sõnumite ja võrgurežiimi kasutamiseks on vaja aktiivset internetiühendust.', online: 'Oled internetiga ühendatud.', noNetworkStatus: 'VÕRGUÜHENDUS PUUDUB', lanStatus: 'KOHALIK VÕRK — INTERNET PUUDUB', onlineStatus: 'INTERNETIÜHENDUS OLEMAS', signal: 'WI-FI SIGNAAL', signalUnavailable: 'Signaalitugevus pole saadaval', excellent: 'Suurepärane signaal', good: 'Hea signaal', fair: 'Keskmine signaal', weak: 'Nõrk signaal' },
+                is: { title: 'NETGREINING', device: 'TÆKI', wifi: 'WI-FI', internet: 'INTERNET', close: 'Loka greiningu', noNetwork: 'Engin nettenging. Tengstu Wi-Fi neti með internetaðgangi til að nota skilaboð og spila á netinu.', lan: 'Tækið þitt er aðeins tengt staðarneti beinisins (LAN). Það getur náð til annarra tækja á innra netinu en ekki internetsins. Virk nettenging er nauðsynleg fyrir skilaboð og netspilun.', online: 'Þú ert tengd/ur við internetið.', noNetworkStatus: 'ENGIN NETTENGING', lanStatus: 'STAÐARNET — EKKERT INTERNET', onlineStatus: 'TENGD/UR VIÐ INTERNETIÐ', signal: 'WI-FI MERKI', signalUnavailable: 'Merkisstyrkur ekki tiltækur', excellent: 'Frábært merki', good: 'Gott merki', fair: 'Miðlungs merki', weak: 'Veikt merki' },
+                af: { title: 'NETWERKDIAGNOSTIEK', device: 'TOESTEL', wifi: 'WI-FI', internet: 'INTERNET', close: 'Maak diagnostiek toe', noNetwork: 'Geen netwerkverbinding nie. Koppel aan ’n Wi-Fi-netwerk met internettoegang om boodskappe te gebruik en aanlyn te speel.', lan: 'Jou toestel is slegs aan die roeteerder se plaaslike netwerk (LAN) gekoppel. Dit kan ander toestelle op die interne netwerk bereik, maar nie die internet nie. ’n Aktiewe internetverbinding is nodig vir boodskappe en aanlynmodus.', online: 'Jy is aan die internet gekoppel.', noNetworkStatus: 'GEEN NETWERKVERBINDING', lanStatus: 'PLAASLIKE NETWERK — GEEN INTERNET', onlineStatus: 'AAN DIE INTERNET GEKOPPEL', signal: 'WI-FI-SEIN', signalUnavailable: 'Seinsterkte nie beskikbaar nie', excellent: 'Uitstekende sein', good: 'Goeie sein', fair: 'Gemiddelde sein', weak: 'Swak sein' },
+                sq: { title: 'DIAGNOSTIKIMI I RRJETIT', device: 'PAJISJA', wifi: 'WI-FI', internet: 'INTERNETI', close: 'Mbyll diagnostikimin', noNetwork: 'Nuk ka lidhje rrjeti. Lidhu me një rrjet Wi-Fi me qasje në internet për të përdorur mesazhet dhe për të luajtur online.', lan: 'Pajisja jote është e lidhur vetëm me rrjetin lokal (LAN) të ruterit. Mund të arrijë pajisjet e tjera në rrjetin e brendshëm, por jo internetin. Për mesazhet dhe mënyrën online nevojitet një lidhje aktive interneti.', online: 'Je i lidhur me internetin.', noNetworkStatus: 'NUK KA LIDHJE RRJETI', lanStatus: 'RRJET LOKAL — PA INTERNET', onlineStatus: 'I LIDHUR ME INTERNETIN', signal: 'SINJALI WI-FI', signalUnavailable: 'Fuqia e sinjalit nuk është e disponueshme', excellent: 'Sinjal i shkëlqyer', good: 'Sinjal i mirë', fair: 'Sinjal mesatar', weak: 'Sinjal i dobët' },
+                ca: { title: 'DIAGNÒSTIC DE XARXA', device: 'DISPOSITIU', wifi: 'WI-FI', internet: 'INTERNET', close: 'Tanca el diagnòstic', noNetwork: 'No hi ha connexió de xarxa. Connecta’t a una xarxa Wi-Fi amb accés a Internet per utilitzar els missatges i jugar en línia.', lan: 'El dispositiu només està connectat a la xarxa local (LAN) de l’encaminador. Pot arribar a altres dispositius de la xarxa interna, però no a Internet. Cal una connexió activa a Internet per als missatges i el mode en línia.', online: 'Estàs connectat a Internet.', noNetworkStatus: 'SENSE CONNEXIÓ DE XARXA', lanStatus: 'XARXA LOCAL — SENSE INTERNET', onlineStatus: 'CONNECTAT A INTERNET', signal: 'SENYAL WI-FI', signalUnavailable: 'Intensitat del senyal no disponible', excellent: 'Senyal excel·lent', good: 'Bon senyal', fair: 'Senyal mitjà', weak: 'Senyal feble' },
+                eu: { title: 'SARE-DIAGNOSTIKOA', device: 'GAILUA', wifi: 'WI-FI', internet: 'INTERNETA', close: 'Itxi diagnostikoa', noNetwork: 'Ez dago sare-konexiorik. Konektatu Interneteko sarbidea duen Wi-Fi sare batera mezuak erabiltzeko eta linean jolasteko.', lan: 'Zure gailua bideratzailearen sare lokalera (LAN) soilik konektatuta dago. Barne-sareko beste gailuetara irits daiteke, baina ez Internetera. Mezuak eta lineako modua erabiltzeko Interneteko konexio aktiboa behar da.', online: 'Internetera konektatuta zaude.', noNetworkStatus: 'EZ DAGO SARE-KONEXIORIK', lanStatus: 'SARE LOKALA — INTERNETIK EZ', onlineStatus: 'INTERNETERA KONEKTATUTA', signal: 'WI-FI SEINALEA', signalUnavailable: 'Seinalearen indarra ez dago erabilgarri', excellent: 'Seinale bikaina', good: 'Seinale ona', fair: 'Seinale ertaina', weak: 'Seinale ahula' },
+                gl: { title: 'DIAGNÓSTICO DE REDE', device: 'DISPOSITIVO', wifi: 'WI-FI', internet: 'INTERNET', close: 'Pechar diagnóstico', noNetwork: 'Non hai conexión de rede. Conéctate a unha rede Wi-Fi con acceso a Internet para usar as mensaxes e xogar en liña.', lan: 'O dispositivo só está conectado á rede local (LAN) do router. Pode acceder a outros dispositivos da rede interna, pero non a Internet. As mensaxes e o modo en liña requiren unha conexión activa a Internet.', online: 'Estás conectado a Internet.', noNetworkStatus: 'SEN CONEXIÓN DE REDE', lanStatus: 'REDE LOCAL — SEN INTERNET', onlineStatus: 'CONECTADO A INTERNET', signal: 'SINAL WI-FI', signalUnavailable: 'Intensidade do sinal non dispoñible', excellent: 'Sinal excelente', good: 'Bo sinal', fair: 'Sinal medio', weak: 'Sinal débil' },
+                gu: { title: 'નેટવર્ક નિદાન', device: 'ઉપકરણ', wifi: 'વાઇ-ફાઇ', internet: 'ઇન્ટરનેટ', close: 'નિદાન બંધ કરો', noNetwork: 'નેટવર્ક કનેક્શન નથી. સંદેશાઓ અને ઑનલાઇન રમવા માટે ઇન્ટરનેટ ઍક્સેસ ધરાવતા Wi-Fi નેટવર્ક સાથે જોડાઓ.', lan: 'તમારું ઉપકરણ માત્ર રાઉટરના સ્થાનિક નેટવર્ક (LAN) સાથે જોડાયેલું છે. તે આંતરિક નેટવર્કનાં અન્ય ઉપકરણો સુધી પહોંચી શકે છે, પરંતુ ઇન્ટરનેટ સુધી નહીં. સંદેશાઓ અને ઑનલાઇન મોડ માટે સક્રિય ઇન્ટરનેટ કનેક્શન જરૂરી છે.', online: 'તમે ઇન્ટરનેટ સાથે જોડાયેલા છો.', noNetworkStatus: 'નેટવર્ક કનેક્શન નથી', lanStatus: 'સ્થાનિક નેટવર્ક — ઇન્ટરનેટ નથી', onlineStatus: 'ઇન્ટરનેટ સાથે જોડાયેલ', signal: 'વાઇ-ફાઇ સિગ્નલ', signalUnavailable: 'સિગ્નલની શક્તિ ઉપલબ્ધ નથી', excellent: 'ઉત્તમ સિગ્નલ', good: 'સારું સિગ્નલ', fair: 'મધ્યમ સિગ્નલ', weak: 'નબળું સિગ્નલ' },
+                ml: { title: 'നെറ്റ്‌വർക്ക് ഡയഗ്നോസ്റ്റിക്സ്', device: 'ഉപകരണം', wifi: 'WI-FI', internet: 'ഇന്റർനെറ്റ്', close: 'ഡയഗ്നോസ്റ്റിക്സ് അടയ്ക്കുക', noNetwork: 'നെറ്റ്‌വർക്ക് കണക്ഷനില്ല. സന്ദേശങ്ങൾ ഉപയോഗിക്കാനും ഓൺലൈനിൽ കളിക്കാനും ഇന്റർനെറ്റ് ലഭ്യമുള്ള Wi-Fi നെറ്റ്‌വർക്കിലേക്ക് കണക്റ്റുചെയ്യുക.', lan: 'നിങ്ങളുടെ ഉപകരണം റൂട്ടറിന്റെ ലോക്കൽ നെറ്റ്‌വർക്കിൽ (LAN) മാത്രമാണ് കണക്റ്റുചെയ്തിരിക്കുന്നത്. ആന്തരിക നെറ്റ്‌വർക്കിലെ മറ്റ് ഉപകരണങ്ങളിലേക്ക് എത്താനാകും, എന്നാൽ ഇന്റർനെറ്റിലേക്ക് കഴിയില്ല. സന്ദേശങ്ങൾക്കും ഓൺലൈൻ മോഡിനും സജീവമായ ഇന്റർനെറ്റ് കണക്ഷൻ ആവശ്യമാണ്.', online: 'നിങ്ങൾ ഇന്റർനെറ്റുമായി ബന്ധിപ്പിച്ചിരിക്കുന്നു.', noNetworkStatus: 'നെറ്റ്‌വർക്ക് കണക്ഷനില്ല', lanStatus: 'ലോക്കൽ നെറ്റ്‌വർക്ക് — ഇന്റർനെറ്റില്ല', onlineStatus: 'ഇന്റർനെറ്റുമായി ബന്ധിപ്പിച്ചു', signal: 'WI-FI സിഗ്നൽ', signalUnavailable: 'സിഗ്നൽ ശക്തി ലഭ്യമല്ല', excellent: 'മികച്ച സിഗ്നൽ', good: 'നല്ല സിഗ്നൽ', fair: 'ശരാശരി സിഗ്നൽ', weak: 'ദുർബലമായ സിഗ്നൽ' },
+                mr: { title: 'नेटवर्क निदान', device: 'डिव्हाइस', wifi: 'वाय-फाय', internet: 'इंटरनेट', close: 'निदान बंद करा', noNetwork: 'नेटवर्क कनेक्शन नाही. संदेश वापरण्यासाठी आणि ऑनलाइन खेळण्यासाठी इंटरनेट प्रवेश असलेल्या Wi-Fi नेटवर्कशी कनेक्ट करा.', lan: 'तुमचे डिव्हाइस फक्त राउटरच्या स्थानिक नेटवर्कशी (LAN) जोडलेले आहे. ते अंतर्गत नेटवर्कवरील इतर डिव्हाइसपर्यंत पोहोचू शकते, पण इंटरनेटपर्यंत नाही. संदेश आणि ऑनलाइन मोडसाठी सक्रिय इंटरनेट कनेक्शन आवश्यक आहे.', online: 'तुम्ही इंटरनेटशी जोडलेले आहात.', noNetworkStatus: 'नेटवर्क कनेक्शन नाही', lanStatus: 'स्थानिक नेटवर्क — इंटरनेट नाही', onlineStatus: 'इंटरनेटशी जोडलेले', signal: 'वाय-फाय सिग्नल', signalUnavailable: 'सिग्नलची ताकद उपलब्ध नाही', excellent: 'उत्कृष्ट सिग्नल', good: 'चांगला सिग्नल', fair: 'मध्यम सिग्नल', weak: 'कमकुवत सिग्नल' },
+                mn: { title: 'СҮЛЖЭЭНИЙ ОНОШИЛГОО', device: 'ТӨХӨӨРӨМЖ', wifi: 'WI-FI', internet: 'ИНТЕРНЕТ', close: 'Оношилгоог хаах', noNetwork: 'Сүлжээний холболт алга. Мессеж ашиглаж, онлайнаар тоглохын тулд интернетэд холбогдох боломжтой Wi-Fi сүлжээнд холбогдоно уу.', lan: 'Таны төхөөрөмж зөвхөн чиглүүлэгчийн дотоод сүлжээнд (LAN) холбогдсон байна. Дотоод сүлжээний бусад төхөөрөмжид хүрч болох ч интернетэд холбогдохгүй. Мессеж болон онлайн горимд идэвхтэй интернет холболт шаардлагатай.', online: 'Та интернетэд холбогдсон байна.', noNetworkStatus: 'СҮЛЖЭЭНИЙ ХОЛБОЛТ АЛГА', lanStatus: 'ДОТООД СҮЛЖЭЭ — ИНТЕРНЕТГҮЙ', onlineStatus: 'ИНТЕРНЕТЭД ХОЛБОГДСОН', signal: 'WI-FI ДОХИО', signalUnavailable: 'Дохионы хүч боломжгүй', excellent: 'Маш сайн дохио', good: 'Сайн дохио', fair: 'Дунд зэргийн дохио', weak: 'Сул дохио' },
+                ne: { title: 'नेटवर्क निदान', device: 'उपकरण', wifi: 'वाइ-फाइ', internet: 'इन्टरनेट', close: 'निदान बन्द गर्नुहोस्', noNetwork: 'नेटवर्क जडान छैन। सन्देश प्रयोग गर्न र अनलाइन खेल्न इन्टरनेट पहुँच भएको Wi-Fi नेटवर्कमा जडान गर्नुहोस्।', lan: 'तपाईंको उपकरण राउटरको स्थानीय नेटवर्क (LAN) मा मात्र जडान भएको छ। यसले आन्तरिक नेटवर्कका अन्य उपकरणमा पहुँच गर्न सक्छ, तर इन्टरनेटमा सक्दैन। सन्देश र अनलाइन मोडका लागि सक्रिय इन्टरनेट जडान आवश्यक छ।', online: 'तपाईं इन्टरनेटमा जडान हुनुहुन्छ।', noNetworkStatus: 'नेटवर्क जडान छैन', lanStatus: 'स्थानीय नेटवर्क — इन्टरनेट छैन', onlineStatus: 'इन्टरनेटमा जडान भयो', signal: 'वाइ-फाइ सिग्नल', signalUnavailable: 'सिग्नलको शक्ति उपलब्ध छैन', excellent: 'उत्कृष्ट सिग्नल', good: 'राम्रो सिग्नल', fair: 'मध्यम सिग्नल', weak: 'कमजोर सिग्नल' },
+                ur: { title: 'نیٹ ورک کی تشخیص', device: 'آلہ', wifi: 'وائی فائی', internet: 'انٹرنیٹ', close: 'تشخیص بند کریں', noNetwork: 'نیٹ ورک کنکشن موجود نہیں۔ پیغامات استعمال کرنے اور آن لائن کھیلنے کے لیے انٹرنیٹ رسائی والے Wi-Fi نیٹ ورک سے جڑیں۔', lan: 'آپ کا آلہ صرف روٹر کے مقامی نیٹ ورک (LAN) سے منسلک ہے۔ یہ اندرونی نیٹ ورک کے دوسرے آلات تک پہنچ سکتا ہے، لیکن انٹرنیٹ تک نہیں۔ پیغامات اور آن لائن موڈ کے لیے فعال انٹرنیٹ کنکشن ضروری ہے۔', online: 'آپ انٹرنیٹ سے منسلک ہیں۔', noNetworkStatus: 'نیٹ ورک کنکشن نہیں', lanStatus: 'مقامی نیٹ ورک — انٹرنیٹ نہیں', onlineStatus: 'انٹرنیٹ سے منسلک', signal: 'وائی فائی سگنل', signalUnavailable: 'سگنل کی طاقت دستیاب نہیں', excellent: 'بہترین سگنل', good: 'اچھا سگنل', fair: 'درمیانہ سگنل', weak: 'کمزور سگنل' },
+                sw: { title: 'UTAMBUZI WA MTANDAO', device: 'KIFAA', wifi: 'WI-FI', internet: 'INTANETI', close: 'Funga utambuzi', noNetwork: 'Hakuna muunganisho wa mtandao. Unganisha kwenye mtandao wa Wi-Fi wenye ufikiaji wa intaneti ili kutumia ujumbe na kucheza mtandaoni.', lan: 'Kifaa chako kimeunganishwa tu kwenye mtandao wa ndani (LAN) wa kipanga njia. Kinaweza kufikia vifaa vingine kwenye mtandao wa ndani, lakini hakiwezi kufikia intaneti. Muunganisho wa intaneti unaofanya kazi unahitajika kwa ujumbe na hali ya mtandaoni.', online: 'Umeunganishwa kwenye intaneti.', noNetworkStatus: 'HAKUNA MUUNGANISHO WA MTANDAO', lanStatus: 'MTANDAO WA NDANI — HAKUNA INTANETI', onlineStatus: 'UMEUNGANISHWA KWENYE INTANETI', signal: 'ISHARA YA WI-FI', signalUnavailable: 'Nguvu ya ishara haipatikani', excellent: 'Ishara bora', good: 'Ishara nzuri', fair: 'Ishara ya wastani', weak: 'Ishara dhaifu' },
+                az: { title: 'ŞƏBƏKƏ DİAQNOSTİKASI', device: 'CİHAZ', wifi: 'WI-FI', internet: 'İNTERNET', close: 'Diaqnostikanı bağla', noNetwork: 'Şəbəkə bağlantısı yoxdur. Mesajlardan istifadə etmək və onlayn oynamaq üçün internetə çıxışı olan Wi-Fi şəbəkəsinə qoşulun.', lan: 'Cihazınız yalnız marşrutlaşdırıcının lokal şəbəkəsinə (LAN) qoşulub. Daxili şəbəkədəki digər cihazlara çata bilər, lakin internetə çıxışı yoxdur. Mesajlar və onlayn rejim üçün aktiv internet bağlantısı lazımdır.', online: 'İnternetə qoşulmusunuz.', noNetworkStatus: 'ŞƏBƏKƏ BAĞLANTISI YOXDUR', lanStatus: 'LOKAL ŞƏBƏKƏ — İNTERNET YOXDUR', onlineStatus: 'İNTERNETƏ QOŞULUB', signal: 'WI-FI SİQNALI', signalUnavailable: 'Siqnal gücü mövcud deyil', excellent: 'Əla siqnal', good: 'Yaxşı siqnal', fair: 'Orta siqnal', weak: 'Zəif siqnal' },
+                be: { title: 'ДЫЯГНОСТЫКА СЕТКІ', device: 'ПРЫЛАДА', wifi: 'WI-FI', internet: 'ІНТЭРНЭТ', close: 'Закрыць дыягностыку', noNetwork: 'Няма падключэння да сеткі. Падключыцеся да Wi-Fi з доступам у інтэрнэт, каб карыстацца паведамленнямі і гуляць анлайн.', lan: 'Ваша прылада падключана толькі да лакальнай сеткі (LAN) маршрутызатара. Яна можа звязвацца з іншымі прыладамі ўнутранай сеткі, але не мае доступу ў інтэрнэт. Для паведамленняў і анлайн-рэжыму патрэбнае актыўнае падключэнне да інтэрнэту.', online: 'Вы падключаны да інтэрнэту.', noNetworkStatus: 'НЯМА ПАДКЛЮЧЭННЯ ДА СЕТКІ', lanStatus: 'ЛАКАЛЬНАЯ СЕТКА — НЯМА ІНТЭРНЭТУ', onlineStatus: 'ПАДКЛЮЧАНА ДА ІНТЭРНЭТУ', signal: 'СІГНАЛ WI-FI', signalUnavailable: 'Узровень сігналу недаступны', excellent: 'Выдатны сігнал', good: 'Добры сігнал', fair: 'Сярэдні сігнал', weak: 'Слабы сігнал' },
+                bs: { title: 'DIJAGNOSTIKA MREŽE', device: 'UREĐAJ', wifi: 'WI-FI', internet: 'INTERNET', close: 'Zatvori dijagnostiku', noNetwork: 'Nema mrežne veze. Povežite se na Wi-Fi mrežu s pristupom internetu da biste koristili poruke i igrali online.', lan: 'Vaš uređaj je povezan samo s lokalnom mrežom (LAN) rutera. Može pristupiti drugim uređajima u internoj mreži, ali ne i internetu. Za poruke i online način potreban je aktivan pristup internetu.', online: 'Povezani ste na internet.', noNetworkStatus: 'NEMA MREŽNE VEZE', lanStatus: 'LOKALNA MREŽA — NEMA INTERNETA', onlineStatus: 'POVEZANO NA INTERNET', signal: 'WI-FI SIGNAL', signalUnavailable: 'Jačina signala nije dostupna', excellent: 'Odličan signal', good: 'Dobar signal', fair: 'Srednji signal', weak: 'Slab signal' },
+                hy: { title: 'ՑԱՆՑԻ ԱԽՏՈՐՈՇՈՒՄ', device: 'ՍԱՐՔ', wifi: 'WI-FI', internet: 'ՀԱՄԱՑԱՆՑ', close: 'Փակել ախտորոշումը', noNetwork: 'Ցանցային կապ չկա։ Հաղորդագրություններից օգտվելու և առցանց խաղալու համար միացեք ինտերնետ հասանելիությամբ Wi-Fi ցանցին։', lan: 'Ձեր սարքը միացված է միայն երթուղիչի տեղական ցանցին (LAN)։ Այն կարող է հասնել ներքին ցանցի մյուս սարքերին, բայց ոչ համացանցին։ Հաղորդագրությունների և առցանց ռեժիմի համար անհրաժեշտ է ակտիվ ինտերնետ կապ։', online: 'Դուք միացված եք համացանցին։', noNetworkStatus: 'ՑԱՆՑԱՅԻՆ ԿԱՊ ՉԿԱ', lanStatus: 'ՏԵՂԱԿԱՆ ՑԱՆՑ — ՀԱՄԱՑԱՆՑ ՉԿԱ', onlineStatus: 'ՄԻԱՑՎԱԾ Է ՀԱՄԱՑԱՆՑԻՆ', signal: 'WI-FI ԱԶԴԱՆՇԱՆ', signalUnavailable: 'Ազդանշանի ուժը հասանելի չէ', excellent: 'Գերազանց ազդանշան', good: 'Լավ ազդանշան', fair: 'Միջին ազդանշան', weak: 'Թույլ ազդանշան' },
+                ka: { title: 'ქსელის დიაგნოსტიკა', device: 'მოწყობილობა', wifi: 'WI-FI', internet: 'ინტერნეტი', close: 'დიაგნოსტიკის დახურვა', noNetwork: 'ქსელთან კავშირი არ არის. შეტყობინებების გამოსაყენებლად და ონლაინ სათამაშოდ დაუკავშირდით ინტერნეტზე წვდომის მქონე Wi-Fi ქსელს.', lan: 'თქვენი მოწყობილობა მხოლოდ როუტერის ლოკალურ ქსელთან (LAN) არის დაკავშირებული. მას შეუძლია შიდა ქსელის სხვა მოწყობილობებთან დაკავშირება, მაგრამ არა ინტერნეტთან. შეტყობინებებისა და ონლაინ რეჟიმისთვის საჭიროა აქტიური ინტერნეტკავშირი.', online: 'თქვენ ინტერნეტთან დაკავშირებული ხართ.', noNetworkStatus: 'ქსელთან კავშირი არ არის', lanStatus: 'ლოკალური ქსელი — ინტერნეტი არ არის', onlineStatus: 'ინტერნეტთან დაკავშირებულია', signal: 'WI-FI სიგნალი', signalUnavailable: 'სიგნალის სიძლიერე მიუწვდომელია', excellent: 'შესანიშნავი სიგნალი', good: 'კარგი სიგნალი', fair: 'საშუალო სიგნალი', weak: 'სუსტი სიგნალი' },
+                ht: { title: 'DYAGNOSTIK REZO', device: 'APARÈY', wifi: 'WI-FI', internet: 'ENTÈNÈT', close: 'Fèmen dyagnostik', noNetwork: 'Pa gen koneksyon rezo. Konekte ak yon rezo Wi-Fi ki gen aksè entènèt pou itilize mesaj ak jwe sou entènèt.', lan: 'Aparèy ou a konekte sèlman ak rezo lokal (LAN) routeur la. Li ka jwenn lòt aparèy sou rezo entèn lan, men li pa ka jwenn entènèt la. Yon koneksyon entènèt aktif nesesè pou mesaj ak mòd sou entènèt.', online: 'Ou konekte ak entènèt la.', noNetworkStatus: 'PA GEN KONEKSYON REZO', lanStatus: 'REZO LOKAL — PA GEN ENTÈNÈT', onlineStatus: 'KONEKTE AK ENTÈNÈT', signal: 'SIYAL WI-FI', signalUnavailable: 'Fòs siyal la pa disponib', excellent: 'Siyal ekselan', good: 'Bon siyal', fair: 'Siyal mwayen', weak: 'Siyal fèb' },
+                km: { title: 'ការវិនិច្ឆ័យបណ្តាញ', device: 'ឧបករណ៍', wifi: 'WI-FI', internet: 'អ៊ីនធឺណិត', close: 'បិទការវិនិច្ឆ័យ', noNetwork: 'មិនមានការតភ្ជាប់បណ្តាញទេ។ សូមភ្ជាប់ទៅបណ្តាញ Wi-Fi ដែលមានអ៊ីនធឺណិត ដើម្បីប្រើសារនិងលេងអនឡាញ។', lan: 'ឧបករណ៍របស់អ្នកបានភ្ជាប់តែបណ្តាញក្នុងតំបន់ (LAN) របស់រ៉ោតទ័រប៉ុណ្ណោះ។ វាអាចចូលទៅកាន់ឧបករណ៍ផ្សេងទៀតក្នុងបណ្តាញខាងក្នុងបាន ប៉ុន្តែមិនអាចចូលអ៊ីនធឺណិតបានទេ។ ត្រូវការការតភ្ជាប់អ៊ីនធឺណិតសកម្មសម្រាប់សារ និងរបៀបអនឡាញ។', online: 'អ្នកបានភ្ជាប់អ៊ីនធឺណិតហើយ។', noNetworkStatus: 'មិនមានការតភ្ជាប់បណ្តាញ', lanStatus: 'បណ្តាញក្នុងតំបន់ — គ្មានអ៊ីនធឺណិត', onlineStatus: 'បានភ្ជាប់អ៊ីនធឺណិត', signal: 'សញ្ញា WI-FI', signalUnavailable: 'មិនមានព័ត៌មានកម្លាំងសញ្ញា', excellent: 'សញ្ញាល្អបំផុត', good: 'សញ្ញាល្អ', fair: 'សញ្ញាមធ្យម', weak: 'សញ្ញាខ្សោយ' },
+                lo: { title: 'ການວິນິດໄສເຄືອຂ່າຍ', device: 'ອຸປະກອນ', wifi: 'WI-FI', internet: 'ອິນເຕີເນັດ', close: 'ປິດການວິນິດໄສ', noNetwork: 'ບໍ່ມີການເຊື່ອມຕໍ່ເຄືອຂ່າຍ. ເຊື່ອມຕໍ່ Wi-Fi ທີ່ມີອິນເຕີເນັດເພື່ອໃຊ້ຂໍ້ຄວາມ ແລະ ຫຼິ້ນອອນລາຍ.', lan: 'ອຸປະກອນຂອງທ່ານເຊື່ອມຕໍ່ພຽງແຕ່ກັບເຄືອຂ່າຍທ້ອງຖິ່ນ (LAN) ຂອງເຣົາເຕີ. ສາມາດເຂົ້າເຖິງອຸປະກອນອື່ນໃນເຄືອຂ່າຍພາຍໃນໄດ້ ແຕ່ບໍ່ສາມາດເຂົ້າອິນເຕີເນັດ. ຕ້ອງມີອິນເຕີເນັດທີ່ໃຊ້ງານໄດ້ສຳລັບຂໍ້ຄວາມ ແລະ ໂໝດອອນລາຍ.', online: 'ທ່ານເຊື່ອມຕໍ່ອິນເຕີເນັດແລ້ວ.', noNetworkStatus: 'ບໍ່ມີການເຊື່ອມຕໍ່', lanStatus: 'ເຄືອຂ່າຍທ້ອງຖິ່ນ — ບໍ່ມີອິນເຕີເນັດ', onlineStatus: 'ເຊື່ອມຕໍ່ອິນເຕີເນັດ', signal: 'ສັນຍານ WI-FI', signalUnavailable: 'ບໍ່ມີຂໍ້ມູນຄວາມແຮງສັນຍານ', excellent: 'ສັນຍານດີເລີດ', good: 'ສັນຍານດີ', fair: 'ສັນຍານປານກາງ', weak: 'ສັນຍານອ່ອນ' },
+                mk: { title: 'ДИЈАГНОСТИКА НА МРЕЖА', device: 'УРЕД', wifi: 'WI-FI', internet: 'ИНТЕРНЕТ', close: 'Затвори дијагностика', noNetwork: 'Нема мрежна врска. Поврзете се со Wi-Fi мрежа со пристап до интернет за да користите пораки и да играте онлајн.', lan: 'Вашиот уред е поврзан само со локалната мрежа (LAN) на рутерот. Може да пристапи до други уреди во внатрешната мрежа, но не и до интернет. За пораки и онлајн режим е потребна активна интернет-врска.', online: 'Поврзани сте на интернет.', noNetworkStatus: 'НЕМА МРЕЖНА ВРСКА', lanStatus: 'ЛОКАЛНА МРЕЖА — НЕМА ИНТЕРНЕТ', onlineStatus: 'ПОВРЗАНО НА ИНТЕРНЕТ', signal: 'WI-FI СИГНАЛ', signalUnavailable: 'Јачината на сигналот не е достапна', excellent: 'Одличен сигнал', good: 'Добар сигнал', fair: 'Среден сигнал', weak: 'Слаб сигнал' },
+                cy: { title: 'DIAGNOSTEG RHWYDWAITH', device: 'DYFAIS', wifi: 'WI-FI', internet: 'RHYWYD', close: 'Cau diagnosteg', noNetwork: 'Dim cysylltiad rhwydwaith. Cysylltwch â rhwydwaith Wi-Fi sydd â mynediad i’r rhyngrwyd i ddefnyddio negeseuon a chwarae ar-lein.', lan: 'Dim ond â rhwydwaith lleol (LAN) y llwybrydd y mae eich dyfais wedi’i chysylltu. Gall gyrraedd dyfeisiau eraill ar y rhwydwaith mewnol, ond nid y rhyngrwyd. Mae angen cysylltiad rhyngrwyd gweithredol ar gyfer negeseuon a modd ar-lein.', online: 'Rydych wedi’ch cysylltu â’r rhyngrwyd.', noNetworkStatus: 'DIM CYSYLLTIAD RHWYDWAITH', lanStatus: 'RHWDWAITH LLEOL — DIM RHYNGWYD', onlineStatus: 'WEDI’I GYSYLLTU Â’R RHYNGWYD', signal: 'SIGNAL WI-FI', signalUnavailable: 'Nid yw cryfder y signal ar gael', excellent: 'Signal rhagorol', good: 'Signal da', fair: 'Signal gweddol', weak: 'Signal gwan' }
+            };
+
+            const getLang = () => window.__scCurrentLanguage || document.documentElement.lang || 'en';
+            const t = (key) => (translations[getLang()] || translations.en)[key] || translations.en[key] || key;
+            const style = document.createElement('style');
+            style.textContent = `
+        #scNetworkDiagnostics { position:fixed; inset:0; z-index:100000; display:flex; align-items:center; justify-content:center; box-sizing:border-box; padding:clamp(16px,3vw,42px); overflow:auto; background:radial-gradient(ellipse at 50% 42%,rgba(0,55,28,.30),rgba(2,4,10,.98) 68%),#02040a; color:#9eff9e; font-family:'Trebuchet MS','Segoe UI',sans-serif; opacity:0; visibility:hidden; pointer-events:none; transform:scale(1.015); transition:opacity .28s ease,transform .35s ease,visibility .28s; }
+        #scNetworkDiagnostics.is-open { opacity:1; visibility:visible; pointer-events:auto; transform:scale(1); }
+        #scNetworkDiagnostics * { box-sizing:border-box; }
+        #scNetworkDiagnostics .scDiagClose { position:absolute; top:max(18px,env(safe-area-inset-top)); right:max(18px,env(safe-area-inset-right)); width:46px;height:46px;border-radius:50%;border:1px solid #00ff66;background:rgba(0,20,10,.72);color:#00ff66;font-size:29px;line-height:1;display:grid;place-items:center;cursor:pointer;box-shadow:0 0 12px rgba(0,255,102,.2),inset 0 0 10px rgba(0,255,102,.08);transition:background .2s,box-shadow .2s,transform .2s;z-index:2;}
+        #scNetworkDiagnostics .scDiagClose:hover { background:rgba(0,70,32,.8);box-shadow:0 0 22px rgba(0,255,102,.48);transform:rotate(90deg); }
+        #scNetworkDiagnostics .scDiagShell { width:min(1050px,100%);margin:auto;display:flex;flex-direction:column;align-items:center;gap:clamp(22px,4vh,38px);padding:48px 0 24px; }
+        #scNetworkDiagnostics .scDiagTitle { margin:0;text-align:center;font-size:clamp(1.15rem,3vw,1.8rem);letter-spacing:.2em;color:#9eff9e;text-shadow:0 0 12px rgba(0,255,102,.35);font-weight:700; }
+        #scNetworkDiagnostics .scDiagDiagram { width:min(880px,100%);display:grid;grid-template-columns:minmax(0,1fr) minmax(70px,.55fr) minmax(0,1fr) minmax(70px,.55fr) minmax(0,1fr);align-items:center;gap:clamp(8px,2vw,22px); }
+        #scNetworkDiagnostics .scDiagNode { min-width:0;display:flex;flex-direction:column;align-items:center;gap:13px;text-align:center; }
+        #scNetworkDiagnostics .scDiagIcon { width:clamp(58px,9vw,92px);height:clamp(58px,9vw,92px);display:grid;place-items:center;color:#00ff66;filter:drop-shadow(0 0 8px rgba(0,255,102,.2)); }
+        #scNetworkDiagnostics .scDiagIcon svg { width:100%;height:100%;overflow:visible; }
+        #scNetworkDiagnostics .scDiagDeviceIcon { animation:scDiagDevicePulse 1s ease-in-out infinite; }
+        #scNetworkDiagnostics .scDiagGlobeSpin { transform-origin:50% 50%; }
+        #scNetworkDiagnostics.is-internet .scDiagGlobeSpin { animation:scDiagGlobeRotate 8s linear infinite; }
+        #scNetworkDiagnostics .scDiagNodeLabel { color:#8acb9d;font-size:clamp(.65rem,1.7vw,.82rem);font-weight:700;letter-spacing:.13em;text-transform:uppercase; }
+        #scNetworkDiagnostics .scDiagLink { height:4px;position:relative;border-radius:99px;background:rgba(0,255,102,.16);box-shadow:0 0 5px rgba(0,255,102,.06);overflow:visible; }
+        #scNetworkDiagnostics .scDiagLinkFill { display:block;width:0;height:100%;border-radius:inherit;background:#00ff66;box-shadow:0 0 8px #00ff66,0 0 16px rgba(0,255,102,.7);transition:width .7s ease-in-out; }
+        #scNetworkDiagnostics .scDiagLink.is-active .scDiagLinkFill { width:100%; }
+        #scNetworkDiagnostics .scDiagParticle { position:absolute;top:50%;left:0;width:5px;height:5px;border-radius:50%;background:#d7ffdf;box-shadow:0 0 8px 3px #00ff66;opacity:0;transform:translate(-50%,-50%); }
+        #scNetworkDiagnostics .scDiagLink.is-active .scDiagParticle { opacity:1;animation:scDiagParticleTravel 1.8s linear infinite; }
+        #scNetworkDiagnostics .scDiagLink.is-active .scDiagParticle.reverse { animation-name:scDiagParticleTravelReverse;animation-delay:.9s; }
+        #scNetworkDiagnostics .scDiagWifiSvg .wifi-part { fill:none;stroke:#00ff66;stroke-width:2.6;stroke-linecap:round;opacity:.3;transition:opacity .3s,filter .3s; }
+        #scNetworkDiagnostics .scDiagWifiSvg .wifi-part.is-lit { opacity:1;filter:drop-shadow(0 0 3px #00ff66) drop-shadow(0 0 6px rgba(0,255,102,.7)); }
+        #scNetworkDiagnostics .scDiagStatus { width:min(760px,100%);padding:16px 20px;border:1px solid rgba(0,255,102,.3);border-radius:12px;background:rgba(0,25,13,.42);text-align:center;box-shadow:inset 0 0 22px rgba(0,255,102,.035); }
+        #scNetworkDiagnostics .scDiagStatusTitle { margin:0 0 10px;font-size:clamp(.78rem,2vw,.95rem);letter-spacing:.12em;color:#00ff66;font-weight:700; }
+        #scNetworkDiagnostics .scDiagDescription { margin:0;color:#c4e9ce;font-size:clamp(.86rem,1.8vw,1rem);line-height:1.65; }
+        #scNetworkDiagnostics .scDiagSignal { display:flex;align-items:center;justify-content:center;gap:12px;color:#8acb9d;font-size:.76rem;letter-spacing:.1em;text-transform:uppercase; }
+        #scNetworkDiagnostics .scDiagSignalValue { color:#00ff66;letter-spacing:0;text-transform:none;font-size:.82rem; }
+        #scNetworkDiagnostics .scDiagSignalValue.is-unknown { color:#8acb9d; }
+
+#menu #btnOpenMessages.sc-network-unavailable,
+#playModeOverlay #btnOnlineMode.sc-network-unavailable {
+    filter: grayscale(1) !important;
+    background: rgba(45, 49, 51, .92) !important;
+    border-color: #62696a !important;
+    color: #9ba1a1 !important;
+    box-shadow: none !important;
+    cursor: pointer !important;
+    opacity: .78;
+}
+
+        #menu #btnOpenMessages.sc-network-unavailable::after,#playModeOverlay #btnOnlineMode.sc-network-unavailable::after { content:'';position:absolute;left:8%;top:50%;width:84%;height:2px;background:rgba(190,205,198,.88);box-shadow:0 0 4px rgba(0,0,0,.8);transform:rotate(-13deg);pointer-events:none; }
+        @keyframes scDiagDevicePulse { 0%,100%{filter:drop-shadow(0 0 4px rgba(0,255,102,.25));opacity:.88} 50%{filter:drop-shadow(0 0 15px rgba(0,255,102,.9));opacity:1} }
+        @keyframes scDiagGlobeRotate { from{transform:rotate(0deg)}to{transform:rotate(360deg)} }
+        @keyframes scDiagParticleTravel { from{left:0}to{left:100%} }
+        @keyframes scDiagParticleTravelReverse { from{left:100%}to{left:0} }
+        @media(max-width:620px) { #scNetworkDiagnostics .scDiagDiagram{grid-template-columns:minmax(0,1fr) 24px minmax(0,1fr) 24px minmax(0,1fr);gap:5px;} #scNetworkDiagnostics .scDiagNode{gap:9px;} #scNetworkDiagnostics .scDiagLink{height:3px;} #scNetworkDiagnostics .scDiagNodeLabel{letter-spacing:.06em;font-size:.58rem;} #scNetworkDiagnostics .scDiagStatus{padding:14px;} #scNetworkDiagnostics .scDiagShell{padding-top:54px;} }
+        @media(prefers-reduced-motion:reduce) { #scNetworkDiagnostics,#scNetworkDiagnostics *{scroll-behavior:auto!important;transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important;} }
+    `;
+            document.head.appendChild(style);
+
+            const overlay = document.createElement('section');
+            overlay.id = 'scNetworkDiagnostics';
+            overlay.setAttribute('aria-hidden', 'true');
+            overlay.setAttribute('role', 'dialog');
+            overlay.setAttribute('aria-modal', 'true');
+            overlay.setAttribute('aria-labelledby', 'scDiagTitle');
+            overlay.innerHTML = `
+<button class="scDiagClose" type="button" aria-label="${t('close')}" title="${t('close')}">
+   <svg class="scDiagCloseX" viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M6 6L18 18M18 6L6 18"/>
+</svg>
+</button>
+        <div class="scDiagShell">
+            <h1 class="scDiagTitle" id="scDiagTitle">${t('title')}</h1>
+            <div class="scDiagDiagram" aria-label="Device to Wi-Fi to internet connection diagram">
+                <div class="scDiagNode"><div class="scDiagIcon scDiagDeviceIcon" id="scDiagDeviceIcon"></div><div class="scDiagNodeLabel" id="scDiagDeviceLabel">${t('device')}</div></div>
+                <div class="scDiagLink" id="scDiagLinkOne"><span class="scDiagLinkFill"></span><i class="scDiagParticle"></i><i class="scDiagParticle reverse"></i></div>
+                <div class="scDiagNode"><div class="scDiagIcon" id="scDiagWifiIcon"><svg class="scDiagWifiSvg" viewBox="0 0 48 48" role="img" aria-label="Wi-Fi"><path class="wifi-part" data-level="4" d="M4 16.5a30 30 0 0 1 40 0"/><path class="wifi-part" data-level="3" d="M10 23a21 21 0 0 1 28 0"/><path class="wifi-part" data-level="2" d="M16 29.5a12 12 0 0 1 16 0"/><circle class="wifi-part" data-level="1" cx="24" cy="37" r="1.8"/></svg></div><div class="scDiagNodeLabel">${t('wifi')}</div></div>
+                <div class="scDiagLink" id="scDiagLinkTwo"><span class="scDiagLinkFill"></span><i class="scDiagParticle"></i><i class="scDiagParticle reverse"></i></div>
+                <div class="scDiagNode"><div class="scDiagIcon" id="scDiagGlobeIcon"><svg viewBox="0 0 64 64" aria-hidden="true"><g class="scDiagGlobeSpin"><circle cx="32" cy="32" r="24" fill="none" stroke="currentColor" stroke-width="2.5"/><ellipse cx="32" cy="32" rx="10" ry="24" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 32h46M14 20h36M14 44h36" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></g></svg></div><div class="scDiagNodeLabel">${t('internet')}</div></div>
+            </div>
+            <div class="scDiagStatus" aria-live="polite"><h2 class="scDiagStatusTitle" id="scDiagStatusTitle">${t('noNetworkStatus')}</h2><p class="scDiagDescription" id="scDiagDescription">${t('noNetwork')}</p></div>
+            <div class="scDiagSignal"><span>${t('signal')}</span><span class="scDiagSignalValue is-unknown" id="scDiagSignalValue">${t('signalUnavailable')}</span></div>
+        </div>`;
+            document.body.appendChild(overlay);
+
+            const closeButton = overlay.querySelector('.scDiagClose');
+            const statusTitle = overlay.querySelector('#scDiagStatusTitle');
+            const description = overlay.querySelector('#scDiagDescription');
+            const signalValue = overlay.querySelector('#scDiagSignalValue');
+            const linkOne = overlay.querySelector('#scDiagLinkOne');
+            const linkTwo = overlay.querySelector('#scDiagLinkTwo');
+            const wifiParts = [...overlay.querySelectorAll('.wifi-part')];
+            const deviceIcon = overlay.querySelector('#scDiagDeviceIcon');
+            let connectionState = 'checking';
+            let wifiSignal = null;
+            let lastFocusedElement = null;
+            let checkInProgress = false;
+            let lineSequence = 0;
+            let lastInputMethod = matchMedia('(pointer: coarse)').matches ? 'touch' : 'keyboard';
+            let gamepadFrame = 0;
+
+            const icons = {
+                keyboard: '<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="8" y="9" width="48" height="34" rx="3" fill="none" stroke="currentColor" stroke-width="3"/><path d="M25 54h14M32 43v11M17 49h30" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>',
+                touch: '<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="17" y="5" width="30" height="54" rx="5" fill="none" stroke="currentColor" stroke-width="3"/><path d="M27 11h10M29 52h6" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>',
+                controller: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M18 21h28c7 0 10 5 12 15l2 10c1 6-5 9-10 5l-9-8H23l-9 8c-5 4-11 1-10-5l2-10c2-10 5-15 12-15Z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><path d="M18 30v12M12 36h12M43 32h.1M50 39h.1" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/></svg>'
+            };
+
+            function updateDeviceIcon(method) {
+                if (!icons[method]) return;
+                deviceIcon.innerHTML = icons[method];
+            }
+            updateDeviceIcon(lastInputMethod);
+            window.addEventListener('keydown', event => { if (!event.ctrlKey && !event.altKey && !event.metaKey) { lastInputMethod = 'keyboard'; updateDeviceIcon(lastInputMethod); } }, true);
+            window.addEventListener('pointerdown', event => {
+                if (event.pointerType === 'touch') { lastInputMethod = 'touch'; updateDeviceIcon(lastInputMethod); }
+                else if (event.pointerType === 'mouse' || event.pointerType === 'pen') { lastInputMethod = 'keyboard'; updateDeviceIcon(lastInputMethod); }
+            }, true);
+            function pollGamepads() {
+                try {
+                    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+                    for (const pad of pads) {
+                        if (!pad || !pad.connected) continue;
+                        const buttonActive = (pad.buttons || []).some(button => button && (button.pressed || button.value > .35));
+                        const axisActive = (pad.axes || []).some(axis => Number.isFinite(axis) && Math.abs(axis) > .28);
+                        if (buttonActive || axisActive) { lastInputMethod = 'controller'; updateDeviceIcon(lastInputMethod); break; }
+                    }
+                } catch (_) { }
+                gamepadFrame = requestAnimationFrame(pollGamepads);
+            }
+            if (navigator.getGamepads) pollGamepads();
+
+            function setWifiSignal(percent) {
+                const valid = Number.isFinite(percent) && percent >= 0 && percent <= 100;
+                wifiSignal = valid ? Math.round(percent) : null;
+                const levels = !valid ? 0 : percent >= 80 ? 4 : percent >= 60 ? 3 : percent >= 30 ? 2 : percent > 0 ? 1 : 0;
+                wifiParts.forEach(part => part.classList.toggle('is-lit', Number(part.dataset.level) <= levels));
+                signalValue.classList.toggle('is-unknown', !valid);
+                if (!valid) signalValue.textContent = t('signalUnavailable');
+                else {
+                    const quality = percent >= 80 ? 'excellent' : percent >= 60 ? 'good' : percent >= 30 ? 'fair' : 'weak';
+                    signalValue.textContent = `${t(quality)} · ${wifiSignal}%`;
+                }
+            }
+
+            function applyState(state) {
+                connectionState = state;
+                const isNetwork = state !== 'no-network' && state !== 'checking';
+                const isInternet = state === 'online';
+                overlay.classList.toggle('is-internet', isInternet);
+                statusTitle.textContent = state === 'online' ? t('onlineStatus') : state === 'lan' ? t('lanStatus') : t('noNetworkStatus');
+                description.textContent = state === 'online' ? t('online') : state === 'lan' ? t('lan') : t('noNetwork');
+                const messages = document.getElementById('btnOpenMessages');
+                const online = document.getElementById('btnOnlineMode');
+                for (const button of [messages, online]) {
+                    if (!button) continue;
+                    button.classList.toggle('sc-network-unavailable', !isInternet);
+                    button.setAttribute('aria-disabled', String(!isInternet));
+                    button.title = !isInternet ? t('noNetworkStatus') : '';
+                }
+                // Deactivate from right to left; activate sequentially from left to right.
+                const sequence = ++lineSequence;
+                if (!isNetwork) {
+                    linkTwo.classList.remove('is-active');
+                    window.setTimeout(() => { if (sequence === lineSequence) linkOne.classList.remove('is-active'); }, 90);
+                } else if (!isInternet) {
+                    linkOne.classList.add('is-active');
+                    linkTwo.classList.remove('is-active');
+                } else {
+                    linkOne.classList.add('is-active');
+                    window.setTimeout(() => { if (sequence === lineSequence && connectionState === 'online') linkTwo.classList.add('is-active'); }, 700);
+                }
+            }
+
+            async function readNativeDiagnostics() {
+                const api = window.electronAPI;
+                if (!api) return null;
+                try {
+                    if (typeof api.getNetworkDiagnostics === 'function') return await api.getNetworkDiagnostics();
+                    if (typeof api.getWifiSignalStrength === 'function') {
+                        const signal = await api.getWifiSignalStrength();
+                        return signal && typeof signal === 'object' ? signal : { wifiSignalPercent: signal };
+                    }
+                } catch (_) { }
+                return null;
+            }
+
+            async function verifyInternet() {
+                const controller = new AbortController();
+                const timeout = window.setTimeout(() => controller.abort(), CHECK_TIMEOUT_MS);
+                try {
+                    const response = await fetch(HEALTH_URL, { method: 'GET', cache: 'no-store', mode: 'no-cors', signal: controller.signal });
+                    if (response.type === 'opaque') return true;
+                    if (!response.ok) return false;
+                    const data = await response.json().catch(() => null);
+                    return !data || data.status === 'online' || data.status === 'ok';
+                } catch (_) { return false; }
+                finally { window.clearTimeout(timeout); }
+            }
+
+            async function refreshConnection() {
+                if (checkInProgress) return;
+                checkInProgress = true;
+                try {
+                    const native = await readNativeDiagnostics();
+                    if (native && Number.isFinite(Number(native.wifiSignalPercent))) setWifiSignal(Number(native.wifiSignalPercent));
+                    else if (native && Number.isFinite(Number(native.signalPercent))) setWifiSignal(Number(native.signalPercent));
+                    else if (native && (native.connectionType === 'ethernet' || native.wifiConnected === false)) setWifiSignal(null);
+                    else if (!native) setWifiSignal(null);
+
+                    const nativeNetwork = native && typeof native.networkConnected === 'boolean' ? native.networkConnected : navigator.onLine;
+                    if (!nativeNetwork) { applyState('no-network'); return; }
+                    if (native && typeof native.internetReachable === 'boolean') {
+                        applyState(native.internetReachable ? 'online' : 'lan');
+                        return;
+                    }
+                    const reachable = await verifyInternet();
+                    applyState(reachable ? 'online' : 'lan');
+                } finally { checkInProgress = false; }
+            }
+
+            function openDiagnostics() {
+                lastFocusedElement = document.activeElement;
+                overlay.classList.add('is-open');
+                overlay.setAttribute('aria-hidden', 'false');
+                document.body.style.overflow = 'hidden';
+                closeButton.focus({ preventScroll: true });
+                void refreshConnection();
+            }
+            function closeDiagnostics() {
+                overlay.classList.remove('is-open');
+                overlay.setAttribute('aria-hidden', 'true');
+                document.body.style.overflow = '';
+                if (lastFocusedElement && lastFocusedElement.isConnected) lastFocusedElement.focus({ preventScroll: true });
+            }
+            closeButton.addEventListener('click', closeDiagnostics);
+            window.addEventListener('keydown', event => { if (event.key === 'Escape' && overlay.classList.contains('is-open')) { event.preventDefault(); closeDiagnostics(); } });
+
+            // Capture before existing button handlers so offline clicks open diagnostics, not a stale notification.
+            document.addEventListener('click', event => {
+                const target = event.target instanceof Element ? event.target.closest('#btnOpenMessages, #btnOnlineMode') : null;
+                if (!target || connectionState === 'online') return;
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                openDiagnostics();
+            }, true);
+
+            function applyTranslations() {
+                const lang = getLang();
+                const dict = translations[lang] || translations.en;
+                overlay.querySelector('#scDiagTitle').textContent = dict.title;
+                overlay.querySelector('#scDiagDeviceLabel').textContent = dict.device;
+                overlay.querySelector('#scDiagWifiIcon').nextElementSibling.textContent = dict.wifi;
+                overlay.querySelector('#scDiagGlobeIcon').nextElementSibling.textContent = dict.internet;
+                closeButton.setAttribute('aria-label', dict.close);
+                closeButton.title = dict.close;
+                overlay.querySelector('.scDiagSignal > span:first-child').textContent = dict.signal;
+                if (wifiSignal === null) signalValue.textContent = dict.signalUnavailable;
+                else setWifiSignal(wifiSignal);
+                applyState(connectionState);
+            }
+            window.addEventListener('sc-language-change', applyTranslations);
+
+            window.addEventListener('online', refreshConnection);
+            window.addEventListener('offline', refreshConnection);
+            void refreshConnection();
+            window.setInterval(refreshConnection, POLL_MS);
         })();
     </script>
 
