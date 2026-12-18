@@ -10,19 +10,52 @@ const dns = require('node:dns').promises;
 const os = require('node:os');
 const dotenv = require('dotenv');
 
-// Fix: Updated the application name casing to match your new branding
+// ==========================================
+// APPLICATION IDENTITY
+// ==========================================
+
 app.setName('Sniper Contamination');
 
-// Separate production executable configuration from the development runtime cache
-if (app.isPackaged) {
-  app.setAppUserModelId('com.yourname.snipercontamination.main-v3');
-} else {
-  app.setAppUserModelId('com.yourname.snipercontamination-dev-v6');
+if (process.platform === 'win32') {
+  app.setAppUserModelId('com.lemonisalv2.snipercontamination');
 }
+
+// ==========================================
+// SINGLE INSTANCE PROTECTION
+// ==========================================
 
 let serverProcess = null;
 let mainWindow = null;
 let quitting = false;
+let secondInstanceRequested = false;
+
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    secondInstanceRequested = true;
+    focusMainWindow();
+  });
+}
+
+function focusMainWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+
+  if (mainWindow.isMinimized()) {
+    mainWindow.restore();
+  }
+
+  mainWindow.show();
+  mainWindow.focus();
+
+  secondInstanceRequested = false;
+}
+
+// ==========================================
+// SERVER CONFIGURATION
+// ==========================================
 
 const HOST = '127.0.0.1';
 let port = 3000;
@@ -33,7 +66,8 @@ const PACKAGED_SERVER_PATH = app.isPackaged
   ? path.join(process.resourcesPath, 'app.asar.unpacked', 'server.js')
   : path.join(__dirname, 'server.js');
 
-const PACKAGED_ACCOUNT_API_URL = 'https://sniper-contamination-v2.onrender.com';
+const PACKAGED_ACCOUNT_API_URL =
+  'https://sniper-contamination-v2.onrender.com';
 
 let workspacePath = null;
 let serverPath = PACKAGED_SERVER_PATH;
@@ -41,6 +75,8 @@ let serverBuildId = '';
 let workspaceWatcher = null;
 let workspaceReloadTimer = null;
 let workspaceServerRestarting = false;
+
+const ICON_PATH = path.join(__dirname, 'icon.ico');
 
 // ==========================================
 // NETWORK DIAGNOSTICS
@@ -57,6 +93,7 @@ function readWindowsWifiInfo(timeoutMs = 1800) {
   return new Promise(resolve => {
     let settled = false;
     let output = '';
+    let child = null;
 
     const finish = result => {
       if (settled) return;
@@ -67,7 +104,7 @@ function readWindowsWifiInfo(timeoutMs = 1800) {
 
     const timer = setTimeout(() => {
       try {
-        child.kill();
+        child?.kill();
       } catch { }
 
       finish({
@@ -75,8 +112,6 @@ function readWindowsWifiInfo(timeoutMs = 1800) {
         signalPercent: null
       });
     }, timeoutMs);
-
-    let child;
 
     try {
       child = spawn(
@@ -98,7 +133,6 @@ function readWindowsWifiInfo(timeoutMs = 1800) {
     child.stdout.on('data', chunk => {
       output += chunk.toString();
 
-      // Prevent unexpectedly large command output.
       if (output.length > 32768) {
         try {
           child.kill();
@@ -128,8 +162,8 @@ function readWindowsWifiInfo(timeoutMs = 1800) {
       );
 
       const wifiConnected = Boolean(
-        stateMatch
-        && stateMatch[1].trim().toLowerCase() === 'connected'
+        stateMatch &&
+        stateMatch[1].trim().toLowerCase() === 'connected'
       );
 
       const parsedSignal = signalMatch
@@ -138,10 +172,10 @@ function readWindowsWifiInfo(timeoutMs = 1800) {
 
       finish({
         wifiConnected,
-        signalPercent: wifiConnected
-          && Number.isFinite(parsedSignal)
-          ? Math.max(0, Math.min(100, parsedSignal))
-          : null
+        signalPercent:
+          wifiConnected && Number.isFinite(parsedSignal)
+            ? Math.max(0, Math.min(100, parsedSignal))
+            : null
       });
     });
   });
@@ -164,16 +198,13 @@ function getActiveNetworkInterfaces() {
       if (address.family === 'IPv6') {
         const value = address.address.toLowerCase();
 
-        return !value.startsWith('fe80:')
-          && value !== '::1';
+        return !value.startsWith('fe80:') && value !== '::1';
       }
 
       return false;
     });
 
-    if (hasUsableAddress) {
-      active.push(name);
-    }
+    if (hasUsableAddress) active.push(name);
   }
 
   return active;
@@ -205,11 +236,8 @@ async function getNetworkDiagnostics() {
   return {
     networkConnected,
     wifiConnected: wifiInfo.wifiConnected,
-
-    // Both names are supplied for compatibility with the diagnostics UI.
     signalPercent: wifiInfo.signalPercent,
     wifiSignalPercent: wifiInfo.signalPercent,
-
     connectionType,
     activeInterfaces
   };
@@ -217,10 +245,10 @@ async function getNetworkDiagnostics() {
 
 function isTrustedNetworkRequest(event) {
   return Boolean(
-    mainWindow
-    && !mainWindow.isDestroyed()
-    && event.sender === mainWindow.webContents
-    && event.senderFrame === event.sender.mainFrame
+    mainWindow &&
+    !mainWindow.isDestroyed() &&
+    event.sender === mainWindow.webContents &&
+    event.senderFrame === event.sender.mainFrame
   );
 }
 
@@ -238,7 +266,6 @@ ipcMain.handle('get-wifi-signal-strength', async event => {
   }
 
   const result = await readWindowsWifiInfo();
-
   return result.signalPercent;
 });
 
@@ -291,9 +318,7 @@ function initializeAutoUpdater() {
   autoUpdater.on('update-downloaded', async info => {
     if (quitting) return;
 
-    const version = info && info.version
-      ? info.version
-      : 'a new version';
+    const version = info?.version || 'a new version';
 
     if (!mainWindow || mainWindow.isDestroyed()) {
       autoUpdater.quitAndInstall();
@@ -320,7 +345,6 @@ function initializeAutoUpdater() {
     }
   });
 
-  // Check in the background after the game is already visible.
   setTimeout(async () => {
     if (quitting || !autoUpdater) return;
 
@@ -345,10 +369,6 @@ function initializeAutoUpdater() {
 // ==========================================
 // APPLICATION CONFIGURATION
 // ==========================================
-
-const ICON_PATH = app.isPackaged
-  ? path.join(__dirname, 'icon.ico')
-  : path.join(__dirname, 'icon.ico');
 
 function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
@@ -396,9 +416,9 @@ function getRunningServerHealth(serverPort) {
           const health = JSON.parse(body);
 
           resolve(
-            typeof health.buildId === 'string'
-              && typeof health.accountServiceConfigured === 'boolean'
-              && typeof health.accountServiceMode === 'string'
+            typeof health.buildId === 'string' &&
+              typeof health.accountServiceConfigured === 'boolean' &&
+              typeof health.accountServiceMode === 'string'
               ? health
               : null
           );
@@ -414,10 +434,13 @@ function getRunningServerHealth(serverPort) {
 }
 
 function isCurrentServer(health) {
-  return health
-    && health.buildId === serverBuildId
-    && health.accountServiceMode === getAccountServiceMode()
-    && health.accountServiceConfigured === (getAccountServiceMode() !== 'none');
+  return Boolean(
+    health &&
+    health.buildId === serverBuildId &&
+    health.accountServiceMode === getAccountServiceMode() &&
+    health.accountServiceConfigured ===
+    (getAccountServiceMode() !== 'none')
+  );
 }
 
 function findAvailablePort(preferredPort) {
@@ -520,9 +543,9 @@ function startServer() {
 // ==========================================
 
 function isWorkspaceDirectory(candidatePath) {
-  return typeof candidatePath === 'string'
-    && fs.existsSync(path.join(candidatePath, 'server.js'))
-    && fs.existsSync(path.join(candidatePath, 'index.html'));
+  return typeof candidatePath === 'string' &&
+    fs.existsSync(path.join(candidatePath, 'server.js')) &&
+    fs.existsSync(path.join(candidatePath, 'index.html'));
 }
 
 async function configureWorkspaceLiveReload() {
@@ -604,7 +627,10 @@ function scheduleWorkspaceReload(filename) {
   workspaceReloadTimer = setTimeout(() => {
     const normalizedName = changedFile.toLowerCase();
 
-    if (normalizedName === 'main.js' || normalizedName === 'preload.js') {
+    if (
+      normalizedName === 'main.js' ||
+      normalizedName === 'preload.js'
+    ) {
       dialog.showMessageBox(mainWindow, {
         type: 'info',
         title: 'Rebuild required',
@@ -642,9 +668,9 @@ function watchWorkspace() {
   try {
     workspaceWatcher = fs.watch(
       workspacePath,
-      { persistent: false },
+      { recursive: true, persistent: false },
       (_eventType, filename) => {
-        scheduleWorkspaceReload(filename);
+        if (filename) scheduleWorkspaceReload(filename);
       }
     );
   } catch (error) {
@@ -682,11 +708,14 @@ async function restartWorkspaceServer() {
     if (serverProcess) {
       const oldServer = serverProcess;
 
-      const stopped = new Promise(resolve => oldServer.once('exit', resolve));
-
-      if (oldServer.exitCode === null && oldServer.signalCode === null) {
-        oldServer.kill();
-      }
+      const stopped = new Promise(resolve => {
+        if (oldServer.exitCode !== null || oldServer.signalCode !== null) {
+          resolve();
+        } else {
+          oldServer.once('exit', resolve);
+          oldServer.kill();
+        }
+      });
 
       await stopped;
     }
@@ -735,6 +764,8 @@ async function createWindow() {
 
   await configureWorkspaceLiveReload();
 
+  if (quitting) return;
+
   if (!serverBuildId) {
     serverBuildId = getServerBuildId();
   }
@@ -747,7 +778,6 @@ async function createWindow() {
   } else {
     port = await findAvailablePort(port);
     serverUrl = `http://${HOST}:${port}`;
-
     startServer();
   }
 
@@ -767,12 +797,17 @@ async function createWindow() {
       contextIsolation: true
     }
   });
-
-  // Lock Electron game zoom to 100%
-  mainWindow.webContents.setVisualZoomLevelLimits(0, 0);
+  // Match the actual window's taskbar identity to the application.
+  if (process.platform === 'win32') {
+    mainWindow.setAppDetails({
+      appId: 'com.lemonisalv2.snipercontamination',
+      appIconPath: ICON_PATH
+    });
+  }
+  // Keep game zoom at 100%.
+  // Do not use setVisualZoomLevelLimits(0, 0).
   mainWindow.webContents.setZoomFactor(1);
 
-  // Prevent the native top title bar from changing casing
   mainWindow.on('page-title-updated', event => {
     event.preventDefault();
   });
@@ -796,7 +831,11 @@ async function createWindow() {
 
   watchWorkspace();
 
-  // The game is already open before the updater starts checking.
+  // Handle another launch that happened during startup.
+  if (secondInstanceRequested) {
+    focusMainWindow();
+  }
+
   initializeAutoUpdater();
 }
 
@@ -808,18 +847,20 @@ ipcMain.on('quit-app', () => {
   app.quit();
 });
 
-app.whenReady()
-  .then(createWindow)
-  .catch(error => {
-    console.error('Failed to launch Sniper Contamination:', error);
+if (gotSingleInstanceLock) {
+  app.whenReady()
+    .then(createWindow)
+    .catch(error => {
+      console.error('Failed to launch Sniper Contamination:', error);
 
-    dialog.showErrorBox(
-      'Sniper Contamination could not start',
-      `${error.message || 'The game server did not start.'}\n\nCheck the app account configuration and try again.`
-    );
+      dialog.showErrorBox(
+        'Sniper Contamination could not start',
+        `${error.message || 'The game server did not start.'}\n\nCheck the app account configuration and try again.`
+      );
 
-    app.quit();
-  });
+      app.quit();
+    });
+}
 
 app.on('before-quit', () => {
   quitting = true;

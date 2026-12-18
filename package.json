@@ -15,11 +15,10 @@
   },
   "build": {
     "appId": "com.lemonisalv2.snipercontamination",
-    "artifactName": "Sniper Contamination V2 Portable.${ext}",
     "productName": "Sniper Contamination V2",
     "compression": "store",
     "directories": {
-      "output": "C:/SniperBuildNew"
+      "output": "C:/SniperBuildFinal"
     },
     "publish": {
       "provider": "github",
@@ -48,10 +47,17 @@
       "node_modules/**"
     ],
     "win": {
-      "target": "portable",
+      "target": [
+        "portable",
+        "nsis"
+      ],
       "icon": "icon.ico"
     },
+    "portable": {
+      "artifactName": "Sniper Contamination V2 Portable.${ext}"
+    },
     "nsis": {
+      "artifactName": "Sniper Contamination V2 Setup.${ext}",
       "oneClick": false,
       "installerHeader": "sniper-installer-header.bmp",
       "installerSidebar": "sniper-contamination-sidebar-v2.bmp",
