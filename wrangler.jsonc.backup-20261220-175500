@@ -1,0 +1,20 @@
+﻿{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "sniper-contamination-server",
+  "main": "cloudflare-server/src/index.js",
+  "compatibility_date": "2026-11-24",
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "GAME_SERVER",
+        "class_name": "GameServer"
+      }
+    ]
+  },
+  "exports": {
+    "GameServer": {
+      "type": "durable-object",
+      "storage": "sqlite"
+    }
+  }
+}
