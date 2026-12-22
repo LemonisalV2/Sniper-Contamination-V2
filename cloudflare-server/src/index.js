@@ -1,4 +1,4 @@
-var __defProp = Object.defineProperty;
+﻿var __defProp = Object.defineProperty;
 var __name = (target, value) => __defProp(target, "name", { value, configurable: true });
 
 // src/index.js
@@ -20,7 +20,185 @@ var DEEPL_SUPPORTED_LANGUAGES = [
   "KO", "LT", "LV", "NB", "NL", "PL", "PT-BR", "PT-PT",
   "RO", "RU", "SK", "SL", "SV", "TR", "UK", "ZH"
 ];
+const REGIONAL_LATENCY_KEYS = [
+  "australia",
+  "singapore",
+  "europe",
+  "north-america"
+];
 
+function sanitizeRegionalPings(pings) {
+  if (!pings || typeof pings !== "object" || Array.isArray(pings)) {
+    return {};
+  }
+
+  const sanitized = {};
+
+  for (const region of REGIONAL_LATENCY_KEYS) {
+    const latency = pings[region];
+
+    if (
+      typeof latency === "number" &&
+      Number.isFinite(latency) &&
+      latency >= 1 &&
+      latency <= 5000
+    ) {
+      sanitized[region] = Math.round(latency);
+    }
+  }
+
+  return sanitized;
+}
+function encodeHandoffBase64Url(bytes) {
+  let binary = "";
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte);
+  }
+  return btoa(binary)
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/g, "");
+}
+
+function decodeHandoffBase64Url(value) {
+  if (typeof value !== "string" || !/^[A-Za-z0-9_-]+$/.test(value)) {
+    throw new Error("Invalid base64url value");
+  }
+
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = normalized + "=".repeat((4 - normalized.length % 4) % 4);
+  const binary = atob(padded);
+
+  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+}
+
+async function signHandoffPayload(payload, secret) {
+  if (
+    !payload ||
+    typeof payload !== "object" ||
+    Array.isArray(payload) ||
+    typeof secret !== "string" ||
+    new TextEncoder().encode(secret).length < 32
+  ) {
+    throw new Error("Invalid handoff signing input");
+  }
+
+  const payloadBytes = new TextEncoder().encode(JSON.stringify(payload));
+  const encodedPayload = encodeHandoffBase64Url(payloadBytes);
+
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+
+  const signature = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    new TextEncoder().encode(encodedPayload)
+  );
+
+  return `${encodedPayload}.${encodeHandoffBase64Url(new Uint8Array(signature))}`;
+}
+
+async function verifyHandoffPayload(token, secret) {
+  try {
+    if (
+      typeof token !== "string" ||
+      token.length > 350000 ||
+      typeof secret !== "string" ||
+      new TextEncoder().encode(secret).length < 32
+    ) {
+      return null;
+    }
+
+    const parts = token.split(".");
+    if (
+      parts.length !== 2 ||
+      !parts[0] ||
+      !parts[1] ||
+      parts[0].length > 260000 ||
+      parts[1].length > 256
+    ) {
+      return null;
+    }
+
+    const payloadBytes = decodeHandoffBase64Url(parts[0]);
+    const signatureBytes = decodeHandoffBase64Url(parts[1]);
+    const payload = JSON.parse(new TextDecoder().decode(payloadBytes));
+
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      return null;
+    }
+
+    const key = await crypto.subtle.importKey(
+      "raw",
+      new TextEncoder().encode(secret),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["verify"]
+    );
+
+    const valid = await crypto.subtle.verify(
+      "HMAC",
+      key,
+      signatureBytes,
+      new TextEncoder().encode(parts[0])
+    );
+
+    return valid ? payload : null;
+  } catch {
+    return null;
+  }
+}
+const REGIONAL_LOCATION_HINTS = {
+  australia: "oc",
+  singapore: "apac-se",
+  europe: "weur",
+  "north-america": "enam"
+};
+
+function chooseBestMatchRegion(playerPings) {
+  if (!Array.isArray(playerPings) || playerPings.length === 0) {
+    return "australia";
+  }
+
+  let bestRegion = null;
+  let bestScore = null;
+
+  for (const region of REGIONAL_LATENCY_KEYS) {
+    const latencies = playerPings.map((pings) => pings?.[region]);
+
+    if (!latencies.every((ping) =>
+      typeof ping === "number" &&
+      Number.isFinite(ping) &&
+      ping >= 1 &&
+      ping <= 5000
+    )) {
+      continue;
+    }
+
+    const highest = Math.max(...latencies);
+    const lowest = Math.min(...latencies);
+    const average = latencies.reduce((sum, ping) => sum + ping, 0) / latencies.length;
+
+    const score = [highest, highest - lowest, average];
+
+    if (
+      !bestScore ||
+      score[0] < bestScore[0] ||
+      (score[0] === bestScore[0] && score[1] < bestScore[1]) ||
+      (score[0] === bestScore[0] && score[1] === bestScore[1] && score[2] < bestScore[2])
+    ) {
+      bestRegion = region;
+      bestScore = score;
+    }
+  }
+
+  return bestRegion || "australia";
+}
 function normalizeDeepLLanguage(language) {
   if (typeof language !== "string") return null;
 
@@ -341,6 +519,200 @@ var GameServer = class extends DurableObject {
       playerId: attachment.playerId
     };
   }
+  async handleAuthenticateHandoff(socket, message) {
+    const attachment = this.getAttachment(socket);
+
+    if (attachment.authAttempted) {
+      this.send(socket, {
+        type: "authenticated",
+        success: false,
+        reason: "duplicate_attempt"
+      });
+      return;
+    }
+
+    this.updateAttachment(socket, { authAttempted: true });
+
+    if (attachment.queueKey || attachment.roomCode) {
+      this.send(socket, {
+        type: "authenticated",
+        success: false,
+        reason: "socket_already_in_use"
+      });
+      return;
+    }
+
+    try {
+      const secret = this.env.MULTIPLAYER_TOKEN_SECRET;
+      const token = message.ticket;
+
+      if (
+        typeof secret !== "string" ||
+        new TextEncoder().encode(secret).length < 32 ||
+        typeof token !== "string" ||
+        token.length > 4096
+      ) {
+        throw new Error("Invalid handoff configuration or ticket.");
+      }
+
+      const payload = await verifyHandoffPayload(token, secret);
+      const now = Date.now();
+
+      if (
+        !payload ||
+        payload.purpose !== "room-handoff" ||
+        payload.iss !== "sniper-contamination" ||
+        typeof payload.nonce !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(payload.nonce) ||
+        typeof payload.playerId !== "string" ||
+        payload.playerId.length < 1 ||
+        payload.playerId.length > 128 ||
+        payload.playerId.startsWith("bot-") ||
+        typeof payload.code !== "string" ||
+        !/^[A-Z0-9]{5}$/.test(payload.code) ||
+        !["team", "battle"].includes(payload.mode) ||
+        !["australia", "singapore", "europe", "north-america"].includes(payload.region) ||
+        payload.targetName !== `match-${payload.mode}-${payload.code}` ||
+        !Number.isSafeInteger(payload.issuedAt) ||
+        !Number.isSafeInteger(payload.expiresAt) ||
+        payload.issuedAt > now + 10000 ||
+        payload.expiresAt <= now ||
+        payload.expiresAt > payload.issuedAt + 60000 ||
+        !(
+          payload.accountId === null ||
+          (typeof payload.accountId === "string" && /^[0-9]+$/.test(payload.accountId))
+        ) ||
+        !["owner", "admin", "player"].includes(payload.role) ||
+        (payload.accountId === null && payload.role !== "player") ||
+        (payload.accountId === "3" && payload.role !== "owner") ||
+        (payload.accountId !== null && payload.accountId !== "3" && payload.role === "owner") ||
+        !(
+          payload.username === null ||
+          (typeof payload.username === "string" && /^[A-Za-z0-9_]{3,20}$/.test(payload.username))
+        )
+      ) {
+        throw new Error("Invalid or expired handoff claims.");
+      }
+
+      if (payload.accountId !== null && payload.username === null) {
+        throw new Error("Missing account identity.");
+      }
+
+      if (
+        this.ctx.getWebSockets().some((candidate) =>
+          candidate !== socket &&
+          this.getAttachment(candidate).playerId === payload.playerId &&
+          this.getAttachment(candidate).roomCode === payload.code
+        )
+      ) {
+        throw new Error("Player already connected to destination.");
+      }
+
+      let committedState = null;
+      const result = await this.ctx.storage.transaction(async () => {
+        const used = await this.ctx.storage.get("usedHandoffTickets") || {};
+        const state = await this.ctx.storage.get("gameState") || createInitialState();
+
+        for (const [nonce, expiresAt] of Object.entries(used)) {
+          if (!Number.isSafeInteger(expiresAt) || expiresAt <= now) {
+            delete used[nonce];
+          }
+        }
+
+        if (Object.prototype.hasOwnProperty.call(used, payload.nonce)) {
+          return "ticket-replayed";
+        }
+
+        const room = state.rooms?.[payload.code];
+
+        if (
+          !room ||
+          room.matchmade !== true ||
+          room.code !== payload.code ||
+          room.mode !== payload.mode ||
+          room.region !== payload.region ||
+          room.startedAt !== null ||
+          !Array.isArray(room.playerIds) ||
+          !room.playerIds.includes(payload.playerId) ||
+          !room.players ||
+          !room.players[payload.playerId]
+        ) {
+          return "room-not-found";
+        }
+
+        const destinationPlayer = room.players[payload.playerId];
+
+        if (
+          destinationPlayer.connected !== false ||
+          (
+            room.mode === "battle" &&
+            room.battleRoster?.[payload.playerId]?.connected !== false
+          )
+        ) {
+          return "player-already-connected";
+        }
+
+        if (Object.keys(used).length >= 2000) {
+          return "ticket-capacity";
+        }
+
+        destinationPlayer.connected = true;
+
+        if (room.battleRoster?.[payload.playerId]) {
+          room.battleRoster[payload.playerId].connected = true;
+        }
+        used[payload.nonce] = payload.expiresAt;
+
+        await this.ctx.storage.put("gameState", state);
+        await this.ctx.storage.put("usedHandoffTickets", used);
+
+        committedState = state;
+        return "ok";
+      });
+
+      if (result !== "ok" || !committedState) {
+        throw new Error(result);
+      }
+
+      this.data = committedState;
+
+      const language = normalizeDeepLLanguage(payload.preferredLanguage);
+
+      this.updateAttachment(socket, {
+        playerId: payload.playerId,
+        queueKey: null,
+        queueStartedAt: null,
+        roomCode: payload.code,
+        authenticated: payload.accountId !== null,
+        accountId: payload.accountId,
+        username: payload.username,
+        role: payload.role,
+        preferredLanguage: language || null,
+        handoffAuthenticated: true
+      });
+
+      this.send(socket, {
+        type: "authenticated",
+        success: true,
+        username: payload.username,
+        role: payload.role,
+        handoff: true,
+        roomCode: payload.code,
+        playerId: payload.playerId
+      });
+    } catch (error) {
+      console.warn(
+        "Multiplayer handoff authentication rejected.",
+        error instanceof Error ? error.message : "UnknownError"
+      );
+
+      this.send(socket, {
+        type: "authenticated",
+        success: false,
+        reason: "handoff_rejected"
+      });
+    }
+  }
   async handleAuthenticate(socket, message) {
     try {
       const attachment = this.getAttachment(socket);
@@ -543,7 +915,7 @@ var GameServer = class extends DurableObject {
         if (role === "player") {
           reply("Admin access required.");
         } else {
-          reply("ADMIN: /status | /players | /room | /snipers | /announce message. TEAM/BATTLE: /god on|off | /freeze on|off | /speed 0.5–2 | /aimassist on|off | /refill | /clear | /reset | /kill. BATTLE: /heal [player] | /resetround | /endmatch | /spectate [player|off] | /setscore <teamA|teamB> <0–5>");
+          reply("ADMIN: /status | /players | /room | /snipers | /announce message. TEAM/BATTLE: /god on|off | /freeze on|off | /speed 0.5â€“2 | /aimassist on|off | /refill | /clear | /reset | /kill. BATTLE: /heal [player] | /resetround | /endmatch | /spectate [player|off] | /setscore <teamA|teamB> <0â€“5>");
         }
         return;
       }
@@ -607,11 +979,11 @@ var GameServer = class extends DurableObject {
         if (normalizedCommand === "/speed") {
           const speed = Number(args[0]);
           if (args.length !== 1 || !Number.isFinite(speed) || speed < 0.5 || speed > 2) {
-            reply("Usage: /speed 0.5–2");
+            reply("Usage: /speed 0.5â€“2");
           } else {
             const value = Math.round(speed * 10) / 10;
             sendSetting("speed", value);
-            reply(`Movement speed set to ${value.toFixed(1)}×.`);
+            reply(`Movement speed set to ${value.toFixed(1)}Ã—.`);
           }
           return;
         }
@@ -823,7 +1195,7 @@ var GameServer = class extends DurableObject {
           const score = Number(args[1]);
           const teamId = teamToken === "teama" ? 0 : teamToken === "teamb" ? 1 : -1;
           if (args.length !== 2 || teamId < 0 || !Number.isInteger(score) || score < 0 || score > BATTLE_MAX_ROUND_WINS) {
-            reply("Usage: /setscore <teamA|teamB> <0–5>");
+            reply("Usage: /setscore <teamA|teamB> <0â€“5>");
             return;
           }
           room.teamScores[teamId] = score;
@@ -857,7 +1229,7 @@ var GameServer = class extends DurableObject {
           }).filter(Boolean);
           reply(`PLAYERS (${names.length}/${room.playerIds.length}): ${names.join(", ")}`);
         } else if (normalizedCommand === "/room") {
-          reply(`ROOM: ${room.mode.toUpperCase()} MODE · ${room.playerIds.length} PLAYER(S)`);
+          reply(`ROOM: ${room.mode.toUpperCase()} MODE Â· ${room.playerIds.length} PLAYER(S)`);
         } else if (normalizedCommand === "/snipers") {
           const counts = room.teamSniperCounts || {};
           const total = TEAM_SNIPER_TYPES.reduce((sum, type) => sum + (counts[type] || 0), 0);
@@ -865,10 +1237,10 @@ var GameServer = class extends DurableObject {
             .filter((type) => counts[type] > 0)
             .map((type) => `${type}: ${counts[type]}`)
             .join(", ");
-          reply(`TEAM SNIPERS: ${total}${summary ? ` · ${summary}` : ""}`);
+          reply(`TEAM SNIPERS: ${total}${summary ? ` Â· ${summary}` : ""}`);
         } else {
           const connectedCount = room.playerIds.filter((id) => this.getSocket(id)).length;
-          reply(`STATUS: ${room.mode.toUpperCase()} MODE · ${connectedCount}/${room.playerIds.length} PLAYER(S) CONNECTED · YOUR ROLE: ${role.toUpperCase()}`);
+          reply(`STATUS: ${room.mode.toUpperCase()} MODE Â· ${connectedCount}/${room.playerIds.length} PLAYER(S) CONNECTED Â· YOUR ROLE: ${role.toUpperCase()}`);
         }
         return;
       }
@@ -1487,8 +1859,261 @@ var GameServer = class extends DurableObject {
       players: battlePlayersIn(room)
     });
   }
+  async handleRoomTransfer(request) {
+    const fail = (status, error) =>
+      Response.json({ success: false, error }, { status });
+
+    if (request.method !== "POST") {
+      return fail(405, "method-not-allowed");
+    }
+
+    const region = request.headers.get("x-sc-transfer-region");
+    const mode = request.headers.get("x-sc-transfer-mode");
+    const code = request.headers.get("x-sc-transfer-code");
+    const targetName = request.headers.get("x-sc-target-name");
+
+    const allowedRegions = [
+      "australia", "singapore", "europe", "north-america"
+    ];
+
+    if (
+      !allowedRegions.includes(region) ||
+      !["team", "battle"].includes(mode) ||
+      !/^[A-Z0-9]{5}$/.test(code || "") ||
+      targetName !== `match-${mode}-${code}`
+    ) {
+      return fail(400, "invalid-transfer-route");
+    }
+
+    const contentLength = Number(request.headers.get("content-length") || 0);
+    if (contentLength > 350000) {
+      return fail(413, "transfer-too-large");
+    }
+
+    let body;
+    try {
+      const raw = await request.text();
+      if (raw.length > 350000) {
+        return fail(413, "transfer-too-large");
+      }
+      body = JSON.parse(raw);
+    } catch {
+      return fail(400, "invalid-transfer-body");
+    }
+
+    if (!body || typeof body.token !== "string") {
+      return fail(400, "missing-transfer-token");
+    }
+
+    const payload = await verifyHandoffPayload(
+      body.token,
+      this.env.MULTIPLAYER_TOKEN_SECRET
+    );
+
+    if (!payload || payload.purpose !== "room-transfer") {
+      return fail(401, "invalid-transfer-signature");
+    }
+
+    const now = Date.now();
+
+    if (
+      typeof payload.transferId !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(payload.transferId) ||
+      !Number.isSafeInteger(payload.issuedAt) ||
+      !Number.isSafeInteger(payload.expiresAt) ||
+      payload.issuedAt > now + 10000 ||
+      payload.expiresAt <= now ||
+      payload.expiresAt > payload.issuedAt + 60000
+    ) {
+      return fail(401, "expired-or-invalid-transfer");
+    }
+
+    if (
+      payload.region !== region ||
+      payload.mode !== mode ||
+      payload.code !== code ||
+      payload.targetName !== targetName
+    ) {
+      return fail(400, "transfer-destination-mismatch");
+    }
+
+    const room = payload.room;
+
+    if (
+      !room ||
+      typeof room !== "object" ||
+      Array.isArray(room) ||
+      room.code !== code ||
+      room.mode !== mode ||
+      room.region !== region ||
+      room.matchmade !== true ||
+      room.startedAt !== null ||
+      room.countdownEndsAt !== null ||
+      !Number.isInteger(room.requiredPlayers) ||
+      !Array.isArray(room.playerIds) ||
+      !Array.isArray(room.botIds) ||
+      !Array.isArray(room.loadedPlayers) ||
+      !room.players ||
+      typeof room.players !== "object" ||
+      Array.isArray(room.players)
+    ) {
+      return fail(400, "invalid-room-state");
+    }
+
+    const validSize = mode === "team"
+      ? room.requiredPlayers >= 2 && room.requiredPlayers <= 5
+      : room.requiredPlayers >= 2 &&
+      room.requiredPlayers <= MAX_PLAYERS &&
+      room.requiredPlayers % 2 === 0;
+
+    const allIds = [...room.playerIds, ...room.botIds];
+    const playerKeys = Object.keys(room.players);
+
+    if (
+      !validSize ||
+      room.playerIds.length < 1 ||
+      allIds.length !== room.requiredPlayers ||
+      new Set(allIds).size !== allIds.length ||
+      !room.playerIds.every(id => typeof id === "string" && id.length > 0) ||
+      !room.botIds.every(id => typeof id === "string" && id.startsWith("bot-")) ||
+      !room.playerIds.includes(room.hostId) ||
+      playerKeys.length !== allIds.length ||
+      !allIds.every(id => Object.hasOwn(room.players, id)) ||
+      !room.botIds.every(id => room.loadedPlayers.includes(id))
+    ) {
+      return fail(400, "invalid-room-members");
+    }
+
+    if (mode === "battle") {
+      if (
+        !room.battleRoster ||
+        typeof room.battleRoster !== "object" ||
+        !allIds.every(id => Object.hasOwn(room.battleRoster, id))
+      ) {
+        return fail(400, "invalid-battle-roster");
+      }
+    }
+    // Restore shared player references after JSON room transfer.
+    if (mode === "battle") {
+      for (const playerId of allIds) {
+        room.battleRoster[playerId] = room.players[playerId];
+      }
+    }
+    let committedState = null;
+
+    try {
+      const result = await this.ctx.storage.transaction(async () => {
+        const used = await this.ctx.storage.get("usedRoomTransfers") || {};
+        const state = await this.ctx.storage.get("gameState") || createInitialState();
+
+        // Remove expired replay-protection entries.
+        for (const [id, expiry] of Object.entries(used)) {
+          if (typeof expiry !== "number" || expiry <= now) {
+            delete used[id];
+          }
+        }
+
+        if (Object.hasOwn(used, payload.transferId)) {
+          return "replayed";
+        }
+
+        if (state.rooms?.[code]) {
+          return "room-exists";
+        }
+
+        if (Object.keys(used).length >= 500) {
+          return "transfer-capacity";
+        }
+
+        state.rooms ??= {};
+        state.queues ??= {};
+        state.admins ??= {};
+
+        // Human players must claim their destination connection individually.
+        for (const playerId of room.playerIds) {
+          room.players[playerId].connected = false;
+
+          if (room.battleRoster?.[playerId]) {
+            room.battleRoster[playerId].connected = false;
+          }
+        }
+
+        state.rooms[code] = room;
+        used[payload.transferId] = payload.expiresAt;
+
+        await this.ctx.storage.put("gameState", state);
+        await this.ctx.storage.put("usedRoomTransfers", used);
+
+        committedState = state;
+        return "stored";
+      });
+
+      if (result === "replayed") {
+        return fail(409, "transfer-already-used");
+      }
+      if (result === "room-exists") {
+        return fail(409, "room-already-exists");
+      }
+      if (result === "transfer-capacity") {
+        return fail(503, "transfer-capacity-reached");
+      }
+
+      this.data = committedState;
+
+      try {
+        await this.scheduleNextAlarm();
+      } catch (error) {
+        console.warn(
+          "Room transfer alarm scheduling failed.",
+          error instanceof Error ? error.message : "UnknownError"
+        );
+      }
+
+      return Response.json({
+        success: true,
+        code,
+        region
+      });
+    } catch {
+      return fail(500, "transfer-storage-failed");
+    }
+  }
   async fetch(request) {
     await this.ready;
+
+    const url = new URL(request.url);
+
+    // Regional latency probe
+    if (url.pathname === "/__region_probe" && request.method === "GET") {
+      const region = url.searchParams.get("region");
+
+      const allowedRegions = [
+        "australia",
+        "singapore",
+        "europe",
+        "north-america"
+      ];
+
+      if (!allowedRegions.includes(region)) {
+        return new Response("Invalid region", { status: 400 });
+      }
+
+      return Response.json({
+        status: "ok",
+        region,
+        serverTime: Date.now()
+      }, {
+        headers: {
+          "Cache-Control": "no-store",
+          "Access-Control-Allow-Origin": "*"
+        }
+      });
+    }
+
+    if (url.pathname === "/__internal/room-transfer") {
+      return this.handleRoomTransfer(request);
+    }
+
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
       return new Response("WebSocket connection required", {
         status: 426
@@ -1527,6 +2152,9 @@ var GameServer = class extends DurableObject {
     }
     if (!data || typeof data.type !== "string") return;
     switch (data.type) {
+      case "authenticate-handoff":
+        await this.handleAuthenticateHandoff(socket, data);
+        break;
       case "authenticate":
         await this.handleAuthenticate(socket, data);
         break;
@@ -1642,11 +2270,16 @@ var GameServer = class extends DurableObject {
         this.data.queues[queueKey] = [];
       }
       const queue = this.data.queues[queueKey];
+
+      const regionalPings = sanitizeRegionalPings(message.regionalPings);
+
       queue.push(playerId);
+
       this.updateAttachment(socket, {
         queueKey,
         roomCode: null,
-        queueStartedAt: Date.now()
+        queueStartedAt: Date.now(),
+        regionalPings
       });
       while (queue.length >= requiredPlayers) {
         const players = queue.splice(0, requiredPlayers);
@@ -1659,7 +2292,7 @@ var GameServer = class extends DurableObject {
             });
           }
         }
-        this.createMatch(players, mode, requiredPlayers);
+        await this.createMatch(players, mode, requiredPlayers);
       }
       if (queue.length === 0) {
         delete this.data.queues[queueKey];
@@ -2141,9 +2774,16 @@ var GameServer = class extends DurableObject {
     }
     await this.scheduleNextAlarm();
   }
-  createMatch(playerIds, mode, requiredPlayers, botCount = 0) {
+  async createMatch(playerIds, mode, requiredPlayers, botCount = 0) {
     const code = createRoomCode(this.data.rooms);
     const hostId = playerIds[0];
+    const playerPings = playerIds.map((playerId) => {
+      const playerSocket = this.getSocket(playerId);
+      return playerSocket
+        ? this.getAttachment(playerSocket).regionalPings
+        : null;
+    });
+    const selectedRegion = chooseBestMatchRegion(playerPings);
     const botIds = Array.from(
       { length: Math.max(0, Math.min(botCount, requiredPlayers - playerIds.length, MAX_PLAYERS)) },
       () => `bot-${crypto.randomUUID()}`
@@ -2160,6 +2800,7 @@ var GameServer = class extends DurableObject {
       lastTick: Date.now(),
       mode,
       requiredPlayers,
+      region: selectedRegion,
       matchmade: true,
       loadedPlayers: [...botIds],
       countdownEndsAt: null,
@@ -2217,19 +2858,203 @@ var GameServer = class extends DurableObject {
       }
     }
     this.data.rooms[code] = room;
-    const players = Object.values(room.players);
-    for (const playerId of playerIds) {
-      this.sendToPlayer(playerId, {
-        type: "match-found",
-        code,
+
+    // Prepare every handoff ticket before transferring or notifying players.
+    const transferNow = Date.now();
+    const transferExpiresAt = transferNow + 60000;
+    const targetName = `match-${mode}-${code}`;
+    let destinationConfirmed = false;
+
+    try {
+      const handoffMessages = [];
+
+      for (const playerId of playerIds) {
+        const playerSocket = this.getSocket(playerId);
+
+        if (!playerSocket || playerSocket.readyState !== WebSocket.OPEN) {
+          throw new Error(`Player ${playerId} has no open source connection.`);
+        }
+
+        const attachment = this.getAttachment(playerSocket);
+        const accountId = attachment.authenticated
+          ? String(attachment.accountId)
+          : null;
+        const username = accountId !== null
+          ? attachment.username
+          : null;
+        const role = accountId !== null
+          ? attachment.role
+          : "player";
+
+        const ticketNow = Date.now();
+
+        const handoffTicket = await signHandoffPayload({
+          purpose: "room-handoff",
+          iss: "sniper-contamination",
+          nonce: crypto.randomUUID(),
+          issuedAt: ticketNow,
+          expiresAt: ticketNow + 60000,
+          playerId,
+          code,
+          mode,
+          region: selectedRegion,
+          targetName,
+          accountId,
+          username,
+          role,
+          preferredLanguage: attachment.preferredLanguage || null
+        }, this.env.MULTIPLAYER_TOKEN_SECRET);
+
+        handoffMessages.push({
+          playerId,
+          playerSocket,
+          handoffTicket
+        });
+      }
+
+      // Transfer the complete room only after all tickets have been prepared.
+      const transferToken = await signHandoffPayload({
+        purpose: "room-transfer",
+        transferId: crypto.randomUUID(),
+        issuedAt: transferNow,
+        expiresAt: transferExpiresAt,
+        region: selectedRegion,
         mode,
-        requiredPlayers,
-        playerId,
-        hostId,
-        players,
-        botCount: botIds.length
+        code,
+        targetName,
+        room
+      }, this.env.MULTIPLAYER_TOKEN_SECRET);
+
+
+      const destinationId = this.env.GAME_SERVER.idFromName(targetName);
+
+      const destinationStub = this.env.GAME_SERVER.get(destinationId, {
+        locationHint: REGIONAL_LOCATION_HINTS[selectedRegion]
       });
+
+      const transferResponse = await destinationStub.fetch(
+        new Request("https://internal/__internal/room-transfer", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-sc-transfer-region": selectedRegion,
+            "x-sc-transfer-mode": mode,
+            "x-sc-transfer-code": code,
+            "x-sc-target-name": targetName
+          },
+          body: JSON.stringify({ token: transferToken })
+        })
+      );
+
+
+      if (!transferResponse.ok) {
+        throw new Error(`Room transfer failed: HTTP ${transferResponse.status}`);
+      }
+
+      const transferResult = await transferResponse.json();
+
+      if (
+        transferResult.success !== true ||
+        transferResult.code !== code ||
+        transferResult.region !== selectedRegion
+      ) {
+        throw new Error("Destination did not confirm the room transfer.");
+      }
+
+      destinationConfirmed = true;
+
+      // Destination confirmed. Mark source sockets before notifying clients.
+      for (const entry of handoffMessages) {
+        this.updateAttachment(entry.playerSocket, {
+          handoffPending: true
+        });
+      }
+
+      for (const entry of handoffMessages) {
+        try {
+          this.send(entry.playerSocket, {
+            type: "match-found",
+            code,
+            mode,
+            requiredPlayers,
+            region: selectedRegion,
+            playerId: entry.playerId,
+            hostId,
+            players: Object.values(room.players),
+            botCount: botIds.length,
+            handoffRequired: true,
+            handoffTicket: entry.handoffTicket,
+            serverPath: `/multiplayer-match/${selectedRegion}/${mode}/${code}`
+          });
+        } catch (notificationError) {
+          console.warn(
+            `Could not notify player ${entry.playerId} about the confirmed match.`,
+            notificationError instanceof Error
+              ? notificationError.message
+              : "UnknownError"
+          );
+        }
+      }
+
+      // The destination now owns the match. Remove the coordinator copy.
+      delete this.data.rooms[code];
+      await this.save();
+
+    } catch (error) {
+      console.warn(
+        "Regional room transfer failed.",
+        error instanceof Error ? error.message : "UnknownError"
+      );
+
+      if (destinationConfirmed) {
+        // Never cancel a room after the destination has committed it.
+        for (const playerId of playerIds) {
+          const playerSocket = this.getSocket(playerId);
+
+          if (playerSocket) {
+            this.updateAttachment(playerSocket, {
+              handoffPending: true
+            });
+          }
+        }
+
+        delete this.data.rooms[code];
+
+        try {
+          await this.save();
+        } catch (saveError) {
+          console.warn(
+            "Could not save coordinator cleanup after confirmed handoff.",
+            saveError instanceof Error
+              ? saveError.message
+              : "UnknownError"
+          );
+        }
+
+        return;
+      }
+
+      // The destination did not confirm; safely cancel the source-side match.
+      for (const playerId of playerIds) {
+        const playerSocket = this.getSocket(playerId);
+
+        if (playerSocket) {
+          this.updateAttachment(playerSocket, {
+            roomCode: null,
+            handoffPending: false
+          });
+
+          this.send(playerSocket, { type: "match-cancelled" });
+        }
+      }
+
+      delete this.data.rooms[code];
+      await this.save();
+      return;
     }
+
+
+
   }
   async leaveRoom(socket) {
     const attachment = this.getAttachment(socket);
@@ -2302,11 +3127,13 @@ var GameServer = class extends DurableObject {
   }
   async webSocketClose(socket) {
     await this.ready;
+    if (this.getAttachment(socket).handoffPending === true) return;
     await this.leaveQueue(socket);
     await this.leaveRoom(socket);
   }
   async webSocketError(socket) {
     await this.ready;
+    if (this.getAttachment(socket).handoffPending === true) return;
     await this.leaveQueue(socket);
     await this.leaveRoom(socket);
   }
@@ -2314,6 +3141,104 @@ var GameServer = class extends DurableObject {
 var index_default = {
   async fetch(request, env) {
     const url = new URL(request.url);
+    // Regional latency probe endpoints
+    const regionProbeMatch = url.pathname.match(
+      /^\/region-probe\/(australia|singapore|europe|north-america)$/
+    );
+
+    if (regionProbeMatch && request.method === "GET") {
+      const region = regionProbeMatch[1];
+
+      const regionHints = {
+        australia: "oc",
+        singapore: "apac-se",
+        europe: "weur",
+        "north-america": "enam"
+      };
+
+      const id = env.GAME_SERVER.idFromName(
+        `sniper-contamination-region-probe-v1-${region}`
+      );
+
+      const stub = env.GAME_SERVER.get(id, {
+        locationHint: regionHints[region]
+      });
+
+      const probeUrl = new URL(request.url);
+      probeUrl.pathname = "/__region_probe";
+      probeUrl.search = "";
+      probeUrl.searchParams.set("region", region);
+
+      return stub.fetch(new Request(probeUrl.toString(), {
+        method: "GET"
+      }));
+    }
+    const transferMatch = url.pathname.match(
+      /^\/__internal\/room-transfer\/(australia|singapore|europe|north-america)\/(team|battle)\/([A-Z0-9]{5})$/
+    );
+
+    if (transferMatch && request.method === "POST") {
+      const region = transferMatch[1];
+      const mode = transferMatch[2];
+      const code = transferMatch[3];
+      const targetName = `match-${mode}-${code}`;
+
+      const stubId = env.GAME_SERVER.idFromName(targetName);
+      const stub = env.GAME_SERVER.get(stubId, {
+        locationHint: REGIONAL_LOCATION_HINTS[region]
+      });
+
+      const contentLength = Number(request.headers.get("content-length") || 0);
+      if (contentLength > 350000) {
+        return Response.json(
+          { success: false, error: "transfer-too-large" },
+          { status: 413 }
+        );
+      }
+
+      const body = await request.arrayBuffer();
+      if (body.byteLength > 350000) {
+        return Response.json(
+          { success: false, error: "transfer-too-large" },
+          { status: 413 }
+        );
+      }
+
+      const headers = new Headers(request.headers);
+      headers.delete("content-length");
+      headers.set("x-sc-transfer-region", region);
+      headers.set("x-sc-transfer-mode", mode);
+      headers.set("x-sc-transfer-code", code);
+      headers.set("x-sc-target-name", targetName);
+
+      const transferUrl = new URL(request.url);
+      transferUrl.pathname = "/__internal/room-transfer";
+
+      const forwarded = new Request(transferUrl.toString(), {
+        method: "POST",
+        headers,
+        body
+      });
+
+      return stub.fetch(forwarded);
+    }
+    const matchRoute = url.pathname.match(
+      /^\/multiplayer-match\/(australia|singapore|europe|north-america)\/(team|battle)\/([A-Z0-9]{5})$/
+    );
+
+    if (matchRoute && request.method === "GET") {
+      const region = matchRoute[1];
+      const mode = matchRoute[2];
+      const code = matchRoute[3];
+      const targetName = `match-${mode}-${code}`;
+
+      const id = env.GAME_SERVER.idFromName(targetName);
+      const stub = env.GAME_SERVER.get(id, {
+        locationHint: REGIONAL_LOCATION_HINTS[region]
+      });
+
+      return stub.fetch(request);
+    }
     if (url.pathname === "/health") {
       return Response.json({
         status: "online",
