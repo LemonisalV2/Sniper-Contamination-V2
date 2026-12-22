@@ -7,3 +7,6 @@ win-unpacked/
 # Local development secrets
 .dev.vars
 .dev.vars.*
+
+# Cloudflare Wrangler local state
+.wrangler/
