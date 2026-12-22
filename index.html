@@ -11348,13 +11348,16 @@
                 }
                 sendOnlineMessage({ type: 'ping', requestId, clientTime });
             }
-            const MULTIPLAYER_WORKER_HTTP = (
-                window.location.hostname === '127.0.0.1' ||
-                window.location.hostname === 'localhost'
-            )
+            const isLocalDevelopment =
+                !window.electronAPI &&
+                (
+                    window.location.hostname === '127.0.0.1' ||
+                    window.location.hostname === 'localhost'
+                );
+
+            const MULTIPLAYER_WORKER_HTTP = isLocalDevelopment
                 ? 'http://127.0.0.1:8787'
                 : 'https://sniper-contamination-server.lemonisalgd-86.workers.dev';
-
             const MULTIPLAYER_WORKER_WS = MULTIPLAYER_WORKER_HTTP
                 .replace(/^http:/, 'ws:')
                 .replace(/^https:/, 'wss:');
