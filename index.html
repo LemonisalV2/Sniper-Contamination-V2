@@ -6083,6 +6083,86 @@
                 hi: { status: "पिंग: {ping} मि.से. · सर्वर: {location}" },
                 nl: { status: "Ping: {ping} ms · Server: {location}" }
             };
+            const ONLINE_REGION_NAMES = {
+                en: {
+                    australia: 'Australia 🇦🇺',
+                    singapore: 'Singapore 🇸🇬',
+                    europe: 'Europe 🇪🇺',
+                    'north-america': 'North America 🌎'
+                },
+                zh: {
+                    australia: '澳大利亚 🇦🇺',
+                    singapore: '新加坡 🇸🇬',
+                    europe: '欧洲 🇪🇺',
+                    'north-america': '北美洲 🌎'
+                },
+                es: {
+                    australia: 'Australia 🇦🇺',
+                    singapore: 'Singapur 🇸🇬',
+                    europe: 'Europa 🇪🇺',
+                    'north-america': 'Norteamérica 🌎'
+                },
+                it: {
+                    australia: 'Australia 🇦🇺',
+                    singapore: 'Singapore 🇸🇬',
+                    europe: 'Europa 🇪🇺',
+                    'north-america': 'Nord America 🌎'
+                },
+                fr: {
+                    australia: 'Australie 🇦🇺',
+                    singapore: 'Singapour 🇸🇬',
+                    europe: 'Europe 🇪🇺',
+                    'north-america': 'Amérique du Nord 🌎'
+                },
+                ru: {
+                    australia: 'Австралия 🇦🇺',
+                    singapore: 'Сингапур 🇸🇬',
+                    europe: 'Европа 🇪🇺',
+                    'north-america': 'Северная Америка 🌎'
+                },
+                ja: {
+                    australia: 'オーストラリア 🇦🇺',
+                    singapore: 'シンガポール 🇸🇬',
+                    europe: 'ヨーロッパ 🇪🇺',
+                    'north-america': '北米 🌎'
+                },
+                de: {
+                    australia: 'Australien 🇦🇺',
+                    singapore: 'Singapur 🇸🇬',
+                    europe: 'Europa 🇪🇺',
+                    'north-america': 'Nordamerika 🌎'
+                },
+                pt: {
+                    australia: 'Austrália 🇦🇺',
+                    singapore: 'Singapura 🇸🇬',
+                    europe: 'Europa 🇪🇺',
+                    'north-america': 'América do Norte 🌎'
+                },
+                ko: {
+                    australia: '호주 🇦🇺',
+                    singapore: '싱가포르 🇸🇬',
+                    europe: '유럽 🇪🇺',
+                    'north-america': '북아메리카 🌎'
+                },
+                ar: {
+                    australia: 'أستراليا 🇦🇺',
+                    singapore: 'سنغافورة 🇸🇬',
+                    europe: 'أوروبا 🇪🇺',
+                    'north-america': 'أمريكا الشمالية 🌎'
+                },
+                hi: {
+                    australia: 'ऑस्ट्रेलिया 🇦🇺',
+                    singapore: 'सिंगापुर 🇸🇬',
+                    europe: 'यूरोप 🇪🇺',
+                    'north-america': 'उत्तरी अमेरिका 🌎'
+                },
+                nl: {
+                    australia: 'Australië 🇦🇺',
+                    singapore: 'Singapore 🇸🇬',
+                    europe: 'Europa 🇪🇺',
+                    'north-america': 'Noord-Amerika 🌎'
+                }
+            };
             const GAMEPLAY_SETTINGS_TRANSLATIONS = {
                 en: { gameplaySettings: "Gameplay", crosshairStyle: "Crosshair Style", crosshairColor: "Crosshair Color", crosshairSize: "Crosshair Size", toggleSprint: "Toggle Sprint", showBatteryInGame: "Show Battery In-Game", crosshairCross: "Cross", crosshairDot: "Dot", crosshairCircle: "Circle", colorGreen: "Green", colorWhite: "White", colorCyan: "Cyan", colorYellow: "Yellow", enabled: "On", disabled: "Off" },
                 zh: { gameplaySettings: "游戏设置", crosshairStyle: "准星样式", crosshairColor: "准星颜色", crosshairSize: "准星大小", toggleSprint: "切换冲刺", showBatteryInGame: "在游戏中显示电量", crosshairCross: "十字", crosshairDot: "点", crosshairCircle: "圆圈", colorGreen: "绿色", colorWhite: "白色", colorCyan: "青色", colorYellow: "黄色", enabled: "开", disabled: "关" },
@@ -8295,6 +8375,7 @@
             let onlineClockOffset = NaN;
             let onlinePing = NaN;
             let onlineServerLocation = '—';
+            let onlineServerRegion = '';
             let onlinePingInterval = null;
             let onlinePingRequestId = 0;
             const onlinePingRequests = new Map();
@@ -11327,7 +11408,11 @@
                     : '—';
                 networkStatus.textContent = translations.status
                     .replace('{ping}', ping)
-                    .replace('{location}', onlineServerLocation);
+                    .replace('{location}', onlineServerRegion
+                        ? (ONLINE_REGION_NAMES[language]?.[onlineServerRegion]
+                            || ONLINE_REGION_NAMES.en[onlineServerRegion])
+                        : onlineServerLocation
+                    );
                 const color = !Number.isFinite(onlinePing)
                     ? '#c8f1ff'
                     : onlinePing < 30
@@ -11938,6 +12023,11 @@
                 connectRegionalHandoff.pending = true;
 
                 const sourceSocket = onlineSocket;
+                const regionMatch = typeof message.serverPath === 'string'
+                    ? message.serverPath.match(
+                        /^\/multiplayer-match\/(australia|singapore|europe|north-america)\//
+                    )
+                    : null;
                 const validPath = typeof message.serverPath === 'string'
                     && /^\/multiplayer-match\/(australia|singapore|europe|north-america)\/(team|battle)\/[A-Z0-9]{5}$/.test(message.serverPath);
                 const validTicket = typeof message.handoffTicket === 'string'
@@ -12065,6 +12155,9 @@
                             targetSocket.close();
                             return;
                         }
+
+                        onlineServerRegion = regionMatch ? regionMatch[1] : '';
+                        updateNetworkStatus();
 
                         onlinePingInterval = setInterval(sendOnlinePing, 2000);
 
@@ -12194,6 +12287,7 @@
                 onlineClockOffset = NaN;
                 onlinePing = NaN;
                 onlineServerLocation = '—';
+                onlineServerRegion = '';
                 onlinePingRequests.clear();
                 updateNetworkStatus();
                 try {
