@@ -23,8 +23,12 @@ var DEEPL_SUPPORTED_LANGUAGES = [
 const REGIONAL_LATENCY_KEYS = [
   "australia",
   "singapore",
+  "japan",
+  "asia-pacific",
   "europe",
-  "north-america"
+  "eastern-europe",
+  "north-america",
+  "western-north-america"
 ];
 
 function sanitizeRegionalPings(pings) {
@@ -156,8 +160,12 @@ async function verifyHandoffPayload(token, secret) {
 const REGIONAL_LOCATION_HINTS = {
   australia: "oc",
   singapore: "apac-se",
+  japan: "apac-ne",
+  "asia-pacific": "apac",
   europe: "weur",
-  "north-america": "enam"
+  "eastern-europe": "eeur",
+  "north-america": "enam",
+  "western-north-america": "wnam"
 };
 
 function chooseBestMatchRegion(playerPings) {
@@ -571,7 +579,7 @@ var GameServer = class extends DurableObject {
         typeof payload.code !== "string" ||
         !/^[A-Z0-9]{5}$/.test(payload.code) ||
         !["team", "battle"].includes(payload.mode) ||
-        !["australia", "singapore", "europe", "north-america"].includes(payload.region) ||
+        !REGIONAL_LATENCY_KEYS.includes(payload.region) ||
         payload.targetName !== `match-${payload.mode}-${payload.code}` ||
         !Number.isSafeInteger(payload.issuedAt) ||
         !Number.isSafeInteger(payload.expiresAt) ||
@@ -1872,9 +1880,7 @@ var GameServer = class extends DurableObject {
     const code = request.headers.get("x-sc-transfer-code");
     const targetName = request.headers.get("x-sc-target-name");
 
-    const allowedRegions = [
-      "australia", "singapore", "europe", "north-america"
-    ];
+    const allowedRegions = REGIONAL_LATENCY_KEYS;
 
     if (
       !allowedRegions.includes(region) ||
@@ -2087,12 +2093,7 @@ var GameServer = class extends DurableObject {
     if (url.pathname === "/__region_probe" && request.method === "GET") {
       const region = url.searchParams.get("region");
 
-      const allowedRegions = [
-        "australia",
-        "singapore",
-        "europe",
-        "north-america"
-      ];
+      const allowedRegions = REGIONAL_LATENCY_KEYS;
 
       if (!allowedRegions.includes(region)) {
         return new Response("Invalid region", { status: 400 });
@@ -3143,25 +3144,20 @@ var index_default = {
     const url = new URL(request.url);
     // Regional latency probe endpoints
     const regionProbeMatch = url.pathname.match(
-      /^\/region-probe\/(australia|singapore|europe|north-america)$/
+      /^\/region-probe\/(australia|singapore|japan|asia-pacific|europe|eastern-europe|north-america|western-north-america)$/
     );
 
     if (regionProbeMatch && request.method === "GET") {
       const region = regionProbeMatch[1];
 
-      const regionHints = {
-        australia: "oc",
-        singapore: "apac-se",
-        europe: "weur",
-        "north-america": "enam"
-      };
+
 
       const id = env.GAME_SERVER.idFromName(
         `sniper-contamination-region-probe-v1-${region}`
       );
 
       const stub = env.GAME_SERVER.get(id, {
-        locationHint: regionHints[region]
+        locationHint: REGIONAL_LOCATION_HINTS[region]
       });
 
       const probeUrl = new URL(request.url);
@@ -3174,7 +3170,7 @@ var index_default = {
       }));
     }
     const transferMatch = url.pathname.match(
-      /^\/__internal\/room-transfer\/(australia|singapore|europe|north-america)\/(team|battle)\/([A-Z0-9]{5})$/
+      /^\/__internal\/room-transfer\/(australia|singapore|japan|asia-pacific|europe|eastern-europe|north-america|western-north-america)\/(team|battle)\/([A-Z0-9]{5})$/
     );
 
     if (transferMatch && request.method === "POST") {
@@ -3223,7 +3219,7 @@ var index_default = {
       return stub.fetch(forwarded);
     }
     const matchRoute = url.pathname.match(
-      /^\/multiplayer-match\/(australia|singapore|europe|north-america)\/(team|battle)\/([A-Z0-9]{5})$/
+      /^\/multiplayer-match\/(australia|singapore|japan|asia-pacific|europe|eastern-europe|north-america|western-north-america)\/(team|battle)\/([A-Z0-9]{5})$/
     );
 
     if (matchRoute && request.method === "GET") {
