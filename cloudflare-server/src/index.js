@@ -3142,15 +3142,35 @@ var GameServer = class extends DurableObject {
 var index_default = {
   async fetch(request, env) {
     const url = new URL(request.url);
+
     // Regional latency probe endpoints
     const regionProbeMatch = url.pathname.match(
       /^\/region-probe\/(australia|singapore|japan|asia-pacific|europe|eastern-europe|north-america|western-north-america)$/
     );
 
-    if (regionProbeMatch && request.method === "GET") {
+    if (regionProbeMatch) {
+      const corsHeaders = {
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Methods": "GET, OPTIONS",
+        "Access-Control-Allow-Headers": "Content-Type",
+        "Cache-Control": "no-store"
+      };
+
+      if (request.method === "OPTIONS") {
+        return new Response(null, {
+          status: 204,
+          headers: corsHeaders
+        });
+      }
+
+      if (request.method !== "GET") {
+        return new Response("Method not allowed", {
+          status: 405,
+          headers: corsHeaders
+        });
+      }
+
       const region = regionProbeMatch[1];
-
-
 
       const id = env.GAME_SERVER.idFromName(
         `sniper-contamination-region-probe-v1-${region}`
@@ -3165,10 +3185,25 @@ var index_default = {
       probeUrl.search = "";
       probeUrl.searchParams.set("region", region);
 
-      return stub.fetch(new Request(probeUrl.toString(), {
-        method: "GET"
-      }));
+      const probeResponse = await stub.fetch(
+        new Request(probeUrl.toString(), {
+          method: "GET"
+        })
+      );
+
+      const responseHeaders = new Headers(probeResponse.headers);
+
+      for (const [key, value] of Object.entries(corsHeaders)) {
+        responseHeaders.set(key, value);
+      }
+
+      return new Response(probeResponse.body, {
+        status: probeResponse.status,
+        statusText: probeResponse.statusText,
+        headers: responseHeaders
+      });
     }
+
     const transferMatch = url.pathname.match(
       /^\/__internal\/room-transfer\/(australia|singapore|japan|asia-pacific|europe|eastern-europe|north-america|western-north-america)\/(team|battle)\/([A-Z0-9]{5})$/
     );
