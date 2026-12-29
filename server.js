@@ -1,6 +1,8 @@
 require('dotenv').config();
 const http = require('node:http');
 const https = require('node:https');
+const dgram = require('node:dgram');
+const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomInt, randomUUID, randomBytes, createHash, createHmac } = require('node:crypto');
@@ -1278,7 +1280,138 @@ async function handleAccountApi(request, response) {
         return true;
     }
 }
+
+// ==========================================
+// LOCAL NETWORK GAME DISCOVERY
+// ==========================================
+const LAN_DISCOVERY_PORT = 41234;
+const LAN_DISCOVERY_INTERVAL_MS = 2500;
+const LAN_DISCOVERY_EXPIRY_MS = 9000;
+const LAN_DISCOVERY_ENABLED = process.env.LAN_DISCOVERY === '1'
+    || (process.env.LAN_DISCOVERY !== '0'
+        && process.env.RENDER !== 'true'
+        && process.env.NODE_ENV !== 'production');
+const lanDiscoveredHosts = new Map();
+const lanServerId = randomUUID();
+const lanDiscoverySocket = LAN_DISCOVERY_ENABLED ? dgram.createSocket({ type: 'udp4', reuseAddr: true }) : null;
+
+function getLanIPv4Addresses() {
+    const result = [];
+    for (const addresses of Object.values(os.networkInterfaces())) {
+        for (const address of addresses || []) {
+            if (address.family !== 'IPv4' || address.internal) continue;
+            const ip = address.address;
+            if (ip.startsWith('169.254.')) continue;
+            result.push(ip);
+        }
+    }
+    return [...new Set(result)];
+}
+
+function getLanBroadcastAddresses() {
+    const result = new Set(['255.255.255.255']);
+    for (const addresses of Object.values(os.networkInterfaces())) {
+        for (const address of addresses || []) {
+            if (address.family !== 'IPv4' || address.internal || !address.netmask) continue;
+            const ipParts = address.address.split('.').map(Number);
+            const maskParts = address.netmask.split('.').map(Number);
+            if (ipParts.length !== 4 || maskParts.length !== 4) continue;
+            const broadcast = ipParts.map((part, index) =>
+                (part & maskParts[index]) | (255 ^ maskParts[index])
+            ).join('.');
+            if (!broadcast.startsWith('169.254.')) result.add(broadcast);
+        }
+    }
+    return [...result];
+}
+
+function getLanHostName() {
+    return String(process.env.LAN_SERVER_NAME || os.hostname() || 'Sniper Contamination')
+        .replace(/[^\w .-]/g, '').slice(0, 40) || 'Sniper Contamination';
+}
+
+function sendLanAnnouncement() {
+    if (!lanDiscoverySocket) return;
+    const addresses = getLanIPv4Addresses();
+    if (!addresses.length) return;
+    const packet = Buffer.from(JSON.stringify({
+        app: 'sniper-contamination',
+        version: 1,
+        id: lanServerId,
+        name: getLanHostName(),
+        port: PORT,
+        addresses,
+        players: [...rooms.values()].reduce((total, room) => total + room.players.size, 0),
+        timestamp: Date.now()
+    }));
+    for (const broadcastAddress of getLanBroadcastAddresses()) {
+        lanDiscoverySocket.send(packet, LAN_DISCOVERY_PORT, broadcastAddress, () => {});
+    }
+}
+
+if (lanDiscoverySocket) {
+    lanDiscoverySocket.on('error', error => {
+        console.warn('[LAN discovery] UDP error:', error.message);
+    });
+    lanDiscoverySocket.on('message', (packet, remote) => {
+        if (packet.length > 2048) return;
+        let announcement;
+        try { announcement = JSON.parse(packet.toString('utf8')); } catch { return; }
+        if (!announcement || announcement.app !== 'sniper-contamination'
+            || announcement.version !== 1 || typeof announcement.id !== 'string'
+            || announcement.id === lanServerId || !Number.isInteger(announcement.port)
+            || announcement.port < 1 || announcement.port > 65535
+            || !Array.isArray(announcement.addresses)) return;
+
+        const addresses = announcement.addresses
+            .filter(value => typeof value === 'string'
+                && /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(value))
+            .slice(0, 8);
+        if (!addresses.length) return;
+
+        lanDiscoveredHosts.set(announcement.id, {
+            id: announcement.id,
+            name: String(announcement.name || 'Sniper Contamination').slice(0, 40),
+            port: announcement.port,
+            addresses,
+            players: Number.isFinite(announcement.players)
+                ? Math.max(0, Math.min(MAX_PLAYERS, announcement.players)) : 0,
+            lastSeen: Date.now(),
+            sourceAddress: remote.address
+        });
+    });
+    lanDiscoverySocket.bind(LAN_DISCOVERY_PORT, '0.0.0.0', () => {
+        try { lanDiscoverySocket.setBroadcast(true); } catch {}
+        sendLanAnnouncement();
+        setInterval(sendLanAnnouncement, LAN_DISCOVERY_INTERVAL_MS).unref();
+        console.log(`[LAN discovery] Listening on UDP ${LAN_DISCOVERY_PORT}`);
+    });
+}
+
+function getDiscoveredLanHosts() {
+    const now = Date.now();
+    for (const [id, host] of lanDiscoveredHosts) {
+        if (now - host.lastSeen > LAN_DISCOVERY_EXPIRY_MS) lanDiscoveredHosts.delete(id);
+    }
+    return [...lanDiscoveredHosts.values()].map(host => ({
+        id: host.id,
+        name: host.name,
+        port: host.port,
+        addresses: host.addresses,
+        players: host.players,
+        lastSeenSeconds: Math.max(0, Math.round((now - host.lastSeen) / 1000))
+    }));
+}
+
 const server = http.createServer(async (request, response) => {
+    const requestUrl = new URL(request.url, `http://${request.headers.host}`);
+    if (request.method === 'GET' && requestUrl.pathname === '/api/lan/hosts') {
+        sendJson(response, 200, {
+            enabled: LAN_DISCOVERY_ENABLED,
+            hosts: LAN_DISCOVERY_ENABLED ? getDiscoveredLanHosts() : []
+        });
+        return;
+    }
     const handled = await handleAccountApi(request, response);
     if (handled) return;
     const requestPath = new URL(request.url, `http://${request.headers.host}`).pathname;
@@ -2799,6 +2932,9 @@ function shutdown() {
     }
 
     socketServer.close();
+    if (lanDiscoverySocket) {
+        try { lanDiscoverySocket.close(); } catch {}
+    }
     server.close(() => process.exit(0));
 }
 

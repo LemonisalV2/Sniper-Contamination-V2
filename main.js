@@ -520,7 +520,8 @@ function startServer() {
 
         ACCOUNT_API_URL: process.env.ACCOUNT_API_URL || '',
         HOST: '0.0.0.0',
-        PORT: String(port)
+        PORT: String(port),
+        LAN_DISCOVERY: '1'
       },
 
       stdio: 'ignore',
@@ -827,7 +828,7 @@ async function createWindow() {
     }
   );
 
-  await mainWindow.loadURL(serverUrl);
+  await mainWindow.loadURL(`${serverUrl}/?platform=electron`);
 
   watchWorkspace();
 

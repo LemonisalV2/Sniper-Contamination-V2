@@ -2706,6 +2706,24 @@
             box-shadow: 0 0 22px rgba(0, 170, 255, .3), inset 0 1px rgba(255, 255, 255, .65);
         }
 
+        #playModeOverlay #btnLocalMode {
+            background: linear-gradient(135deg, #a5ffbf, #00ff66 55%, #008c3b);
+            color: #00190a;
+            box-shadow: 0 0 22px rgba(0, 255, 102, .3), inset 0 1px rgba(255, 255, 255, .7);
+        }
+
+        #localHostPicker .queueSizeButtons {
+            display: grid;
+            gap: .65rem;
+            max-height:  min(42vh, 330px);
+            overflow-y: auto;
+        }
+
+        #localHostPicker .queueSizeButtons .btn {
+            text-align: left;
+            overflow-wrap: anywhere;
+        }
+
         #playModeOverlay #btnCancelPlayMode {
             grid-column: 1/-1;
             min-height: 3.2rem;
@@ -5267,6 +5285,7 @@
                         <button id="btnSoloMode" class="btn btnNeonGreen">Solo</button>
                         <button id="btnAiBotsMode" class="btn btnNeonOrange" data-icon="bot">AI Bots</button>
                         <button id="btnOnlineMode" class="btn btnBlue">Online</button>
+                        <button id="btnLocalMode" class="btn btnNeonGreen" data-icon="wifi">Local</button>
                         <button id="btnCancelPlayMode" class="btn btnNeonGrey">Back</button>
                     </div>
                 </div>
@@ -5404,6 +5423,15 @@
         <div id="onlineLobbyOverlay" class="menuActionOverlay hidden" aria-hidden="true">
             <div class="menuActionContent" role="dialog" aria-modal="true" aria-labelledby="onlineLobbyTitle">
                 <div id="onlineLobbyTitle" class="menuActionTitle">Choose an online mode</div>
+                <div id="localHostPicker" class="hidden">
+                    <div class="menuActionStatus" id="localHostPickerTitle">Choose a nearby game</div>
+                    <div id="localHostList" class="queueSizeButtons"></div>
+                    <div class="menuActionButtons">
+                        <button id="btnRefreshLocalHosts" class="btn btnNeonGreen" type="button">Refresh</button>
+                        <button id="btnManualLocalHost" class="btn btnNeonGrey" type="button">Enter IP</button>
+                        <button id="btnLocalHostBack" class="btn btnNeonGrey" type="button">Back</button>
+                    </div>
+                </div>
                 <div id="queueModeStep">
                     <div id="onlineMatchTypeTitle" class="menuActionStatus">Choose your match type</div>
                     <div class="queueModeButtons">
@@ -6406,7 +6434,7 @@
             };
             const ONLINE_TEXT = {
                 en: {
-                    playTitle: "Choose how to play", solo: "Solo", online: "Online", back: "Back",
+                    playTitle: "Choose how to play", solo: "Solo", online: "Online", local: "Local", back: "Back",
                     aiBots: "AI Bots", aiBotsTitle: "Choose an AI Bots mode",
                     queueTitle: "Choose an online mode", chooseMatchType: "Choose your match type",
                     battleMode: "BATTLE MODE", teamMode: "TEAM MODE",
@@ -7612,6 +7640,14 @@
             const btnSoloMode = document.getElementById('btnSoloMode');
             const btnAiBotsMode = document.getElementById('btnAiBotsMode');
             const btnOnlineMode = document.getElementById('btnOnlineMode');
+            const btnLocalMode = document.getElementById('btnLocalMode');
+            const localHostPicker = document.getElementById('localHostPicker');
+            const localHostList = document.getElementById('localHostList');
+            const btnRefreshLocalHosts = document.getElementById('btnRefreshLocalHosts');
+            const btnManualLocalHost = document.getElementById('btnManualLocalHost');
+            const btnLocalHostBack = document.getElementById('btnLocalHostBack');
+            // Keep both Online and Local visible in browser and Electron builds.
+            // Local remains available without internet; Online is gated separately.
             const aiBotsOverlay = document.getElementById('aiBotsOverlay');
             const aiBotsTitle = document.getElementById('aiBotsTitle');
             const aiBotsModeStep = document.getElementById('aiBotsModeStep');
@@ -8402,6 +8438,8 @@
             let aiBotsTeamScores = [0, 0];
             const aiBots = [];
             let onlineSocket = null;
+            let activeMultiplayerTransport = 'online';
+            let activeMultiplayerBaseUrl = '';
             let onlineIdentityRole = 'guest';
             let onlineIdentityFailure = '';
             let onlineRoomCode = '';
@@ -9368,6 +9406,7 @@
                 const aiBotsLabels = AI_BOTS_TEXT[language] || AI_BOTS_TEXT.en;
                 btnAiBotsMode.textContent = aiBotsLabels[0];
                 btnOnlineMode.textContent = getOnlineText('online');
+                btnLocalMode.textContent = getOnlineText('local');
                 btnCancelPlayMode.textContent = getOnlineText('back');
                 aiBotsTitle.textContent = aiBotsLabels[1];
                 aiBotsMatchTypeTitle.textContent = getOnlineText('chooseMatchType');
@@ -12301,8 +12340,21 @@
                     onlineRoomCode = '';
 
                     if (running || dead) {
-                        showOnlineNotification('connectionLost');
+                        const battleOpponentDisconnected =
+                            onlineMatchType === 'battle' &&
+                            !battleResultOverlay.classList.contains('hidden') &&
+                            battleResultContent.classList.contains('won');
+
                         showMenu();
+
+                        if (battleOpponentDisconnected) {
+                            setOnlineNotificationMessage(
+                                'VICTORY — Your opponent disconnected. You win!',
+                                { green: true, disconnect: false, duration: 5000 }
+                            );
+                        } else {
+                            showOnlineNotification('connectionLost');
+                        }
                     } else {
                         clearMatchmakingTimers();
                         matchLoadingOverlay.classList.add('hidden');
@@ -12323,7 +12375,7 @@
                 });
             }
             function connectOnline(action, code = '', matchOptions = null) {
-                if (isOfflineForOnlinePlay()) {
+                if (activeMultiplayerTransport === 'online' && isOfflineForOnlinePlay()) {
                     showOnlineNotification('noInternet');
                     setOnlineLobbyStatus('noInternet');
                     return;
@@ -12348,7 +12400,11 @@
                 updateNetworkStatus();
                 try {
                     const canRequestIdentityToken = window.location.protocol !== 'file:';
-                    const socketUrl = `${MULTIPLAYER_WORKER_WS}/multiplayer`;
+                    const socketBase = activeMultiplayerTransport === 'local'
+                        ? activeMultiplayerBaseUrl.replace(/^http:/i, 'ws:').replace(/^https:/i, 'wss:')
+                        : MULTIPLAYER_WORKER_WS;
+                    if (!socketBase) throw new Error('Choose a local host before connecting.');
+                    const socketUrl = `${socketBase}/multiplayer`;
                     const socket = new WebSocket(socketUrl);
                     onlineSocket = socket;
                     onlineConnectionTimeout = setTimeout(() => {
@@ -12563,8 +12619,21 @@
                         eliminatedBattlePlayerIds.clear();
                         onlineRoomCode = '';
                         if (running || dead) {
-                            showOnlineNotification('connectionLost');
+                            const battleOpponentDisconnected =
+                                onlineMatchType === 'battle' &&
+                                !battleResultOverlay.classList.contains('hidden') &&
+                                battleResultContent.classList.contains('won');
+
                             showMenu();
+
+                            if (battleOpponentDisconnected) {
+                                setOnlineNotificationMessage(
+                                    'VICTORY — Your opponent disconnected. You win!',
+                                    { green: true, disconnect: false, duration: 5000 }
+                                );
+                            } else {
+                                showOnlineNotification('connectionLost');
+                            }
                         } else {
                             clearMatchmakingTimers();
                             matchLoadingOverlay.classList.add('hidden');
@@ -12872,21 +12941,112 @@
                 updateMenuFocus();
                 updateActiveMenuFocus();
             });
-            btnOnlineMode.addEventListener('click', () => {
-                if (isOfflineForOnlinePlay()) {
-                    showOnlineNotification('noInternet');
-                    return;
-                }
+            function setMultiplayerTransport(transport, baseUrl = '') {
+                activeMultiplayerTransport = transport;
+                activeMultiplayerBaseUrl = baseUrl.replace(/\/+$/, '');
+            }
+
+            function openOnlineLobby(transport) {
+                setMultiplayerTransport(transport);
                 playModeOverlay.classList.add('hidden');
                 playModeOverlay.setAttribute('aria-hidden', 'true');
                 onlineLobbyOverlay.classList.remove('hidden');
                 onlineLobbyOverlay.setAttribute('aria-hidden', 'false');
+                localHostPicker.classList.add('hidden');
                 setOnlineLobbyStep('mode');
                 setOnlineLobbyStatus('');
                 roomCodeInput.value = '';
                 actionMenuIndex = 0;
                 updateMenuFocus();
                 updateActiveMenuFocus();
+            }
+
+            async function refreshLocalHostList() {
+                localHostList.replaceChildren();
+                try {
+                    const response = await fetchWithTimeout('/api/lan/hosts', {}, 4500);
+                    if (!response.ok) throw new Error('LAN discovery unavailable');
+                    const data = await response.json();
+                    if (data.enabled) {
+                        const ownHostButton = document.createElement('button');
+                        ownHostButton.type = 'button';
+                        ownHostButton.className = 'btn';
+                        ownHostButton.dataset.icon = 'computer';
+                        ownHostButton.textContent = 'This device (host locally)';
+                        ownHostButton.addEventListener('click', () => chooseLocalHost(window.location.origin));
+                        localHostList.appendChild(ownHostButton);
+                    } else {
+                        const unavailable = document.createElement('div');
+                        unavailable.className = 'menuActionStatus';
+                        unavailable.textContent = 'LAN hosting is not enabled on this server. Run the local game server to host or discover nearby games.';
+                        localHostList.appendChild(unavailable);
+                    }
+                    for (const host of (Array.isArray(data.hosts) ? data.hosts : [])) {
+                        for (const address of (Array.isArray(host.addresses) ? host.addresses : [])) {
+                            const baseUrl = `http://${address}:${host.port}`;
+                            const button = document.createElement('button');
+                            button.type = 'button';
+                            button.className = 'btn';
+                            button.dataset.icon = 'wifi';
+                            button.textContent = `${host.name} · ${address}:${host.port} · ${host.players || 0}/10 players`;
+                            button.addEventListener('click', () => chooseLocalHost(baseUrl));
+                            localHostList.appendChild(button);
+                        }
+                    }
+                } catch (error) {
+                    const status = document.createElement('div');
+                    status.className = 'menuActionStatus';
+                    status.textContent = 'Automatic discovery is unavailable. You can enter the host IP manually.';
+                    localHostList.appendChild(status);
+                }
+            }
+
+            function chooseLocalHost(baseUrl) {
+                setMultiplayerTransport('local', baseUrl);
+                localHostPicker.classList.add('hidden');
+                onlineLobbyTitle.textContent = 'Local network multiplayer';
+                setOnlineLobbyStep('mode');
+                setOnlineLobbyStatus('');
+                actionMenuIndex = 0;
+                updateActiveMenuFocus();
+            }
+
+            btnRefreshLocalHosts.addEventListener('click', refreshLocalHostList);
+            btnManualLocalHost.addEventListener('click', () => {
+                const address = window.prompt('Enter the host IP address and port (example: 192.168.1.20:3000):');
+                if (!address) return;
+                const normalized = address.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+                if (!/^(localhost|(?:\d{1,3}\.){3}\d{1,3})(?::\d{1,5})?$/.test(normalized)) {
+                    window.alert('Enter a valid local IPv4 address and optional port.');
+                    return;
+                }
+                chooseLocalHost(`http://${normalized.includes(':') ? normalized : `${normalized}:3000`}`);
+            });
+            btnLocalHostBack.addEventListener('click', () => {
+                localHostPicker.classList.add('hidden');
+                onlineLobbyOverlay.classList.add('hidden');
+                onlineLobbyOverlay.setAttribute('aria-hidden', 'true');
+                playModeOverlay.classList.remove('hidden');
+                playModeOverlay.setAttribute('aria-hidden', 'false');
+                updateMenuFocus();
+            });
+
+            btnOnlineMode.addEventListener('click', () => {
+                if (isOfflineForOnlinePlay()) {
+                    showOnlineNotification('noInternet');
+                    return;
+                }
+                openOnlineLobby('online');
+                onlineLobbyTitle.textContent = getOnlineText('queueTitle');
+            });
+            btnLocalMode.addEventListener('click', async () => {
+                openOnlineLobby('local');
+                onlineLobbyTitle.textContent = 'Find a local game';
+                queueModeStep.classList.add('hidden');
+                queueSizeStep.classList.add('hidden');
+                queueWaitStep.classList.add('hidden');
+                localHostPicker.classList.remove('hidden');
+                await refreshLocalHostList();
             });
             btnCancelPlayMode.addEventListener('click', () => {
                 playModeOverlay.classList.add('hidden');
@@ -12914,7 +13074,7 @@
                 updateActiveMenuFocus();
             }
             function startMatchmaking(mode, requiredPlayers) {
-                if (isOfflineForOnlinePlay()) {
+                if (activeMultiplayerTransport === 'online' && isOfflineForOnlinePlay()) {
                     showOnlineNotification('noInternet');
                     return;
                 }
