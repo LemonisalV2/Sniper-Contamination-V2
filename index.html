@@ -3327,7 +3327,7 @@
         }
 
         .deathTitle.electrocuted {
-            color: #ffe600 !important;
+            color: #ff263f !important;
             text-shadow: 0 0 10px #fff, 0 0 22px #ffe600, 0 0 52px #00d9ff;
         }
 
@@ -5245,11 +5245,16 @@
         }
 
         .scArmoryTools {
-            display: flex;
-            gap: 9px;
+            display: grid;
+            grid-template-columns: minmax(180px, 1fr) auto;
+            gap: 10px;
             align-items: center;
-            flex-wrap: wrap;
-            margin-bottom: 13px
+            margin-bottom: 13px;
+            padding: 12px;
+            border: 1px solid rgba(0, 255, 102, .2);
+            border-radius: 12px;
+            background: linear-gradient(145deg, rgba(3, 18, 11, .94), rgba(2, 9, 8, .96));
+            box-shadow: inset 0 1px rgba(190, 255, 210, .025), 0 8px 24px rgba(0, 0, 0, .18);
         }
 
         .scArmorySearch {
@@ -5274,6 +5279,84 @@
             border-radius: 9px;
             background: #06110d;
             color: #bce9ca
+        }
+
+        .scArmoryStatFilters {
+            grid-column: 1 / -1;
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 9px;
+            margin: 0;
+        }
+
+        .scArmoryFilterGroup {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 7px;
+            padding: 10px;
+            border: 1px solid rgba(0, 255, 102, .15);
+            border-radius: 9px;
+            background: rgba(3, 15, 10, .8);
+        }
+
+        .scArmoryFilterGroup label {
+            grid-column: 1 / -1;
+            color: #00ff66;
+            font-size: 10px;
+            font-weight: 900;
+            letter-spacing: .12em;
+        }
+
+        .scArmoryFilterGroup input {
+            width: 100%;
+            min-width: 0;
+            box-sizing: border-box;
+            padding: 9px;
+            border: 1px solid rgba(0, 255, 102, .2);
+            border-radius: 6px;
+            outline: none;
+            background: #030a08;
+            color: #eafff1;
+        }
+
+        .scArmoryFilterGroup input:focus {
+            border-color: #00ff66;
+            box-shadow: 0 0 0 2px rgba(0, 255, 102, .1);
+        }
+
+        .scArmoryFilterActions {
+            grid-column: 1 / -1;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+            color: #8ca697;
+            font-size: 10px;
+            font-weight: 800;
+        }
+
+        #scArmoryClearFilters {
+            padding: 9px 13px;
+            border: 1px solid rgba(0, 255, 102, .3);
+            border-radius: 7px;
+            background: #06110d;
+            color: #9effb9;
+            font-weight: 900;
+            cursor: pointer;
+        }
+
+        #scArmoryClearFilters:hover {
+            border-color: #00ff66;
+            color: #00ff66;
+        }
+
+        @media (max-width: 760px) {
+            .scArmoryStatFilters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+        @media (max-width: 480px) {
+            .scArmoryTools { grid-template-columns: 1fr; }
+            .scArmoryStatFilters { grid-template-columns: 1fr; }
         }
 
         .scArmoryGrid {
@@ -6129,8 +6212,8 @@
             overflow-wrap: normal;
             word-break: normal;
             text-align: center;
-            text-shadow: 0 0 16px rgba(255, 230, 0, .5),
-                0 0 45px rgba(255, 180, 0, .2);
+            text-shadow: 0 0 16px rgba(255, 38, 63, .62),
+                0 0 45px rgba(255, 20, 45, .3);
         }
 
         #deathOverlay .deathSurvived {
@@ -6306,13 +6389,13 @@
                     <div>
                         <div class="scArmoryEyebrow">SNIPER CONTAMINATION // WEAPON DATABASE</div>
                         <div class="scArmoryTitle" id="scArmoryTitle">CONTAMINATION ARMORY</div>
-                        <div class="scArmorySub">FIVE WEAPON SLOTS · 800 UNIQUE ITEMS · BUILT-IN SOUND LAB</div>
+                        <div class="scArmorySub">FIVE WEAPON SLOTS · 805 UNIQUE ITEMS · BUILT-IN SOUND LAB</div>
                     </div>
                     <button class="scArmoryClose" id="scArmoryClose" type="button">✕ CLOSE</button>
                 </header>
                 <div class="scArmoryStats">
-                    <span><strong id="scArmoryTotal">800</strong> REGISTERED ITEMS</span>
-                    <span><strong>160</strong> PER DIVISION</span>
+                    <span><strong id="scArmoryTotal">805</strong> REGISTERED ITEMS</span>
+                    <span><strong>161</strong> PER DIVISION</span>
                     <span><strong id="scArmoryEquipped">0/5</strong> SLOTS EQUIPPED</span>
                     <span><strong id="scArmorySkinCount">4</strong> SKIN TIERS</span><span class="scArmoryWallet">ENERGY
                         ORBS <strong id="scArmoryBalance">0</strong></span>
@@ -6323,6 +6406,7 @@
                         <div class="scArmoryTools">
                             <input id="scArmorySearch" class="scArmorySearch" type="search"
                                 placeholder="Search this division..." autocomplete="off">
+
                             <select id="scArmoryRarity" class="scArmoryFilter" aria-label="Filter rarity">
                                 <option value="all">ALL RARITIES</option>
                                 <option>STANDARD</option>
@@ -6333,6 +6417,41 @@
                                 <option>CLASSIFIED</option>
                                 <option>PROTOTYPE</option>
                             </select>
+
+                        <div class="scArmoryStatFilters">
+
+                            <div class="scArmoryFilterGroup">
+                                <label>DAMAGE</label>
+                                <input type="number" data-stat-filter="damageMin" placeholder="MIN" step="any">
+                                <input type="number" data-stat-filter="damageMax" placeholder="MAX" step="any">
+                            </div>
+
+                            <div class="scArmoryFilterGroup">
+                                <label>COOLDOWN (SECONDS)</label>
+                                <input type="number" data-stat-filter="cooldownMin" placeholder="MIN" step="any">
+                                <input type="number" data-stat-filter="cooldownMax" placeholder="MAX" step="any">
+                            </div>
+
+                            <div class="scArmoryFilterGroup">
+                                <label>HANDLING</label>
+                                <input type="number" data-stat-filter="handlingMin" placeholder="MIN" min="1" max="100">
+                                <input type="number" data-stat-filter="handlingMax" placeholder="MAX" min="1" max="100">
+                            </div>
+
+                            <div class="scArmoryFilterGroup">
+                                <label>STABILITY</label>
+                                <input type="number" data-stat-filter="stabilityMin" placeholder="MIN" min="1"
+                                    max="100">
+                                <input type="number" data-stat-filter="stabilityMax" placeholder="MAX" min="1"
+                                    max="100">
+                            </div>
+
+                            <div class="scArmoryFilterActions">
+                                <span id="scArmoryMatchCount">0 MATCHING WEAPONS</span>
+                                <button type="button" id="scArmoryClearFilters">CLEAR FILTERS</button>
+                            </div>
+
+                        </div>
                         </div>
                         <div id="scArmoryGrid" class="scArmoryGrid" aria-live="polite"></div>
                         <section id="scArmoryDetail" class="scArmoryDetail" aria-live="polite">
@@ -18615,11 +18734,11 @@
             }
 
             function updatePrecisionCamera() {
-                const targetZoom = precisionAimHeld && (selectedAbility === 0 || selectedAbility === 1) ? 1.16 : 1;
+                const targetZoom = precisionAimHeld && (selectedAbility === 0 || selectedAbility === 1) ? 1.10 : 1;
                 precisionZoom += (targetZoom - precisionZoom) * 0.22;
                 const dx = aimX - player.x, dy = aimY - player.y;
                 const len = Math.hypot(dx, dy) || 1;
-                const pan = precisionAimHeld && (selectedAbility === 0 || selectedAbility === 1) ? 0.12 : 0;
+                const pan = precisionAimHeld && (selectedAbility === 0 || selectedAbility === 1) ? 0.24 : 0;
                 precisionCameraX += ((-dx / len) * Math.min(canvas.width, len) * pan - precisionCameraX) * 0.2;
                 precisionCameraY += ((-dy / len) * Math.min(canvas.height, len) * pan - precisionCameraY) * 0.2;
                 if (!precisionAimHeld && Math.abs(precisionZoom - 1) < 0.002) {
@@ -21091,6 +21210,9 @@
                 updateSniperRewardOrbs(dt);
                 updateOxygenUI();
                 ctx.clearRect(0, 0, canvas.width, canvas.height);
+                // Keep the viewport fully covered while the world camera eases during precision aim.
+                ctx.fillStyle = "#020a08";
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
                 updatePrecisionCamera();
                 ctx.save();
                 if (precisionZoom > 1.001 || Math.abs(precisionCameraX) > 0.1 || Math.abs(precisionCameraY) > 0.1) {
@@ -23662,39 +23784,37 @@
         #deathOverlay::before {
             content: "" !important;
             position: absolute !important;
-            inset: -100px 0 !important;
+            inset: -100% 0 !important;
             z-index: 0 !important;
             pointer-events: none !important;
-
             background:
-                repeating-linear-gradient(0deg,
-                    transparent 0px,
-                    transparent 38px,
-                    rgba(0, 255, 102, .025) 39px,
-                    rgba(0, 255, 102, .12) 40px,
-                    rgba(0, 255, 102, .025) 42px,
-                    transparent 44px),
-                linear-gradient(115deg,
+                repeating-linear-gradient(to bottom,
+                    transparent 0px, transparent 46px,
+                    rgba(0, 255, 102, .045) 47px,
+                    rgba(0, 255, 102, .10) 48px,
+                    transparent 50px),
+                linear-gradient(to bottom,
                     transparent 0%,
-                    transparent 47%,
-                    rgba(0, 255, 102, .09) 49%,
-                    transparent 51%);
-
-            filter:
-                drop-shadow(0 0 5px rgba(0, 255, 102, .35)) drop-shadow(0 0 12px rgba(0, 255, 102, .15));
-
-            animation: deathScanMovement 7s ease-in-out infinite;
-            opacity: .9;
+                    rgba(0, 255, 102, .015) 46%,
+                    rgba(0, 255, 102, .10) 48.5%,
+                    rgba(150, 255, 190, .72) 50%,
+                    rgba(0, 255, 102, .18) 50.8%,
+                    rgba(0, 255, 102, .025) 53%,
+                    transparent 56%);
+            filter: drop-shadow(0 0 7px rgba(0, 255, 102, .52)) drop-shadow(0 0 22px rgba(0, 255, 102, .2));
+            opacity: .92;
+            transform: translate3d(0, -34%, 0);
+            animation: deathScanMovement 5.2s linear infinite;
+            will-change: transform;
         }
 
         @keyframes deathScanMovement {
-            from {
-                transform: translate3d(0, -2%, 0);
-            }
+            from { transform: translate3d(0, -34%, 0); }
+            to { transform: translate3d(0, 34%, 0); }
+        }
 
-            to {
-                transform: translate3d(0, 2%, 0);
-            }
+        @media (prefers-reduced-motion: reduce) {
+            #deathOverlay::before { animation-duration: 14s; opacity: .55; }
         }
 
         /* GREEN ENERGY HORIZON */
@@ -23859,28 +23979,28 @@
             // Stable internal IDs preserve saved loadouts while presenting the new categories.
             const divisions = [
                 {
-                    id: "extermination", name: "PISTOLS", short: "PISTOLS", icon: "◉", color: "#c5f7d7", types: [
-                        "Pulse Pistol", "Arc Pistol", "Burst Pistol", "Heavy Sidearm", "Scout Pistol", "Needle Pistol", "Ion Sidearm", "Compact Blaster", "Magnum Blaster", "Echo Pistol", "Prism Sidearm", "Vector Pistol", "Nova Pistol", "Ranger Sidearm", "Twin Pulse", "Vortex Pistol", "Silence Pistol", "Revolver Blaster", "Flicker Pistol", "Signal Sidearm"
+                    id: "extermination", name: "PISTOLS", short: "PISTOLS", icon: "◉", color: "#c5f7d7", bonusType: "Crossbow", types: [
+                        "Hand Pistol", "Heavy Pistol", "Burst Pistol", "Compact Pistol", "Scout Pistol", "Precision Pistol", "Rapid Pistol", "Service Pistol", "Magnum Pistol", "Twin Pistol", "Tactical Pistol", "Light Pistol", "Impact Pistol", "Ranger Pistol", "Auto Pistol", "Heavy Handgun", "Silenced Pistol", "Revolver", "Pulse Handgun", "Field Pistol"
                     ]
                 },
                 {
-                    id: "auxiliary", name: "RIFLES & SMGs", short: "RIFLES / SMGs", icon: "⌁", color: "#00ff66", types: [
-                        "Assault Rifle", "Carbine", "Burst Rifle", "Pulse Rifle", "Submachine Gun", "Compact SMG", "Vector SMG", "Drum SMG", "Scout Rifle", "Marksman Rifle", "Heavy Carbine", "Ion Rifle", "Arc Carbine", "Rapid Rifle", "Tactical SMG", "Ranger Rifle", "Prism Rifle", "Echo Carbine", "Nova Rifle", "Vortex SMG"
+                    id: "auxiliary", name: "RIFLES & SMGs", short: "RIFLES / SMGs", icon: "⌁", color: "#00ff66", bonusType: "Tactical Support Rifle", types: [
+                        "Assault Rifle", "Carbine", "Burst Rifle", "Pulse Rifle", "Submachine Gun", "Compact SMG", "Heavy SMG", "Drum SMG", "Scout Rifle", "Marksman Rifle", "Heavy Carbine", "Tactical Rifle", "Light Carbine", "Rapid Rifle", "Support Rifle", "Ranger Rifle", "Precision Rifle", "Field Carbine", "Heavy Rifle", "Compact Rifle"
                     ]
                 },
                 {
-                    id: "close-combat", name: "SHOTGUNS", short: "SHOTGUNS", icon: "▤", color: "#ffbd62", types: [
-                        "Pump Shotgun", "Combat Shotgun", "Pulse Shotgun", "Scatter Blaster", "Breach Shotgun", "Arc Shotgun", "Drum Shotgun", "Burst Scattergun", "Heavy Scattergun", "Prism Shotgun", "Echo Shotgun", "Nova Scattergun", "Vector Shotgun", "Ranger Shotgun", "Ion Scattergun", "Vortex Shotgun", "Compact Shotgun", "Twin-Barrel Blaster", "Wide-Sweep Shotgun", "Shock Shotgun"
+                    id: "close-combat", name: "SHOTGUNS", short: "SHOTGUNS", icon: "▤", color: "#ffbd62", bonusType: "Auto Shotgun", types: [
+                        "Pump Shotgun", "Combat Shotgun", "Compact Shotgun", "Heavy Shotgun", "Breach Shotgun", "Auto Shotgun", "Drum Shotgun", "Burst Shotgun", "Double-Barrel Shotgun", "Tactical Shotgun", "Field Shotgun", "Riot Shotgun", "Scout Shotgun", "Support Shotgun", "Precision Shotgun", "Rapid Shotgun", "Short-Barrel Shotgun", "Twin Shotgun", "Wide-Bore Shotgun", "Shock Shotgun"
                     ]
                 },
                 {
-                    id: "countermeasures", name: "MELEE", short: "MELEE", icon: "⚔", color: "#d9e8ff", types: [
-                        "Combat Knife", "Rescue Blade", "Crowbar", "Shock Baton", "Impact Staff", "Energy Blade", "Arc Knife", "Pulse Baton", "Utility Axe", "Guard Blade", "Prism Edge", "Echo Blade", "Nova Staff", "Vortex Baton", "Short Blade", "Heavy Wrench", "Rift Edge", "Signal Rod", "Titan Hammer", "Containment Bar"
+                    id: "countermeasures", name: "MELEE", short: "MELEE", icon: "⚔", color: "#d9e8ff", bonusType: "Shock Mace", types: [
+                        "Combat Knife", "Rescue Blade", "Crowbar", "Shock Baton", "Impact Staff", "Energy Blade", "Utility Knife", "Pulse Baton", "Utility Axe", "Guard Blade", "Heavy Blade", "Field Blade", "Shock Staff", "Impact Baton", "Short Blade", "Heavy Wrench", "Riot Baton", "Signal Rod", "Sledge Hammer", "Containment Bar"
                     ]
                 },
                 {
-                    id: "heavy-ordnance", name: "EXPLOSIVES & UTILITY", short: "UTILITY", icon: "✹", color: "#7deaff", types: [
-                        "Frag Grenade", "Pulse Grenade", "Shock Orb", "Arc Mine", "Cluster Charge", "Foam Canister", "Nova Charge", "EMP Device", "Gravity Mine", "Flash Beacon", "Containment Charge", "Ricochet Orb", "Burst Canister", "Smoke Beacon", "Vortex Charge", "Stasis Capsule", "Decoy Beacon", "Prism Mine", "Resonance Grenade", "Mini Launcher"
+                    id: "heavy-ordnance", name: "EXPLOSIVES & UTILITY", short: "UTILITY", icon: "✹", color: "#7deaff", bonusType: "Containment Launcher", types: [
+                        "Frag Grenade", "Pulse Grenade", "Shock Grenade", "Proximity Mine", "Cluster Charge", "Foam Canister", "Impact Charge", "EMP Device", "Gravity Mine", "Flash Beacon", "Containment Charge", "Decoy Orb", "Burst Canister", "Smoke Beacon", "Stasis Charge", "Stasis Capsule", "Decoy Beacon", "Prism Mine", "Resonance Grenade", "Compact Launcher"
                     ]
                 }
             ];
@@ -23907,10 +24027,10 @@
             function round(value, digits = 2) { const f = 10 ** digits; return Math.round(value * f) / f; }
 
             divisions.forEach((division, di) => {
-                for (let i = 0; i < 160; i++) {
+                for (let i = 0; i < 161; i++) {
                     const rand = seeded((di + 1) * 100003 + (i + 1) * 7919);
-                    const type = division.types[Math.floor(i / 8)];
-                    const variant = variants[i % 8];
+                    const type = i === 160 ? division.bonusType : division.types[Math.floor(i / 8)];
+                    const variant = i === 160 ? "01" : variants[i % 8];
                     const rarityIndex = i < 30 ? 0 : i < 60 ? 1 : i < 85 ? 2 : i < 110 ? 3 : i < 130 ? 4 : i < 145 ? 5 : 6;
                     const handling = round(34 + rand() * 64, 1);
                     const stability = round(31 + rand() * 67, 1);
@@ -23946,24 +24066,24 @@
 
                     if (di === 0) {
                         // Sidearms: controlled single-shot profiles with a wide range of handling and cadence.
-                        weapon.damage = round(0.72 + rand() * 0.92, 3);
-                        weapon.cooldown = round(0.16 + rand() * 0.38, 3);
+                        weapon.damage = round(0.8 + rand() * 4.2, 2);
+                        weapon.cooldown = round(0.14 + rand() * 0.76, 2);
                         weapon.projectileSpeed = round(0.78 + rand() * 0.54, 3);
                         weapon.projectileSize = round(3 + rand() * 2.5, 2);
                         weapon.range = Math.round(600 + rand() * 450);
                         weapon.fireMode = rand() > 0.75 ? "BURST" : "SEMI";
                     } else if (di === 1) {
                         // Rifles / SMGs: fast repeating shots with individual stability and travel profiles.
-                        weapon.damage = round(0.42 + rand() * 0.78, 3);
-                        weapon.cooldown = round(0.075 + rand() * 0.17, 3);
+                        weapon.damage = round(0.45 + rand() * 2.75, 2);
+                        weapon.cooldown = round(0.065 + rand() * 0.235, 3);
                         weapon.projectileSpeed = round(0.82 + rand() * 0.55, 3);
                         weapon.projectileSize = round(2.6 + rand() * 2.0, 2);
                         weapon.range = Math.round(720 + rand() * 620);
                         weapon.fireMode = rand() > 0.78 ? "BURST" : "AUTO";
                     } else if (di === 2) {
                         // Shotguns: each click emits a distinct pellet pattern, with its own spread and reach.
-                        weapon.damage = round(0.105 + rand() * 0.105, 3);
-                        weapon.cooldown = round(0.48 + rand() * 0.72, 3);
+                        weapon.damage = round(0.12 + rand() * 0.58, 2);
+                        weapon.cooldown = round(0.42 + rand() * 0.98, 2);
                         weapon.projectileSpeed = round(0.72 + rand() * 0.42, 3);
                         weapon.projectileSize = round(2.7 + rand() * 1.8, 2);
                         weapon.range = Math.round(360 + rand() * 360);
@@ -23972,16 +24092,16 @@
                         weapon.fireMode = "SCATTER";
                     } else if (di === 3) {
                         // Close-range tools use reach, impact and recovery instead of projectile stats.
-                        weapon.damage = round(1 + rand() * 1.2, 3);
-                        weapon.cooldown = round(0.38 + rand() * 0.88, 3);
+                        weapon.damage = round(1.2 + rand() * 3.8, 2);
+                        weapon.cooldown = round(0.32 + rand() * 1.18, 2);
                         weapon.reach = Math.round(38 + rand() * 72);
                         weapon.impact = Math.round(24 + rand() * 76);
                         weapon.sweep = round(0.4 + rand() * 1.1, 2);
                         weapon.fireMode = "SWING";
                     } else {
                         // Gadget variety: explosive, stun, stasis, foam and pulse-style area effects.
-                        weapon.damage = round(0.7 + rand() * 1.5, 3);
-                        weapon.cooldown = round(4.2 + rand() * 8.4, 2);
+                        weapon.damage = round(0.8 + rand() * 7.2, 2);
+                        weapon.cooldown = round(3.5 + rand() * 10.5, 2);
                         weapon.blastRadius = Math.round(62 + rand() * 116);
                         weapon.throwSpeed = Math.round(420 + rand() * 470);
                         weapon.projectileSize = round(6 + rand() * 5, 2);
@@ -23989,6 +24109,31 @@
                         weapon.fireMode = "DEPLOY";
                         const utilityColors = { blast: "#ff9f1a", shock: "#55efff", stasis: "#83aaff", foam: "#d6f5dc", pulse: "#c7a6ff" };
                         weapon.effectColor = utilityColors[weapon.utilityMode];
+                    }
+                    if (i === 160) {
+                        if (di === 0) {
+                            weapon.damage = 35; weapon.cooldown = 3;
+                            weapon.projectileSpeed = 1.35; weapon.projectileSize = 5.5;
+                            weapon.range = 1800; weapon.fireMode = "SINGLE · CROSSBOW";
+                            weapon.ability = "standard"; weapon.abilityPower = 1;
+                            weapon.handling = 42; weapon.stability = 96;
+                        } else if (di === 1) {
+                            weapon.damage = 2.85; weapon.cooldown = 0.19;
+                            weapon.projectileSpeed = 1.48; weapon.range = 1600; weapon.fireMode = "AUTO";
+                        } else if (di === 2) {
+                            weapon.damage = 0.62; weapon.cooldown = 1.35;
+                            weapon.pellets = 9; weapon.spread = 0.19; weapon.range = 720; weapon.fireMode = "SCATTER";
+                        } else if (di === 3) {
+                            weapon.damage = 5; weapon.cooldown = 1.25;
+                            weapon.reach = 105; weapon.impact = 96; weapon.sweep = 0.65; weapon.fireMode = "SWING";
+                        } else {
+                            weapon.damage = 8; weapon.cooldown = 5.5;
+                            weapon.blastRadius = 148; weapon.throwSpeed = 610; weapon.fireMode = "DEPLOY";
+                        }
+                        if (di !== 0) {
+                            weapon.handling = round(58 + rand() * 22, 1);
+                            weapon.stability = round(62 + rand() * 28, 1);
+                        }
                     }
                     catalog.push(weapon);
                 }
@@ -24005,7 +24150,23 @@
             function spendEnergyOrbs(amount) { const cost = Math.max(0, Math.floor(Number(amount) || 0)); const balance = getOrbBalance(); if (balance < cost) return false; setOrbBalance(balance - cost); return true; }
             function weaponPrice(w) { return w.index === 1 ? 0 : Math.round(180 + (w.index - 2) * 32 + (w.slot - 1) * 45 + (w.rarity === "PROTOTYPE" ? 900 : w.rarity === "CLASSIFIED" ? 650 : w.rarity === "ELITE" ? 420 : w.rarity === "EXPERIMENTAL" ? 260 : w.rarity === "SPECIALIST" ? 150 : 0)); }
             const state = {
-                division: "extermination", selected: null, skin: "standard", query: "", rarity: "all",
+                division: "extermination",
+                selected: null,
+                skin: "standard",
+                query: "",
+                rarity: "all",
+
+                filters: {
+                    damageMin: "",
+                    damageMax: "",
+                    cooldownMin: "",
+                    cooldownMax: "",
+                    handlingMin: "",
+                    handlingMax: "",
+                    stabilityMin: "",
+                    stabilityMax: ""
+                },
+
                 equipped: readStore("scArmoryEquipped", {}),
                 equippedSkins: readStore("scArmoryEquippedSkins", {}),
                 owned: readStore(ORB_OWNED_KEY, {}),
@@ -24129,22 +24290,82 @@
             $("scArmoryClose").addEventListener("click", close);
             overlay.addEventListener("click", e => { if (e.target === overlay) close() });
             document.addEventListener("keydown", e => { if (e.key === "Escape" && !overlay.classList.contains("hidden")) { e.preventDefault(); close() } });
-            $("scArmorySearch").addEventListener("input", e => { state.query = e.target.value.toLowerCase(); renderGrid() });
-            $("scArmoryRarity").addEventListener("change", e => { state.rarity = e.target.value; renderGrid() });
+            $("scArmorySearch").addEventListener("input", e => {
+                state.query = e.target.value.toLowerCase();
+                renderGrid();
+            });
+
+            $("scArmoryRarity").addEventListener("change", e => {
+                state.rarity = e.target.value;
+                renderGrid();
+            });
+
+            document.querySelectorAll("[data-stat-filter]").forEach(input => {
+                input.addEventListener("input", () => {
+                    state.filters[input.dataset.statFilter] = input.value;
+                    renderGrid();
+                });
+            });
+
+            $("scArmoryClearFilters").addEventListener("click", () => {
+                state.query = "";
+                state.rarity = "all";
+
+                Object.keys(state.filters).forEach(key => {
+                    state.filters[key] = "";
+                });
+
+                $("scArmorySearch").value = "";
+                $("scArmoryRarity").value = "all";
+
+                document.querySelectorAll("[data-stat-filter]").forEach(input => {
+                    input.value = "";
+                });
+
+                renderGrid();
+            });
 
             function renderCategories() {
                 $("scArmoryCategories").innerHTML = divisions.map(d => {
                     const equipped = currentWeapon(d.id);
-                    return `<button type="button" class="scArmoryCategory ${state.division === d.id ? "active" : ""}" data-division="${d.id}"><span><b aria-hidden="true" style="display:inline-flex;width:24px;color:${d.color};font-size:17px;justify-content:center">${d.icon}</b>${d.name}</span><span>${equipped ? "✓" : "160"}</span></button>`;
+                    return `<button type="button" class="scArmoryCategory ${state.division === d.id ? "active" : ""}" data-division="${d.id}"><span><b aria-hidden="true" style="display:inline-flex;width:24px;color:${d.color};font-size:17px;justify-content:center">${d.icon}</b>${d.name}</span><span>${equipped ? "✓" : "161"}</span></button>`;
                 }).join("");
                 $("scArmoryCategories").querySelectorAll("button").forEach(b => b.addEventListener("click", () => { state.division = b.dataset.division; state.selected = null; renderCategories(); renderGrid(); renderDetail() }));
             }
             function renderGrid() {
-                const items = catalog.filter(w => w.division === state.division && (!state.query || `${w.name} ${w.type} ${w.id}`.toLowerCase().includes(state.query)) && (state.rarity === "all" || w.rarity === state.rarity));
+                const matchesRange = (value, min, max) => {
+                    const number = Number(value);
+
+                    if ((min !== "" || max !== "") && !Number.isFinite(number)) {
+                        return false;
+                    }
+
+                    if (min !== "" && number < Number(min)) return false;
+                    if (max !== "" && number > Number(max)) return false;
+
+                    return true;
+                };
+
+                const items = catalog.filter(w =>
+                    w.division === state.division &&
+
+                    (!state.query ||
+                        `${w.name} ${w.type} ${w.id}`.toLowerCase().includes(state.query)) &&
+
+                    (state.rarity === "all" || w.rarity === state.rarity) &&
+
+                    matchesRange(w.damage, state.filters.damageMin, state.filters.damageMax) &&
+                    matchesRange(w.cooldown, state.filters.cooldownMin, state.filters.cooldownMax) &&
+                    matchesRange(w.handling, state.filters.handlingMin, state.filters.handlingMax) &&
+                    matchesRange(w.stability, state.filters.stabilityMin, state.filters.stabilityMax)
+                );
+
+                $("scArmoryMatchCount").textContent =
+                    `${items.length} MATCHING WEAPONS`;
                 $("scArmoryGrid").innerHTML = items.map(w => {
                     const isEquipped = state.equipped[w.division] === w.id;
                     const isOwned = !!state.owned[w.id];
-                    return `<button type="button" class="scWeaponCard ${state.selected?.id === w.id ? "selected" : ""} ${isEquipped ? "equipped" : ""}" data-id="${w.id}"><div class="scWeaponCode">${w.id}${isEquipped ? " · EQUIPPED" : isOwned ? " · OWNED" : ` · ${weaponPrice(w).toLocaleString()} ORBS`}</div><div class="scWeaponName">${w.name}</div><div class="scWeaponMeta">${w.fireMode} · ${w.index}/160</div><div class="scRarity">${w.rarity}</div></button>`;
+                    return `<button type="button" class="scWeaponCard ${state.selected?.id === w.id ? "selected" : ""} ${isEquipped ? "equipped" : ""}" data-id="${w.id}"><div class="scWeaponCode">${w.id}${isEquipped ? " · EQUIPPED" : isOwned ? " · OWNED" : ` · ${weaponPrice(w).toLocaleString()} ORBS`}</div><div class="scWeaponName">${w.name}</div><div class="scWeaponMeta">${w.fireMode} · ${w.index}/161</div><div class="scRarity">${w.rarity}</div></button>`;
                 }).join("") || '<div class="scArmoryNotice">NO MATCHING ITEMS IN THIS SLOT.</div>';
                 $("scArmoryGrid").querySelectorAll("[data-id]").forEach(b => b.addEventListener("click", () => { state.selected = catalog.find(w => w.id === b.dataset.id); state.skin = state.equippedSkins[state.division] || "standard"; renderGrid(); renderDetail() }));
                 $("scArmoryTotal").textContent = String(catalog.length);
@@ -24153,7 +24374,7 @@
             function renderDetail() {
                 const w = state.selected;
                 if (!w) {
-                    $("scArmoryDetail").innerHTML = '<div><h3>SELECT A WEAPON</h3><p>Choose one of the 160 items in this slot to see its unique stats, sound profile and equipment options.</p></div><div><p>800 ITEMS · FIVE SLOTS · INDIVIDUAL SOUND PROFILES</p></div>';
+                    $("scArmoryDetail").innerHTML = '<div><h3>SELECT A WEAPON</h3><p>Choose one of the 161 items in this slot to see its unique stats, sound profile and equipment options.</p></div><div><p>805 ITEMS · FIVE SLOTS · INDIVIDUAL SOUND PROFILES</p></div>';
                     return;
                 }
                 const equipped = state.equipped[w.division] === w.id;
@@ -24167,7 +24388,7 @@
                 $("scArmoryDetail").innerHTML = `
         <div>
           <div class="scWeaponCode">${w.id} // SLOT ${w.slot}</div><h3>${w.name}</h3>
-          <p>${w.divisionName} · ${w.rarity} · Catalogue item ${w.index} of 160 · ${w.fireMode}</p>
+          <p>${w.divisionName} · ${w.rarity} · Catalogue item ${w.index} of 161 · ${w.fireMode}</p>
           <div class="scWeaponStats">${stats.map(([label, value]) => `<div class="scWeaponStat">${label}<b>${value}</b></div>`).join("")}</div>
           ${w.division === "close-combat" ? `<div class="scArmoryNotice">PELLETS: ${w.pellets} · SPREAD: ${w.spread.toFixed(2)} · RANGE: ${w.range} units</div>` : ""}
           ${w.division === "heavy-ordnance" ? `<div class="scArmoryNotice">DEPLOY SPEED: ${w.throwSpeed} · EFFECT: ${w.utilityMode.toUpperCase()}</div>` : ""}
@@ -24260,7 +24481,7 @@
                 setOrbBalance(getOrbBalance());
             });
             const walletLabel = $("scOrbWalletLabel"); if (walletLabel) walletLabel.textContent = ORB_WORDS[window.__scCurrentLanguage] || ORB_WORDS.en;
-            if (catalog.length !== 800 || divisions.some(d => catalog.filter(w => w.division === d.id).length !== 160))
+            if (catalog.length !== 805 || divisions.some(d => catalog.filter(w => w.division === d.id).length !== 161))
                 console.error("Weapon catalogue integrity check failed.");
             renderCategories(); renderGrid();
         })();
