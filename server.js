@@ -115,6 +115,121 @@ async function queryDatabaseWithRetry(query, parameters = []) {
     }
 }
 
+function createBattleFireZone(client, message) {
+    const room = client.room;
+    const owner = room && room.players.get(client);
+    if (!room || room.mode !== 'battle' || room.startedAt === null || room.battleEnded
+        || room.battleRoundOver || !owner || owner.alive === false || owner.hp <= 0
+        || typeof message.zoneId !== 'string' || !/^[A-Z0-9_-]{1,64}$/i.test(message.zoneId)
+        || !['flare', 'molotov'].includes(message.kind)
+        || !Number.isFinite(message.x) || message.x < 0 || message.x > 1
+        || !Number.isFinite(message.y) || message.y < 0 || message.y > 1
+        || !Number.isFinite(message.radius) || message.radius <= 0 || message.radius > 0.25
+        || !Number.isFinite(message.aspectRatio) || message.aspectRatio < 0.1 || message.aspectRatio > 10
+        || Math.hypot(
+            (message.x - owner.x) * Math.max(1, message.aspectRatio),
+            (message.y - owner.y) * Math.max(1, 1 / message.aspectRatio)
+        ) > 2.5) return;
+
+    const now = Date.now();
+    for (const [zoneId, zone] of room.battleFireZones) {
+        if (zone.expiresAt <= now) room.battleFireZones.delete(zoneId);
+    }
+    const ownedZones = [...room.battleFireZones.values()].filter(zone => zone.ownerClient === client);
+    if (ownedZones.length >= 8 || room.battleFireZones.has(message.zoneId)) return;
+    const zone = {
+        id: message.zoneId,
+        ownerClient: client,
+        ownerId: owner.id,
+        ownerTeamId: owner.teamId,
+        kind: message.kind,
+        x: message.x,
+        y: message.y,
+        radius: message.radius,
+        aspectRatio: message.aspectRatio,
+        expiresAt: now + (message.kind === 'molotov' ? 30000 : 10000),
+        lastCheckAt: 0,
+        burnStates: new Map()
+    };
+    room.battleFireZones.set(zone.id, zone);
+    broadcast(room, {
+        type: 'battle-fire-zone',
+        zoneId: zone.id,
+        ownerId: owner.id,
+        kind: zone.kind,
+        x: zone.x,
+        y: zone.y,
+        radius: zone.radius
+    });
+}
+
+function applyBattleFireHit(client, message) {
+    const room = client.room;
+    const shooter = room && room.players.get(client);
+    const zone = room && typeof message.zoneId === 'string'
+        ? room.battleFireZones.get(message.zoneId)
+        : null;
+    const now = Date.now();
+    if (!room || room.mode !== 'battle' || room.startedAt === null || room.battleEnded
+        || room.battleRoundOver || !shooter || shooter.alive === false || shooter.hp <= 0
+        || !zone || zone.ownerClient !== client || zone.expiresAt <= now
+        || now - zone.lastCheckAt < 200) return;
+    zone.lastCheckAt = now;
+
+    const aspectRatio = zone.aspectRatio;
+    const scaleX = Math.max(1, aspectRatio);
+    const scaleY = Math.max(1, 1 / aspectRatio);
+    const activeTargets = new Set();
+    const damagedTargets = [];
+    for (const [targetClient, target] of room.players) {
+        if (targetClient === client || !target.connected || target.alive === false || target.hp <= 0
+            || (room.requiredPlayers > 2 && target.teamId === shooter.teamId)) continue;
+        const inFire = Math.hypot(
+            (target.x - zone.x) * scaleX,
+            (target.y - zone.y) * scaleY
+        ) <= zone.radius + 0.035;
+        if (!inFire) continue;
+        activeTargets.add(target.id);
+        let burn = zone.burnStates.get(target.id);
+        if (!burn) {
+            burn = { nextDamageAt: now + 500 };
+            zone.burnStates.set(target.id, burn);
+        }
+        if (now < burn.nextDamageAt) continue;
+        burn.nextDamageAt = now + 250;
+        if (target.invincible !== true) target.hp = Math.max(0, target.hp - 5);
+        damagedTargets.push([targetClient, target]);
+        if (target.hp === 0 && target.alive !== false) {
+            target.alive = false;
+            shooter.matchScore += 1;
+            broadcast(room, {
+                type: 'battle-player-eliminated',
+                playerId: target.id,
+                x: target.x,
+                y: target.y,
+                remainingPlayers: [...room.players.values()]
+                    .filter(player => player.hp > 0 && player.connected).length
+            });
+        }
+    }
+    for (const targetId of zone.burnStates.keys()) {
+        if (!activeTargets.has(targetId)) zone.burnStates.delete(targetId);
+    }
+    if (!damagedTargets.length) return;
+
+    const remainingTeams = new Set([...room.players.values()]
+        .filter(player => player.hp > 0 && player.connected)
+        .map(player => player.teamId));
+    if (remainingTeams.size <= 1) {
+        finishBattleRound(room, remainingTeams.size ? [...remainingTeams][0] : null);
+        return;
+    }
+    broadcast(room, { type: 'battle-state', players: battlePlayersIn(room), round: room.battleRound });
+    for (const [targetClient, target] of damagedTargets) {
+        send(targetClient, { type: 'battle-hit-confirmed', hp: target.hp });
+    }
+}
+
 function ensureAdminAccessNotificationSchema() {
     if (!adminAccessNotificationSchemaPromise) {
         adminAccessNotificationSchemaPromise = (async () => {
@@ -1650,6 +1765,7 @@ function createMatch(clients, mode, requiredPlayers) {
         battleShots: new Map(),
         resolvedBattleShots: new Set(),
         lastBattleHitAt: new Map(),
+        battleFireZones: new Map(),
         lastTeamEmpAt: new Map(),
         battleRoundTimeout: null
     };
@@ -2041,6 +2157,7 @@ function startBattleRound(room) {
     room.battleShots.clear();
     room.resolvedBattleShots.clear();
     room.lastBattleHitAt.clear();
+    room.battleFireZones.clear();
     const entries = [...room.players.entries()];
     entries.forEach(([client, player], index) => {
         player.hp = 100;
@@ -2265,7 +2382,8 @@ function applyBattleHit(client, message) {
         send(targetClient, { type: 'battle-hit-confirmed', hp: targetPlayer.hp });
         return;
     }
-    targetPlayer.hp = Math.max(0, targetPlayer.hp - BATTLE_HIT_DAMAGE);
+    const damage = shot.weaponId === 'SCW-1-004' ? 35 : BATTLE_HIT_DAMAGE;
+    targetPlayer.hp = Math.max(0, targetPlayer.hp - damage);
     if (targetPlayer.hp === 0) {
         targetPlayer.alive = false;
         shooter.matchScore += 1;
@@ -2319,8 +2437,9 @@ function applyBattleAbilityHit(client, message) {
         return;
     }
 
+    const maxDamage = message.weaponId === 'SCW-5-001' ? 50 : 25;
     const damage = Number.isFinite(message.damage)
-        ? Math.max(0, Math.min(25, message.damage))
+        ? Math.max(0, Math.min(maxDamage, message.damage))
         : 0;
     if (damage <= 0) return;
     const targets = [...room.players.entries()].filter(([targetClient, target]) => {
@@ -2838,6 +2957,10 @@ socketServer.on('connection', (client, request) => {
             applyBattleHit(client, message);
         } else if (message.type === 'battle-ability-hit') {
             applyBattleAbilityHit(client, message);
+        } else if (message.type === 'battle-fire-zone') {
+            createBattleFireZone(client, message);
+        } else if (message.type === 'battle-fire-hit') {
+            applyBattleFireHit(client, message);
         } else if (message.type === 'create-room') {
             leaveQueue(client);
             leaveRoom(client);
@@ -2949,6 +3072,11 @@ socketServer.on('connection', (client, request) => {
             if (message.kind === 'grenade') {
                 forwarded.targetX = message.targetX;
                 forwarded.targetY = message.targetY;
+                forwarded.weaponId = typeof message.weaponId === 'string' ? message.weaponId : '';
+                forwarded.isMolotov = message.isMolotov === true;
+            }
+            if (message.kind === 'shot' && message.weaponProfile === 'flare') {
+                forwarded.weaponProfile = 'flare';
             }
             if (room.mode === 'battle' && message.kind === 'shot' && forwarded.shotId) {
                 room.battleShots.set(forwarded.shotId, {
@@ -2958,6 +3086,7 @@ socketServer.on('connection', (client, request) => {
                     vx: message.vx,
                     vy: message.vy,
                     aspectRatio: message.aspectRatio,
+                    weaponId: typeof message.weaponId === 'string' ? message.weaponId : '',
                     aimAssistTargetId,
                     createdAt: Date.now()
                 });

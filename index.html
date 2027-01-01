@@ -10633,6 +10633,7 @@
                 }, 950);
             }
             const bullets = [];
+            const battleFireZones = [];
             let greenSpawnTimer = 0;
             let redSpawnTimer = 0;
             let orangeSpawnTimer = 0;
@@ -12724,6 +12725,10 @@
                 battleRoundResetApplied = true;
                 onlineBattleRound += 1;
                 bullets.length = 0;
+                battleFireZones.length = 0;
+                playerShotCooldown = 0;
+                auxiliaryShotCooldown = 0;
+                refillAllWeaponAmmo();
                 for (let index = 0; index < botCount; index++) {
                     const bot = aiBots[index];
                     const angle = (index / Math.max(1, botCount)) * Math.PI * 2;
@@ -12898,6 +12903,10 @@
                 onlineBattleHealth = 100;
                 oxygen = 100;
                 bullets.length = 0;
+                battleFireZones.length = 0;
+                playerShotCooldown = 0;
+                auxiliaryShotCooldown = 0;
+                refillAllWeaponAmmo();
                 mobileShootHeld = false;
                 mouseLeftDown = false;
                 mobileSprintHeld = false;
@@ -12988,6 +12997,10 @@
                 battleEliminatedNotice.classList.add('hidden');
                 onlineBattleRound = Number.isInteger(message.round) ? message.round : onlineBattleRound + 1;
                 updateOnlinePlayerStates(message.players);
+                battleFireZones.length = 0;
+                playerShotCooldown = 0;
+                auxiliaryShotCooldown = 0;
+                refillAllWeaponAmmo();
                 const localState = onlinePlayerStates.get(onlinePlayerId);
                 if (localState) {
                     player.x = localState.x * canvas.width;
@@ -13147,6 +13160,7 @@
                     message.damage = Number.isFinite(bullet.damage) ? bullet.damage : 1;
                     message.radius = (Number(bullet.radius) || 5) / minDimension;
                     message.weaponId = bullet.weaponId || '';
+                    message.weaponProfile = bullet.weaponProfile || '';
                     message.weaponAbility = bullet.weaponAbility || 'standard';
                     message.abilityPower = Number(bullet.abilityPower) || 1;
                     message.pierceRemaining = Number(bullet.pierceRemaining) || 0;
@@ -13165,6 +13179,7 @@
                     message.damage = Number.isFinite(bullet.damage) ? bullet.damage : 0;
                     message.radius = (Number(bullet.radius) || 5) / minDimension;
                     message.color = bullet.color || '#ff9f1a';
+                    message.isMolotov = bullet.isMolotov === true;
                 }
                 sendOnlineMessage(message);
             }
@@ -13431,12 +13446,14 @@
                         : PLAYER_BULLET_POLARITY_COLORS[polarity],
                     polarity,
                     damage: Number.isFinite(message.damage)
-                        ? Math.max(0, Math.min(25, message.damage))
+                        ? Math.max(0, Math.min(50, message.damage))
                         : 1,
                     knock: Number.isFinite(message.knock)
                         ? Math.max(0, Math.min(1200, message.knock))
                         : 180,
                     weaponId: typeof message.weaponId === 'string' ? message.weaponId : '',
+                    weaponProfile: typeof message.weaponProfile === 'string' ? message.weaponProfile : '',
+                    isFlare: message.weaponProfile === 'flare',
                     weaponAbility: ability,
                     abilityPower: Number.isFinite(message.abilityPower)
                         ? Math.max(0, Math.min(5, message.abilityPower))
@@ -13457,11 +13474,34 @@
                     bullet.speed = Math.hypot(bullet.vx, bullet.vy);
                     bullet.weaponId = typeof message.weaponId === 'string' ? message.weaponId : '';
                     bullet.utilityMode = utilityMode;
+                    bullet.isMolotov = message.isMolotov === true;
                     bullet.blastRadius = Number.isFinite(message.blastRadius)
                         ? Math.max(0, Math.min(0.6, message.blastRadius)) * minDimension
                         : 0;
                 }
                 bullets.push(bullet);
+            }
+
+            function receiveBattleFireZone(message) {
+                if (!onlineMode || onlineMatchType !== 'battle'
+                    || typeof message.zoneId !== 'string'
+                    || typeof message.ownerId !== 'string'
+                    || !['flare', 'molotov'].includes(message.kind)
+                    || !Number.isFinite(message.x) || message.x < 0 || message.x > 1
+                    || !Number.isFinite(message.y) || message.y < 0 || message.y > 1
+                    || !Number.isFinite(message.radius) || message.radius <= 0 || message.radius > 0.25
+                    || message.ownerId === onlinePlayerId) return;
+                createBattleFireZone(
+                    message.x * canvas.width,
+                    message.y * canvas.height,
+                    message.kind,
+                    message.ownerId,
+                    {
+                        id: message.zoneId,
+                        radius: message.radius * Math.min(canvas.width, canvas.height),
+                        broadcast: false
+                    }
+                );
             }
 
             function updatePauseButtonVisibility() {
@@ -14109,6 +14149,10 @@
                 }
                 if (message.type === 'player-projectile') {
                     receiveOnlineProjectile(message);
+                    return;
+                }
+                if (message.type === 'battle-fire-zone') {
+                    receiveBattleFireZone(message);
                     return;
                 }
                 if (message.type === 'team-sniper-state') {
@@ -17163,6 +17207,7 @@
                 sniperOrbRewardPopups.length = 0;
                 clearDeathOrbDrops();
                 bullets.length = 0;
+                battleFireZones.length = 0;
                 debrisPieces.length = 0;
                 shockwaves.length = 0;
                 damageNumbers.length = 0;
@@ -19647,7 +19692,7 @@
             function getProjectileDamage(bullet) {
                 const damage = Number(bullet?.damage);
                 return Number.isFinite(damage) && damage > 0
-                    ? Math.min(25, damage)
+                    ? Math.min(50, damage)
                     : 1;
             }
 
@@ -19758,8 +19803,15 @@
                     weaponName: equippedWeapon?.name || (isShotgun ? 'DEFAULT SHOTGUN' : isAuxiliary ? 'DEFAULT RIFLE' : 'DEFAULT PISTOL'),
                     polarity,
                     color: isShotgun ? (equippedWeapon?.effectColor || '#ffbd62') : isAuxiliary ? '#00ff66' : PLAYER_BULLET_POLARITY_COLORS[polarity],
-                    damage: tuning.damage * (Number(shotOptions.damageScale) || 1)
+                    damage: equippedWeapon?.profile === 'crossbow'
+                        ? 35
+                        : tuning.damage * (Number(shotOptions.damageScale) || 1)
                         * (tuning.ability === 'piercing' ? 1 + tuning.abilityPower * 0.12 : 1),
+                    weaponProfile: equippedWeapon?.profile || '',
+                    isFlare: equippedWeapon?.profile === 'flare',
+                    maxTravelDistance: equippedWeapon?.profile === 'flare'
+                        ? Math.max(250, Number(equippedWeapon.range) || 900)
+                        : 0,
                     weaponAbility: tuning.ability,
                     abilityPower: tuning.abilityPower,
                     pierceRemaining: tuning.ability === 'piercing' ? 1 + Math.floor(tuning.abilityPower / 1.5) : 0,
@@ -20167,7 +20219,7 @@
 
             function applyAiBattleAbilityAt(x, y, radius, damage, effectColor) {
                 if (!aiBotsMode || onlineMatchType !== 'battle') return 0;
-                const actualDamage = Number.isFinite(damage) ? Math.max(0, Math.min(25, damage)) : 0;
+                const actualDamage = Number.isFinite(damage) ? Math.max(0, Math.min(50, damage)) : 0;
                 if (actualDamage <= 0) return 0;
                 let hitCount = 0;
                 for (const bot of aiBots) {
@@ -20395,6 +20447,7 @@
                         blastRadius: activeHeavyExplosionRadius,
                         damage: heavyTuning.damage,
                         weaponId: heavyWeapon?.id || null,
+                        isMolotov: heavyWeapon?.profile === 'molotov',
                         isGrenade: true,
                         targetX: player.x,
                         targetY: player.y,
@@ -20422,6 +20475,7 @@
                     blastRadius: activeHeavyExplosionRadius,
                     damage: heavyTuning.damage,
                     weaponId: heavyWeapon?.id || null,
+                    isMolotov: heavyWeapon?.profile === 'molotov',
                     isGrenade: true,
                     targetX,
                     targetY,
@@ -20432,11 +20486,160 @@
                 updateExplodeCooldownUI();
             }
 
+            function createBattleFireZone(x, y, kind, ownerId, options = {}) {
+                if (!Number.isFinite(x) || !Number.isFinite(y)
+                    || !['flare', 'molotov'].includes(kind)) return null;
+                const minDimension = Math.max(1, Math.min(canvas.width, canvas.height));
+                const requestedRadius = Number.isFinite(options.radius)
+                    ? options.radius
+                    : kind === 'molotov'
+                        ? Math.max(70, Math.min(125, activeHeavyExplosionRadius * 0.62))
+                        : Math.max(48, Math.min(82, minDimension * 0.075));
+                const radius = Math.min(requestedRadius, minDimension * 0.24);
+                const duration = kind === 'molotov' ? 30 : 10;
+                const zone = {
+                    id: options.id || createRuntimeId(),
+                    x,
+                    y,
+                    radius,
+                    kind,
+                    ownerId: ownerId || (onlineMode ? onlinePlayerId : 'ai-player'),
+                    ownerTeamId: ownerId && aiBotsMode
+                        ? (aiBots.find(bot => bot.id === ownerId)?.teamId ?? (ownerId === 'ai-player' ? 0 : -1))
+                        : ownerId === 'ai-player' ? 0 : -1,
+                    remaining: duration,
+                    age: 0,
+                    networkTickRemaining: 0.25,
+                    burnTargets: new Map()
+                };
+                battleFireZones.push(zone);
+                if (battleFireZones.length > 24) battleFireZones.shift();
+                if (options.broadcast !== false && onlineMode && onlineMatchType === 'battle'
+                    && zone.ownerId === onlinePlayerId) {
+                    sendOnlineMessage({
+                        type: 'battle-fire-zone',
+                        zoneId: zone.id,
+                        kind,
+                        x: x / canvas.width,
+                        y: y / canvas.height,
+                        radius: radius / minDimension,
+                        aspectRatio: canvas.width / Math.max(1, canvas.height)
+                    });
+                }
+                return zone;
+            }
+
+            function createFireZoneFromFlare(bullet, x = bullet?.x, y = bullet?.y) {
+                if (!bullet?.isFlare || (bullet.remotePlayerShot && !bullet.isLocalBotShot)) return null;
+                const ownerId = bullet.shooterId || (onlineMode ? onlinePlayerId : 'ai-player');
+                return createBattleFireZone(x, y, 'flare', ownerId);
+            }
+
+            function updateBattleFireZones(dt) {
+                for (let index = battleFireZones.length - 1; index >= 0; index--) {
+                    const zone = battleFireZones[index];
+                    zone.remaining -= dt;
+                    zone.age += dt;
+                    if (zone.remaining <= 0) {
+                        battleFireZones.splice(index, 1);
+                        continue;
+                    }
+                    if (onlineMode && onlineMatchType === 'battle' && zone.ownerId === onlinePlayerId) {
+                        zone.networkTickRemaining -= dt;
+                        if (zone.networkTickRemaining <= 0) {
+                            sendOnlineMessage({
+                                type: 'battle-fire-hit',
+                                zoneId: zone.id,
+                                aspectRatio: canvas.width / Math.max(1, canvas.height)
+                            });
+                            zone.networkTickRemaining += 0.25;
+                        }
+                    }
+                    if (!aiBotsMode || aiBotsMatchType !== 'battle') continue;
+
+                    const currentTargets = new Set();
+                    const damageTarget = (targetId, target, targetX, targetY, takeDamage, isAlive = true) => {
+                        if (!isAlive || targetId === zone.ownerId
+                            || Math.hypot(targetX - zone.x, targetY - zone.y) > zone.radius + player.radius * 0.35) {
+                            return;
+                        }
+                        currentTargets.add(targetId);
+                        let state = zone.burnTargets.get(targetId);
+                        if (!state) {
+                            state = { elapsed: 0, nextDamageAt: 0.5 };
+                            zone.burnTargets.set(targetId, state);
+                        }
+                        state.elapsed += dt;
+                        if (state.elapsed < state.nextDamageAt) return;
+                        state.nextDamageAt += 0.25;
+                        takeDamage(target);
+                        spawnExplosionEffect(targetX, targetY, '#ff7a1a', 5);
+                    };
+
+                    for (const bot of aiBots) {
+                        if (bot.teamId === zone.ownerTeamId) continue;
+                        damageTarget(
+                            bot.id,
+                            bot,
+                            bot.x * canvas.width,
+                            bot.y * canvas.height,
+                            target => {
+                                target.hp = Math.max(0, target.hp - 5);
+                                if (target.hp > 0) return;
+                                target.alive = false;
+                                spawnExplosionEffect(target.x * canvas.width, target.y * canvas.height, '#ff7a1a', 30);
+                                if (!aiBots.some(candidate =>
+                                    candidate.teamId === target.teamId && candidate.alive && candidate.hp > 0
+                                )) {
+                                    finishAiBotsRound(target.teamId === 0 ? 1 : 0);
+                                }
+                                updateMatchHud();
+                            },
+                            bot.alive && bot.hp > 0
+                        );
+                    }
+                    if (zone.ownerTeamId !== 0) {
+                        damageTarget(
+                            'ai-player',
+                            player,
+                            player.x,
+                            player.y,
+                            () => {
+                                if (ownerInvincible) return;
+                                onlineBattleHealth = Math.max(0, onlineBattleHealth - 5);
+                                updateBattleHealthUI();
+                                if (onlineBattleHealth <= 0 && !battleEliminated) finishAiBotsRound(1);
+                            },
+                            !battleEliminated && onlineBattleHealth > 0
+                        );
+                    }
+                    for (const targetId of zone.burnTargets.keys()) {
+                        if (!currentTargets.has(targetId)) zone.burnTargets.delete(targetId);
+                    }
+                }
+            }
+
             function detonateGrenade(x, y, grenadeData = null, bulletRemovalQueue = null) {
                 const explosionRadius = Math.max(40, Number(grenadeData?.blastRadius) || activeHeavyExplosionRadius);
                 const utilityMode = grenadeData?.utilityMode || activeUtilityMode;
                 const utilityColor = grenadeData?.color || activeUtilityColor;
                 const abilityDamage = Number(grenadeData?.damage) || 0;
+                const isMolotov = grenadeData?.isMolotov === true
+                    || grenadeData?.weaponId === 'SCW-5-002';
+                if (isMolotov) {
+                    createBattleFireZone(
+                        x,
+                        y,
+                        'molotov',
+                        grenadeData?.shooterId || (onlineMode ? onlinePlayerId : 'ai-player')
+                    );
+                    spawnExplosionEffect(x, y, '#ff6b1a', 24);
+                    shockwaves.push({
+                        x, y, radius: 5, startRadius: 5, maxRadius: explosionRadius * 0.7,
+                        life: 0.38, maxLife: 0.38, color: '#ff8a24', lineWidth: 3
+                    });
+                    return;
+                }
                 let destroyed = 0;
                 const enemySets = [
                     { enemies: greenSnipers, color: '#00ff66' },
@@ -20481,6 +20684,7 @@
                             y: Math.max(0, Math.min(1, y / canvas.height)),
                             radius: explosionRadius / minDimension,
                             damage: battleDamage,
+                            weaponId: grenadeData?.weaponId || '',
                             aspectRatio: canvas.width / Math.max(1, canvas.height)
                         });
                     }
@@ -20680,7 +20884,9 @@
                 const abilityPower = Number(weapon.abilityPower) || 1;
                 const handling = Math.max(1, Math.min(100, Number(weapon.handling) || 60));
                 const baseDamage = Math.max(0, Number(weapon.damage) || 1);
-                const damage = baseDamage * (ability === 'piercing' ? 1 + abilityPower * 0.12 : 1);
+                const damage = weapon.profile === 'crossbow'
+                    ? 35
+                    : baseDamage * (ability === 'piercing' ? 1 + abilityPower * 0.12 : 1);
                 const radius = Math.max(2, Number(weapon.projectileSize) || 4)
                     + (ability === 'wide-sweep' ? 1 + abilityPower * 0.35 : 0);
                 const shotCount = pelletCount > 1 ? pelletCount : burstCount;
@@ -20705,6 +20911,11 @@
                         knock: division === 'auxiliary' ? 130 + handling : 150 + handling,
                         weaponDivision: division,
                         weaponId: weapon.id,
+                        weaponProfile: weapon.profile || '',
+                        isFlare: weapon.profile === 'flare',
+                        maxTravelDistance: weapon.profile === 'flare'
+                            ? Math.max(250, Number(weapon.range) || 900)
+                            : 0,
                         weaponAbility: ability,
                         abilityPower,
                         pierceRemaining: ability === 'piercing' ? 1 + Math.floor(abilityPower / 1.5) : 0
@@ -21647,6 +21858,61 @@
                 }
             }
 
+            function drawBattleFireZones() {
+                const glowFactor = getGlowMultiplier();
+                for (const zone of battleFireZones) {
+                    const fade = Math.min(1, zone.remaining / 1.2);
+                    const flicker = 0.88 + Math.sin(zone.age * 17) * 0.08 + Math.sin(zone.age * 31) * 0.04;
+                    ctx.save();
+                    ctx.globalAlpha = fade * 0.86;
+                    ctx.translate(zone.x, zone.y);
+                    ctx.scale(flicker, 0.92 + Math.sin(zone.age * 13) * 0.06);
+                    const groundGlow = ctx.createRadialGradient(0, 0, zone.radius * 0.08, 0, 0, zone.radius);
+                    groundGlow.addColorStop(0, 'rgba(255, 218, 93, 0.78)');
+                    groundGlow.addColorStop(0.35, 'rgba(255, 102, 18, 0.56)');
+                    groundGlow.addColorStop(0.72, 'rgba(242, 42, 10, 0.3)');
+                    groundGlow.addColorStop(1, 'rgba(100, 13, 4, 0)');
+                    ctx.fillStyle = groundGlow;
+                    ctx.shadowColor = '#ff5b12';
+                    ctx.shadowBlur = 30 * glowFactor;
+                    ctx.beginPath();
+                    ctx.ellipse(0, 0, zone.radius, zone.radius * 0.68, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                    for (let flame = 0; flame < 9; flame++) {
+                        const angle = flame / 9 * Math.PI * 2 + zone.age * 0.22;
+                        const offsetX = Math.cos(angle) * zone.radius * 0.42;
+                        const offsetY = Math.sin(angle) * zone.radius * 0.25;
+                        const height = zone.radius * (0.42 + 0.19 * (0.5 + Math.sin(zone.age * 12 + flame * 2.4) * 0.5));
+                        const width = zone.radius * (0.12 + 0.04 * Math.sin(zone.age * 16 + flame));
+                        ctx.save();
+                        ctx.translate(offsetX, offsetY);
+                        ctx.rotate(Math.sin(zone.age * 5 + flame) * 0.14);
+                        ctx.shadowBlur = 22 * glowFactor;
+                        const tongue = ctx.createLinearGradient(0, 0, 0, -height);
+                        tongue.addColorStop(0, 'rgba(255, 67, 12, 0.1)');
+                        tongue.addColorStop(0.35, 'rgba(255, 101, 18, 0.92)');
+                        tongue.addColorStop(0.72, 'rgba(255, 204, 74, 0.96)');
+                        tongue.addColorStop(1, 'rgba(255, 248, 190, 0.12)');
+                        ctx.fillStyle = tongue;
+                        ctx.beginPath();
+                        ctx.moveTo(-width, 2);
+                        ctx.quadraticCurveTo(-width * 0.8, -height * 0.48, 0, -height);
+                        ctx.quadraticCurveTo(width * 0.7, -height * 0.45, width, 2);
+                        ctx.closePath();
+                        ctx.fill();
+                        ctx.restore();
+                    }
+                    ctx.globalAlpha = fade * 0.72;
+                    ctx.fillStyle = '#ffb52e';
+                    ctx.shadowColor = '#fff0a1';
+                    ctx.shadowBlur = 18 * glowFactor;
+                    ctx.beginPath();
+                    ctx.ellipse(0, 0, zone.radius * 0.28, zone.radius * 0.16, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                }
+            }
+
             function renderCrosshair(context, x, y, scale, glow = 0) {
                 const size = crosshairSize * scale;
                 const gap = Math.min(crosshairGap * scale, size);
@@ -22280,7 +22546,14 @@
                     const previousY = b.y;
                     b.x += b.vx * dt;
                     b.y += b.vy * dt;
+                    if (b.isFlare) {
+                        b.travelledDistance = (Number(b.travelledDistance) || 0) + Math.hypot(
+                            b.x - previousX,
+                            b.y - previousY
+                        );
+                    }
                     if (b.x < -50 || b.x > canvas.width + 50 || b.y < -50 || b.y > canvas.height + 50) {
+                        createFireZoneFromFlare(b, Math.max(0, Math.min(canvas.width, b.x)), Math.max(0, Math.min(canvas.height, b.y)));
                         bullets.splice(i, 1);
                         continue;
                     }
@@ -22296,6 +22569,7 @@
                                     player.y,
                                     player.radius + b.radius
                                 )) {
+                                    createFireZoneFromFlare(b);
                                     if (!ownerInvincible) {
                                         onlineBattleHealth = Math.max(0, onlineBattleHealth - getProjectileDamage(b));
                                     }
@@ -22304,6 +22578,10 @@
                                     if (onlineBattleHealth <= 0 && !battleEliminated) {
                                         finishAiBotsRound(1);
                                     }
+                                } else if (b.isFlare && b.maxTravelDistance > 0
+                                    && b.travelledDistance >= b.maxTravelDistance) {
+                                    createFireZoneFromFlare(b);
+                                    bullets.splice(i, 1);
                                 }
                                 continue;
                             }
@@ -22351,6 +22629,7 @@
                                 if (aiBotsMode) {
                                     const bot = aiBots.find(candidate => candidate.id === hitPlayer.id);
                                     if (bot) {
+                                        createFireZoneFromFlare(b);
                                         bot.hp = Math.max(0, bot.hp - getProjectileDamage(b));
                                         if (bot.hp <= 0) {
                                             bot.alive = false;
@@ -22383,6 +22662,7 @@
                                     bullets.splice(i, 1);
                                     continue;
                                 }
+                                createFireZoneFromFlare(b);
                                 if (b.shotId && !b.isBotShot) {
                                     sendOnlineMessage({
                                         type: 'battle-hit',
@@ -22552,8 +22832,15 @@
                             if (hitEnemy) break;
                         }
                         if (hitEnemy) {
+                            createFireZoneFromFlare(b);
                             bullets.splice(i, 1);
                         }
+                        continue;
+                    }
+                    if (b.isFlare && b.maxTravelDistance > 0
+                        && b.travelledDistance >= b.maxTravelDistance) {
+                        createFireZoneFromFlare(b);
+                        bullets.splice(i, 1);
                         continue;
                     }
                     if (aiBotsMode && aiBotsMatchType === 'team'
@@ -22627,6 +22914,7 @@
                         if (bulletsMarkedForRemoval.has(bullets[i])) bullets.splice(i, 1);
                     }
                 }
+                updateBattleFireZones(dt);
 
                 if (!(ownerInvincible
                     && (isOwnerSoloSession() || isOnlineAdminSession() || isAiBotsAdminSession()))
@@ -22672,6 +22960,7 @@
                 drawOxygenOrbs(dt);
                 drawSniperRewardOrbs();
                 drawSnipers(dt);
+                drawBattleFireZones();
                 drawBullets();
                 drawShockwaves(dt);
                 drawPlayer(dt);
@@ -25510,7 +25799,7 @@
                 assault: { damage: 2.1, cooldown: 0.14, projectileSpeed: 1.08, projectileSize: 3.5, range: 1250, magazineSize: 30, reloadDuration: 1.45, fireMode: "AUTO", ability: "rapid-cycle" },
                 bow: { damage: 7.5, cooldown: 0.68, projectileSpeed: 1.04, projectileSize: 4, range: 1450, magazineSize: 1, reloadDuration: 1.1, fireMode: "SEMI", ability: "piercing" },
                 burst: { damage: 1.65, cooldown: 0.48, projectileSpeed: 1.12, projectileSize: 3.2, range: 1250, magazineSize: 24, reloadDuration: 1.55, fireMode: "3-ROUND BURST", burstCount: 3, ability: "wide-sweep" },
-                crossbow: { damage: 12, cooldown: 0.92, projectileSpeed: 1.2, projectileSize: 4.5, range: 1750, magazineSize: 1, reloadDuration: 1.3, fireMode: "BOLT", ability: "piercing", abilityPower: 1.8 },
+                crossbow: { damage: 35, cooldown: 0.92, projectileSpeed: 1.2, projectileSize: 4.5, range: 1750, magazineSize: 20, reloadDuration: 1.3, fireMode: "BOLT", ability: "piercing", abilityPower: 1.8 },
                 gunblade: { damage: 4.2, cooldown: 0.42, projectileSpeed: 1.02, projectileSize: 4, range: 900, magazineSize: 12, reloadDuration: 1.35, fireMode: "HYBRID", ability: "disruptor" },
                 rocket: { damage: 9, cooldown: 0.92, projectileSpeed: 0.78, projectileSize: 7, range: 1100, magazineSize: 4, reloadDuration: 1.8, fireMode: "ROCKET", ability: "blast-radius", abilityPower: 2.4 },
                 shotgun: { damage: 0.58, cooldown: 0.62, projectileSpeed: 0.82, projectileSize: 3.2, range: 540, magazineSize: 8, reloadDuration: 1.6, fireMode: "SCATTER", pellets: 9, spread: 0.42, ability: "wide-sweep" },
@@ -25537,8 +25826,8 @@
                 jumpPad: { damage: 0, cooldown: 7, blastRadius: 150, throwSpeed: 880, projectileSize: 9, utilityMode: "shock", fireMode: "DEPLOY" },
                 smokeGrenade: { damage: 0, cooldown: 6, blastRadius: 200, throwSpeed: 680, projectileSize: 9, utilityMode: "foam", fireMode: "DEPLOY" },
                 warHorn: { damage: 0, cooldown: 12, blastRadius: 240, throwSpeed: 520, projectileSize: 8, utilityMode: "pulse", fireMode: "SIGNAL" },
-                grenade: { damage: 8, cooldown: 5, blastRadius: 150, throwSpeed: 680, projectileSize: 9, utilityMode: "blast", fireMode: "EXPLOSIVE" },
-                molotov: { damage: 5, cooldown: 6, blastRadius: 175, throwSpeed: 640, projectileSize: 9, utilityMode: "blast", fireMode: "INCENDIARY" },
+                grenade: { damage: 50, cooldown: 5, blastRadius: 150, throwSpeed: 680, projectileSize: 9, utilityMode: "blast", fireMode: "EXPLOSIVE" },
+                molotov: { damage: 0, cooldown: 6, blastRadius: 175, throwSpeed: 640, projectileSize: 9, utilityMode: "blast", fireMode: "INCENDIARY" },
                 satchel: { damage: 12, cooldown: 8, blastRadius: 210, throwSpeed: 580, projectileSize: 11, utilityMode: "blast", fireMode: "CHARGE" }
             };
             const rarities = ["STANDARD", "ADVANCED", "SPECIALIST", "EXPERIMENTAL", "ELITE", "CLASSIFIED", "PROTOTYPE"];
