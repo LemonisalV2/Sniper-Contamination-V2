@@ -5498,7 +5498,7 @@
 
         .scArmoryDetail {
             display: grid;
-            grid-template-columns: minmax(0, 1fr) minmax(250px, .8fr);
+            grid-template-columns: minmax(0, 1fr);
             gap: 14px;
             margin-top: 12px;
             padding: 14px;
@@ -5565,52 +5565,6 @@
             background: #00b94b;
             color: #001b0b;
             border-color: #00ff66
-        }
-
-        .scSkinRow {
-            display: flex;
-            gap: 6px;
-            flex-wrap: wrap;
-            margin-top: 8px
-        }
-
-        .scSkinChip {
-            padding: 6px 8px;
-            border: 1px solid rgba(0, 255, 102, .2);
-            border-radius: 7px;
-            background: #07110c;
-            color: #a8c8b2;
-            font-size: 9px;
-            cursor: pointer
-        }
-
-        .scSkinChip.active {
-            border-color: #00ff66;
-            color: #00ff66;
-            background: rgba(0, 255, 102, .1)
-        }
-
-        .scSoundTools {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 6px;
-            margin-top: 8px
-        }
-
-        .scSoundTools label {
-            display: block;
-            padding: 8px;
-            border: 1px dashed rgba(0, 255, 102, .25);
-            border-radius: 7px;
-            color: #9fbea9;
-            font-size: 9px
-        }
-
-        .scSoundTools input {
-            display: block;
-            width: 100%;
-            margin-top: 5px;
-            font-size: 9px
         }
 
         .scArmoryNotice {
@@ -6531,9 +6485,9 @@
             <div class="scArmoryPanel" role="dialog" aria-modal="true" aria-labelledby="scArmoryTitle">
                 <header class="scArmoryHeader">
                     <div>
-                        <div class="scArmoryEyebrow">SNIPER CONTAMINATION // WEAPON DATABASE</div>
+                        <div class="scArmoryEyebrow">SNIPER CONTAMINATION // WEAPON ARMORY</div>
                         <div class="scArmoryTitle" id="scArmoryTitle">CONTAMINATION ARMORY</div>
-                        <div class="scArmorySub">FIVE LOADOUT SLOTS · 33 WEAPONS · BUILT-IN SOUND LAB</div>
+                        <div class="scArmorySub">FIVE LOADOUT SLOTS · BROWSE, FILTER, BUY AND EQUIP</div>
                     </div>
                     <button class="scArmoryClose" id="scArmoryClose" type="button">✕ CLOSE</button>
                 </header>
@@ -6541,7 +6495,7 @@
                     <span><strong id="scArmoryTotal">33</strong> REGISTERED WEAPONS</span>
                     <span><strong id="scArmorySlotCount">9</strong> IN THIS SLOT</span>
                     <span><strong id="scArmoryEquipped">0/5</strong> SLOTS EQUIPPED</span>
-                    <span><strong id="scArmorySkinCount">4</strong> SKIN TIERS</span><span class="scArmoryWallet">ENERGY
+                    <span class="scArmoryWallet">ENERGY
                         ORBS <strong id="scArmoryBalance">0</strong></span>
                 </div>
                 <div class="scArmoryBody">
@@ -6602,12 +6556,8 @@
                         <div id="scArmoryGrid" class="scArmoryGrid" aria-live="polite"></div>
                         <section id="scArmoryDetail" class="scArmoryDetail" aria-live="polite">
                             <div>
-                                <h3>SELECT AN ITEM</h3>
-                                <p>Choose an item from the division to inspect its specifications, skins and equipment
-                                    options.</p>
-                            </div>
-                            <div>
-                                <p>WEAPON DATA // AWAITING SELECTION</p>
+                                <h3>SELECT A WEAPON</h3>
+                                <p>Choose a weapon to view its stats, price and loadout options.</p>
                             </div>
                         </section>
                     </main>
@@ -15268,6 +15218,8 @@
             const OWNER_ACCOUNT_ID = '3';
             const ACCOUNT_PROFILE_CACHE_KEY = 'sniperContaminationAccountProfileV1';
             let currentAccount = null;
+            let verifiedAdminAccountId = '';
+            let verifiedAdminRole = 'player';
             let accountSessionRefreshInFlight = false;
             let selectedMessageFriend = null;
             let messagePollingTimer = null;
@@ -15292,7 +15244,11 @@
             }
 
             function isAiBotsAdminSession() {
-                return Boolean(aiBotsMode && running);
+                return Boolean(aiBotsMode
+                    && running
+                    && currentAccount
+                    && String(currentAccount.id) === verifiedAdminAccountId
+                    && ['owner', 'admin'].includes(verifiedAdminRole));
             }
 
             function isOnlineAdminSession() {
@@ -15470,11 +15426,7 @@
             function updateSoloAdminVisibility() {
                 if ((!isOwnerSoloSession() && !isOnlineAdminSession() && !isAiBotsAdminSession() || dead)
                     && !soloAdminOverlay.classList.contains('hidden')) {
-                    soloAdminOverlay.classList.add('hidden');
-                    soloAdminOverlay.setAttribute('aria-hidden', 'true');
-                    soloAdminOverlay.classList.remove('onlineAdminMode', 'aiBotsAdminMode', 'teamAdminMode');
-                    soloAdminTitle.textContent = 'SOLO CONTROL DECK';
-                    soloAdminNotice.textContent = 'Owner-only local tools. Press Right Control to show or hide. Disabled online.';
+                    closeSoloAdminOverlay();
                 }
             }
 
@@ -16049,6 +16001,10 @@
             function updateAccountDisplay(account) {
                 const previousAccountId = String(currentAccount?.id || '');
                 const nextAccountId = String(account?.id || '');
+                if (previousAccountId !== nextAccountId) {
+                    verifiedAdminAccountId = '';
+                    verifiedAdminRole = 'player';
+                }
                 if (previousAccountId && previousAccountId !== nextAccountId) {
                     clearAdminAccessNotification();
                 }
@@ -16590,6 +16546,9 @@
             };
 
             function handleAccountSessionFailure(error) {
+                verifiedAdminAccountId = '';
+                verifiedAdminRole = 'player';
+                updateSoloAdminVisibility();
                 if (error.status === 401) {
                     clearCachedAccountProfile();
                     updateAccountDisplay(null);
@@ -16609,10 +16568,13 @@
             }
 
             function applyAccountSessionData(data) {
-                if (!data || !data.account) {
+                if (!data || !data.account || !['owner', 'admin', 'player'].includes(data.role)) {
                     throw new Error('The account session response was invalid.');
                 }
                 updateAccountDisplay(data.account);
+                verifiedAdminAccountId = String(data.account.id);
+                verifiedAdminRole = data.role;
+                updateSoloAdminVisibility();
                 queueAdminAccessNotifications(data.adminAccessNotifications);
             }
 
@@ -16639,10 +16601,21 @@
                     if (!data.account || String(data.account.id) !== accountId) {
                         throw new Error('The account session response did not match the signed-in account.');
                     }
+                    if (!['owner', 'admin', 'player'].includes(data.role)) {
+                        throw new Error('The account service returned an invalid role.');
+                    }
+                    verifiedAdminAccountId = accountId;
+                    verifiedAdminRole = data.role;
+                    updateSoloAdminVisibility();
                     queueAdminAccessNotifications(data.adminAccessNotifications);
                 } catch (error) {
                     if (error.status === 401) handleAccountSessionFailure(error);
-                    else console.warn('Could not check for admin access notifications.', error);
+                    else {
+                        verifiedAdminAccountId = '';
+                        verifiedAdminRole = 'player';
+                        updateSoloAdminVisibility();
+                        console.warn('Could not check for admin access notifications.', error);
+                    }
                 } finally {
                     adminAccessNotificationPollInFlight = false;
                 }
@@ -17271,8 +17244,7 @@
                 updateBattleHealthUI();
                 survivedStopwatch.classList.toggle('hidden',
                     (onlineMode || aiBotsMode) && onlineMatchType === 'battle');
-                explodeCooldownDisplay.classList.toggle('hidden',
-                    (onlineMode || aiBotsMode) && onlineMatchType === 'battle');
+                explodeCooldownDisplay.classList.remove('hidden');
                 menu.classList.add('hidden');
                 settingsScreen.classList.add('hidden');
                 pauseOverlay.classList.add('hidden');
@@ -19614,7 +19586,7 @@
             }
 
             function updatePrecisionCamera() {
-                const targetZoom = precisionAimHeld && (selectedAbility === 0 || selectedAbility === 1) ? 1.10 : 1;
+                const targetZoom = precisionAimHeld && (selectedAbility === 0 || selectedAbility === 1) ? 1.4 : 1;
                 precisionZoom += (targetZoom - precisionZoom) * 0.22;
                 if (!precisionAimHeld && Math.abs(precisionZoom - 1) < 0.002) {
                     precisionZoom = 1;
@@ -19930,11 +19902,9 @@
 
             function updateAbilityUI() {
                 if (!explodeCooldownDisplay) return;
-                const battleMode = onlineMatchType === 'battle';
-                [explodeButton, meleeButton, empButton].forEach(button => button.classList.toggle('hidden', battleMode));
                 if (selectedAbility >= getSelectableAbilityCount()) selectedAbility = 0;
-                explodeCooldownDisplay.style.display = mobileMode ? 'none' : '';
-                explodeCooldownDisplay.style.bottom = oxygenLoss && !mobileMode ? '58px' : '32px';
+                explodeCooldownDisplay.style.display = '';
+                explodeCooldownDisplay.style.bottom = oxygenLoss ? '58px' : '32px';
                 const active = (division) => window.SCV2_ARMORY?.getEquippedWeapon?.(division);
                 const primary = active('extermination');
                 const auxiliary = active('auxiliary');
@@ -20021,7 +19991,7 @@
             }
 
             function getSelectableAbilityCount() {
-                return onlineMatchType === 'battle' ? 2 : 5;
+                return 5;
             }
 
             function selectAbility(index) {
@@ -20044,13 +20014,24 @@
 
             function triggerMeleeAttack() {
                 if (!running || paused || dead || touchDeathActive || battleEliminated || battleCountdownLocked || meleeCooldown > 0) return;
-                if (onlineMatchType === 'battle') return;
                 const meleeWeapon = window.SCV2_ARMORY?.getEquippedWeapon?.('close-combat') || null;
                 const meleeTuning = getWeaponTuning('close-combat');
                 const radius = Math.max(34, Math.min(118, Number(meleeWeapon?.reach) || 54));
                 meleeCooldown = meleeTuning.cooldown;
                 const effectColor = meleeWeapon?.effectColor || '#b6ff42';
-                if (onlineMatchType === 'team') {
+                if (onlineMatchType === 'battle') {
+                    if (aiBotsMode) {
+                        applyAiBattleAbilityAt(player.x, player.y, radius, meleeTuning.damage, effectColor);
+                    } else if (onlineMode) {
+                        sendOnlineMessage({
+                            type: 'battle-ability-hit',
+                            ability: 'melee',
+                            reach: radius / Math.max(1, Math.min(canvas.width, canvas.height)),
+                            damage: meleeTuning.damage,
+                            aspectRatio: canvas.width / Math.max(1, canvas.height)
+                        });
+                    }
+                } else if (onlineMatchType === 'team') {
                     if (onlineMode) {
                         sendOnlineMessage({
                             type: 'team-melee-request',
@@ -20083,6 +20064,44 @@
                 updateAbilityUI();
             }
 
+            function applyAiBattleAbilityAt(x, y, radius, damage, effectColor) {
+                if (!aiBotsMode || onlineMatchType !== 'battle') return 0;
+                const actualDamage = Number.isFinite(damage) ? Math.max(0, Math.min(25, damage)) : 0;
+                if (actualDamage <= 0) return 0;
+                let hitCount = 0;
+                for (const bot of aiBots) {
+                    if (!bot.alive || bot.hp <= 0 || bot.teamId === 0) continue;
+                    const botX = bot.x * canvas.width;
+                    const botY = bot.y * canvas.height;
+                    if (Math.hypot(botX - x, botY - y) > radius + player.radius * 0.35) continue;
+                    bot.hp = Math.max(0, bot.hp - actualDamage);
+                    hitCount++;
+                    if (bot.hp <= 0) {
+                        bot.alive = false;
+                        spawnExplosionEffect(botX, botY, effectColor || '#ff9f1a', 42);
+                        shockwaves.push({
+                            x: botX,
+                            y: botY,
+                            radius: 12,
+                            startRadius: 12,
+                            maxRadius: player.radius * 5,
+                            life: .55,
+                            maxLife: .55,
+                            color: effectColor || '#ff9f1a'
+                        });
+                    } else {
+                        spawnExplosionEffect(botX, botY, effectColor || '#ff9f1a', 8);
+                    }
+                }
+                if (hitCount) {
+                    updateMatchHud();
+                    if (!aiBots.some(bot => bot.teamId !== 0 && bot.alive && bot.hp > 0)) {
+                        finishAiBotsRound(0);
+                    }
+                }
+                return hitCount;
+            }
+
             function applyTeamMeleeAt(x, y, radius, damage, effectColor) {
                 if (onlineMode && !isTeamWorldAuthority()) return;
                 const actualDamage = Number.isFinite(damage) && damage > 0 ? Math.min(25, damage) : 1;
@@ -20106,7 +20125,6 @@
 
             function triggerPurifierAbility() {
                 if (!running || paused || dead || touchDeathActive || battleEliminated || battleCountdownLocked || empCooldown > 0) return;
-                if (onlineMatchType === 'battle') return;
                 const tuning = getWeaponTuning('countermeasures');
                 const weapon = tuning.weapon;
                 const utilityMode = weapon?.utilityMode || 'pulse';
@@ -20122,6 +20140,7 @@
                         color,
                         utilityMode,
                         blastRadius: radius,
+                        damage: tuning.damage,
                         weaponId: weapon?.id || null,
                         targetX: player.x,
                         targetY: player.y,
@@ -20146,6 +20165,7 @@
                     color,
                     utilityMode,
                     blastRadius: radius,
+                    damage: tuning.damage,
                     weaponId: weapon?.id || null,
                     isGrenade: true,
                     targetX,
@@ -20224,7 +20244,7 @@
             }
 
             function triggerGrenade() {
-                if (!running || paused || dead || onlineMatchType === 'battle' || touchDeathActive || explodeCooldown > 0) return;
+                if (!running || paused || dead || touchDeathActive || battleEliminated || battleCountdownLocked || explodeCooldown > 0) return;
                 const heavyTuning = getWeaponTuning('heavy-ordnance');
                 const heavyWeapon = heavyTuning.weapon;
                 activeHeavyExplosionRadius = Math.max(55, Math.min(240, Number(heavyWeapon?.blastRadius) || 118));
@@ -20242,6 +20262,7 @@
                         color: activeUtilityColor,
                         utilityMode: activeUtilityMode,
                         blastRadius: activeHeavyExplosionRadius,
+                        damage: heavyTuning.damage,
                         weaponId: heavyWeapon?.id || null,
                         isGrenade: true,
                         targetX: player.x,
@@ -20268,6 +20289,7 @@
                     color: activeUtilityColor,
                     utilityMode: activeUtilityMode,
                     blastRadius: activeHeavyExplosionRadius,
+                    damage: heavyTuning.damage,
                     weaponId: heavyWeapon?.id || null,
                     isGrenade: true,
                     targetX,
@@ -20283,6 +20305,7 @@
                 const explosionRadius = Math.max(40, Number(grenadeData?.blastRadius) || activeHeavyExplosionRadius);
                 const utilityMode = grenadeData?.utilityMode || activeUtilityMode;
                 const utilityColor = grenadeData?.color || activeUtilityColor;
+                const abilityDamage = Number(grenadeData?.damage) || 0;
                 let destroyed = 0;
                 const enemySets = [
                     { enemies: greenSnipers, color: '#00ff66' },
@@ -20309,6 +20332,22 @@
                             enemySet.splice(i, 1);
                             destroyed++;
                         }
+                    }
+                }
+                if (onlineMatchType === 'battle' && abilityDamage > 0) {
+                    if (aiBotsMode) {
+                        applyAiBattleAbilityAt(x, y, explosionRadius, abilityDamage, utilityColor);
+                    } else if (onlineMode) {
+                        const minDimension = Math.max(1, Math.min(canvas.width, canvas.height));
+                        sendOnlineMessage({
+                            type: 'battle-ability-hit',
+                            ability: 'explosion',
+                            x: Math.max(0, Math.min(1, x / canvas.width)),
+                            y: Math.max(0, Math.min(1, y / canvas.height)),
+                            radius: explosionRadius / minDimension,
+                            damage: abilityDamage,
+                            aspectRatio: canvas.width / Math.max(1, canvas.height)
+                        });
                     }
                 }
                 if (utilityMode === 'pulse') {
@@ -25359,12 +25398,6 @@
                 satchel: { damage: 12, cooldown: 8, blastRadius: 210, throwSpeed: 580, projectileSize: 11, utilityMode: "blast", fireMode: "CHARGE" }
             };
             const rarities = ["STANDARD", "ADVANCED", "SPECIALIST", "EXPERIMENTAL", "ELITE", "CLASSIFIED", "PROTOTYPE"];
-            const skins = [
-                { id: "standard", name: "STANDARD ISSUE", tier: "BASE" },
-                { id: "hazmat", name: "HAZMAT RESPONSE", tier: "UNCOMMON" },
-                { id: "sterile", name: "STERILE PROTOCOL", tier: "RARE" },
-                { id: "apex", name: "APEX FINISH", tier: "SPECIAL" }
-            ];
             const catalog = [];
 
             function seeded(seed) {
@@ -25402,7 +25435,6 @@
                         ability: profile.ability || "standard",
                         abilityPower: profile.abilityPower || round(0.65 + rand() * 1.65, 2),
                         unlock: i === 0 ? "STARTER" : "SHOP PURCHASE",
-                        skins: skins.map(s => ({ ...s })),
                         index: i + 1,
                         effectColor: division.color,
                         ...profile,
@@ -25581,7 +25613,6 @@
             const state = {
                 division: "extermination",
                 selected: null,
-                skin: "standard",
                 query: "",
                 rarity: "all",
 
@@ -25597,27 +25628,12 @@
                 },
 
                 equipped: readStore("scArmoryEquipped", {}),
-                equippedSkins: readStore("scArmoryEquippedSkins", {}),
                 owned: readStore(ORB_OWNED_KEY, {}),
                 soundContext: null
             };
             function readStore(key, fallback) { try { return JSON.parse(localStorage.getItem(key)) ?? fallback } catch (_) { return fallback } }
             function saveStore(key, value) { try { localStorage.setItem(key, JSON.stringify(value)) } catch (_) { } }
 
-            const dbPromise = new Promise(resolve => {
-                if (!("indexedDB" in window)) { resolve(null); return; }
-                const req = indexedDB.open("SCV2_ArmoryAssets", 1);
-                req.onupgradeneeded = () => { const db = req.result; if (!db.objectStoreNames.contains("audio")) db.createObjectStore("audio") };
-                req.onsuccess = () => resolve(req.result); req.onerror = () => resolve(null);
-            });
-            async function storeAudio(key, blob) {
-                const db = await dbPromise; if (!db) return false;
-                return new Promise(resolve => { const tx = db.transaction("audio", "readwrite"); tx.objectStore("audio").put(blob, key); tx.oncomplete = () => resolve(true); tx.onerror = () => resolve(false) });
-            }
-            async function getAudio(key) {
-                const db = await dbPromise; if (!db) return null;
-                return new Promise(resolve => { const tx = db.transaction("audio", "readonly"), r = tx.objectStore("audio").get(key); r.onsuccess = () => resolve(r.result || null); r.onerror = () => resolve(null) });
-            }
             function currentWeapon(divisionId) {
                 const id = state.equipped[divisionId];
                 return catalog.find(item => item.id === id) || catalog.find(item => item.division === divisionId && item.index === 1) || null;
@@ -25636,8 +25652,8 @@
                 const seed = Number(profile.seed) || 1;
                 const now = ctx.currentTime;
                 const base = Math.max(65, Number(profile.base) || 260);
-                const eventFactor = event === "reload" ? 0.58 : event === "inspect" ? 1.42 : 1;
-                const duration = Math.max(0.045, Number(profile.duration) || 0.1) * (event === "fire" ? 1 : event === "reload" ? 2.1 : 1.35);
+                const eventFactor = event === "reload" ? 0.58 : 1;
+                const duration = Math.max(0.045, Number(profile.duration) || 0.1) * (event === "reload" ? 2.1 : 1);
                 const end = now + duration + Number(profile.decay || 0.12);
                 const master = ctx.createGain();
                 const filter = ctx.createBiquadFilter();
@@ -25686,31 +25702,10 @@
                 noise.connect(noiseGain).connect(filter);
                 noise.start(now); noise.stop(now + noiseLength / ctx.sampleRate);
             }
-            const customAudioCache = new Map();
-            const customAudioLookups = new Set();
-            function playCustomBlob(blob) {
-                const url = URL.createObjectURL(blob);
-                const audio = new Audio(url);
-                audio.volume = 0.82;
-                audio.addEventListener("ended", () => URL.revokeObjectURL(url), { once: true });
-                audio.addEventListener("error", () => URL.revokeObjectURL(url), { once: true });
-                audio.play().catch(() => URL.revokeObjectURL(url));
-            }
-            function playWeaponSound(divisionId, event = "fire", weaponOverride = null, skinOverride = null) {
+            function playWeaponSound(divisionId, event = "fire", weaponOverride = null) {
                 const weapon = weaponOverride || currentWeapon(divisionId);
                 if (!weapon) return;
-                const skinId = skinOverride || state.equippedSkins[divisionId] || "standard";
-                const key = `${weapon.id}|${skinId}|${event}`;
-                if (customAudioCache.has(key)) {
-                    playCustomBlob(customAudioCache.get(key));
-                    return;
-                }
-                // Generate an immediate per-weapon sound; look up any uploaded replacement off the hot path.
                 playSynthSound(weapon, event);
-                if (!customAudioLookups.has(key)) {
-                    customAudioLookups.add(key);
-                    void getAudio(key).then(blob => { if (blob) customAudioCache.set(key, blob) });
-                }
             }
 
             function open() { applyArmoryTranslations(); overlay.classList.remove("hidden"); overlay.setAttribute("aria-hidden", "false"); $("scArmoryBalance").textContent = getOrbBalance().toLocaleString(); renderCategories(); renderGrid(); renderDetail(); $("scArmoryClose").focus({ preventScroll: true }) }
@@ -25798,7 +25793,7 @@
                     const slotTotal = catalog.filter(item => item.division === w.division).length;
                     return `<button type="button" class="scWeaponCard ${state.selected?.id === w.id ? "selected" : ""} ${isEquipped ? "equipped" : ""}" data-id="${w.id}"><div class="scWeaponCode">${w.id}${isEquipped ? " · EQUIPPED" : isOwned ? " · OWNED" : ` · ${weaponPrice(w).toLocaleString()} ORBS`}</div><div class="scWeaponName">${w.name}</div><div class="scWeaponMeta">${w.fireMode} · ${w.index}/${slotTotal}</div><div class="scRarity">${w.rarity}</div></button>`;
                 }).join("") || '<div class="scArmoryNotice">NO MATCHING ITEMS IN THIS SLOT.</div>';
-                $("scArmoryGrid").querySelectorAll("[data-id]").forEach(b => b.addEventListener("click", () => { state.selected = catalog.find(w => w.id === b.dataset.id); state.skin = state.equippedSkins[state.division] || "standard"; renderGrid(); renderDetail() }));
+                $("scArmoryGrid").querySelectorAll("[data-id]").forEach(b => b.addEventListener("click", () => { state.selected = catalog.find(w => w.id === b.dataset.id); renderGrid(); renderDetail() }));
                 $("scArmoryTotal").textContent = String(catalog.length);
                 $("scArmorySlotCount").textContent = String(catalog.filter(weapon => weapon.division === state.division).length);
                 $("scArmoryEquipped").textContent = `${divisions.filter(d => state.equipped[d.id]).length}/5`;
@@ -25806,7 +25801,7 @@
             function renderDetail() {
                 const w = state.selected;
                 if (!w) {
-                    $("scArmoryDetail").innerHTML = `<div><h3>SELECT A WEAPON</h3><p>Choose one of the ${catalog.filter(weapon => weapon.division === state.division).length} weapons in this slot to see its stats and equipment options.</p></div><div><p>${catalog.length} WEAPONS · FIVE SLOTS · INDIVIDUAL SOUND PROFILES</p></div>`;
+                    $("scArmoryDetail").innerHTML = `<div><h3>SELECT A WEAPON</h3><p>Choose one of the ${catalog.filter(weapon => weapon.division === state.division).length} weapons in this slot to see its stats, price and equipment options.</p></div>`;
                     return;
                 }
                 const equipped = state.equipped[w.division] === w.id;
@@ -25820,30 +25815,19 @@
                 $("scArmoryDetail").innerHTML = `
         <div>
           <div class="scWeaponCode">${w.id} // SLOT ${w.slot}</div><h3>${w.name}</h3>
-          <p>${w.divisionName} · ${w.rarity} · Catalogue item ${w.index} of ${catalog.filter(item => item.division === w.division).length} · ${w.fireMode}</p>
+          <p>${w.divisionName} · ${w.rarity} · ${w.fireMode}</p>
           <div class="scWeaponStats">${stats.map(([label, value]) => `<div class="scWeaponStat">${label}<b>${value}</b></div>`).join("")}</div>
           ${w.pellets ? `<div class="scArmoryNotice">PELLETS: ${w.pellets} · SPREAD: ${w.spread.toFixed(2)} · RANGE: ${w.range} units</div>` : ""}
           ${w.utilityMode ? `<div class="scArmoryNotice">DEPLOY SPEED: ${w.throwSpeed} · EFFECT: ${w.utilityMode.toUpperCase()}</div>` : ""}
-          <div class="scArmoryActions">${owned ? `<button class="scArmoryAction primary" id="scArmoryEquip" ${equipped ? "disabled" : ""}>${equipped ? "EQUIPPED" : "EQUIP TO SLOT"}</button>` : `<button class="scArmoryAction primary" id="scArmoryBuy">BUY WEAPON · ${price.toLocaleString()} ORBS</button>`}<button class="scArmoryAction" id="scArmoryInspect">PREVIEW INSPECT</button></div>
-          <div class="scArmoryNotice">${owned ? "OWNED · PERMANENT UNLOCK" : "LOCKED · PURCHASE WITH ENERGY ORBS"}. ${w.name} has its own gameplay values and generated sound profile. ${owned ? "Equipping it changes the matching in-game slot immediately." : "Once purchased, this weapon stays unlocked in this browser."}</div>
-        </div>
-        <div>
-          <div class="scWeaponCode">SOUND & SKIN LAB</div><h3>${skins.find(s => s.id === state.skin).name}</h3>
-          <p>This weapon has its own synthesised firing, reload and inspection sound. Upload an audio file to replace any generated sound for this skin.</p>
-          <div class="scSkinRow">${skins.map(s => `<button type="button" class="scSkinChip ${state.skin === s.id ? "active" : ""}" data-skin="${s.id}">${s.name}</button>`).join("")}</div>
-          <div class="scSoundTools">${["fire", "reload", "inspect"].map(event => `<label>${event.toUpperCase()} SOUND<input type="file" accept="audio/*" data-audio="${event}"></label>`).join("")}</div>
-          <div class="scArmoryActions"><button class="scArmoryAction" id="scArmoryPreviewFire">PREVIEW FIRE</button><button class="scArmoryAction" id="scArmoryPreviewReload">PREVIEW RELOAD</button><button class="scArmoryAction" id="scArmoryPreviewInspect">PREVIEW INSPECT</button></div>
-          <div class="scArmoryNotice">Generated audio is created in the browser with Web Audio. Uploaded replacements are saved locally in this browser using IndexedDB.</div>
+          <div class="scArmoryActions">${owned ? `<button class="scArmoryAction primary" id="scArmoryEquip" ${equipped ? "disabled" : ""}>${equipped ? "EQUIPPED" : "EQUIP TO SLOT"}</button>` : `<button class="scArmoryAction primary" id="scArmoryBuy">BUY WEAPON · ${price.toLocaleString()} ORBS</button>`}</div>
+          <div class="scArmoryNotice">${owned ? "OWNED · PERMANENT UNLOCK. Equipping updates this loadout slot immediately." : "LOCKED · Purchase with energy orbs to unlock this weapon in this browser."}</div>
         </div>`;
                 if (owned) {
                     $("scArmoryEquip").addEventListener("click", () => {
                         state.equipped[w.division] = w.id;
-                        state.equippedSkins[w.division] = state.skin;
                         saveStore("scArmoryEquipped", state.equipped);
-                        saveStore("scArmoryEquippedSkins", state.equippedSkins);
                         renderCategories(); renderGrid(); renderDetail();
                         window.dispatchEvent(new CustomEvent("scv2-loadout-changed", { detail: { division: w.division, weaponId: w.id } }));
-                        playWeaponSound(w.division, "inspect", w, state.skin);
                     });
                 } else {
                     $("scArmoryBuy").addEventListener("click", () => {
@@ -25860,18 +25844,6 @@
                         renderCategories(); renderGrid(); renderDetail();
                     });
                 }
-                $("scArmoryInspect").addEventListener("click", () => playWeaponSound(w.division, "inspect", w, state.skin));
-                $("scArmoryDetail").querySelectorAll("[data-skin]").forEach(b => b.addEventListener("click", () => { state.skin = b.dataset.skin; renderDetail() }));
-                $("scArmoryDetail").querySelectorAll("[data-audio]").forEach(input => input.addEventListener("change", async () => {
-                    const file = input.files?.[0]; if (!file) return;
-                    if (!file.type.startsWith("audio/")) { alert("Please choose an audio file."); return; }
-                    const audioKey = `${w.id}|${state.skin}|${input.dataset.audio}`;
-                    const ok = await storeAudio(audioKey, file);
-                    if (ok) { customAudioCache.set(audioKey, file); customAudioLookups.add(audioKey); }
-                    input.parentElement.dataset.saved = ok ? "SAVED" : "FAILED";
-                    input.parentElement.firstChild.textContent = `${input.dataset.audio.toUpperCase()} SOUND · ${ok ? "SAVED" : "NOT SAVED"}`;
-                }));
-                [["scArmoryPreviewFire", "fire"], ["scArmoryPreviewReload", "reload"], ["scArmoryPreviewInspect", "inspect"]].forEach(([id, event]) => $(id).addEventListener("click", () => playWeaponSound(w.division, event, w, state.skin)));
             }
 
             // Migrate any older saved IDs and guarantee one equipped item in every slot.
@@ -25884,17 +25856,14 @@
                 }
                 const starterWeapon = catalog.find(item => item.division === division.id && item.index === 1);
                 if (starterWeapon && !state.owned[starterWeapon.id]) state.owned[starterWeapon.id] = true;
-                if (!state.equippedSkins[division.id]) state.equippedSkins[division.id] = "standard";
             });
             if (starterChanged) saveStore("scArmoryEquipped", state.equipped);
-            saveStore("scArmoryEquippedSkins", state.equippedSkins);
             saveStore(ORB_OWNED_KEY, state.owned);
             setOrbBalance(getOrbBalance());
 
             window.SCV2_ARMORY = {
                 getEquippedWeapon(divisionId) { return currentWeapon(divisionId) },
                 getEquipped() { return { ...state.equipped } },
-                getEquippedSkins() { return { ...state.equippedSkins } },
                 getCatalog() { return catalog.slice() },
                 getOrbBalance,
                 addEnergyOrbs,

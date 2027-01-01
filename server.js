@@ -703,10 +703,12 @@ async function handleAccountApi(request, response) {
                 )
                 SELECT id, action FROM removed ORDER BY id
             `, [account.id]);
+            const role = await getWebSocketAccountRole(account);
 
             sendJson(response, 200, {
                 success: true,
                 account: { id: account.id, username: account.username },
+                role,
                 adminAccessNotifications: notificationsResult.rows.map(({ action }) => ({ action }))
             });
             return true;
@@ -2286,6 +2288,85 @@ function applyBattleHit(client, message) {
     send(targetClient, { type: 'battle-hit-confirmed', hp: targetPlayer.hp });
 }
 
+function applyBattleAbilityHit(client, message) {
+    const room = client.room;
+    const shooter = room && room.players.get(client);
+    if (!room || room.mode !== 'battle' || room.startedAt === null || room.battleEnded
+        || room.battleRoundOver || !shooter || shooter.alive === false || shooter.hp <= 0) return;
+
+    const aspectRatio = Number.isFinite(message.aspectRatio)
+        ? Math.max(0.1, Math.min(10, message.aspectRatio))
+        : 1;
+    const scaleX = Math.max(1, aspectRatio);
+    const scaleY = Math.max(1, 1 / aspectRatio);
+    let centerX = shooter.x;
+    let centerY = shooter.y;
+    let radius;
+    if (message.ability === 'melee' && Number.isFinite(message.reach)) {
+        radius = Math.max(0.01, Math.min(0.4, message.reach));
+    } else if (message.ability === 'explosion'
+        && Number.isFinite(message.x) && message.x >= 0 && message.x <= 1
+        && Number.isFinite(message.y) && message.y >= 0 && message.y <= 1
+        && Number.isFinite(message.radius)) {
+        centerX = message.x;
+        centerY = message.y;
+        radius = Math.max(0.01, Math.min(0.6, message.radius));
+        if (Math.hypot(
+            (centerX - shooter.x) * scaleX,
+            (centerY - shooter.y) * scaleY
+        ) > 2.5) return;
+    } else {
+        return;
+    }
+
+    const damage = Number.isFinite(message.damage)
+        ? Math.max(0, Math.min(25, message.damage))
+        : 0;
+    if (damage <= 0) return;
+    const targets = [...room.players.entries()].filter(([targetClient, target]) => {
+        if (targetClient === client || !target.connected || target.alive === false || target.hp <= 0
+            || (room.requiredPlayers > 2 && target.teamId === shooter.teamId)) return false;
+        return Math.hypot(
+            (target.x - centerX) * scaleX,
+            (target.y - centerY) * scaleY
+        ) <= radius + 0.035;
+    });
+    if (!targets.length) return;
+
+    room.lastBattleAbilityAt = room.lastBattleAbilityAt || new Map();
+    if (Date.now() - (room.lastBattleAbilityAt.get(client) || 0) < 100) return;
+    room.lastBattleAbilityAt.set(client, Date.now());
+    for (const [targetClient, target] of targets) {
+        if (target.invincible !== true) {
+            target.hp = Math.max(0, target.hp - damage);
+        }
+        if (target.hp === 0 && target.alive !== false) {
+            target.alive = false;
+            shooter.matchScore += 1;
+            broadcast(room, {
+                type: 'battle-player-eliminated',
+                playerId: target.id,
+                x: target.x,
+                y: target.y,
+                remainingPlayers: [...room.players.values()]
+                    .filter(player => player.hp > 0 && player.connected).length
+            });
+        }
+    }
+
+    const remainingTeams = new Set([...room.players.values()]
+        .filter(player => player.hp > 0 && player.connected)
+        .map(player => player.teamId));
+    if (remainingTeams.size <= 1) {
+        finishBattleRound(room, remainingTeams.size ? [...remainingTeams][0] : null);
+        return;
+    }
+    broadcast(room, { type: 'battle-state', players: battlePlayersIn(room), round: room.battleRound });
+    for (const [targetClient, target] of targets) {
+        send(targetClient, { type: 'battle-hit-confirmed', hp: target.hp });
+    }
+}
+
 async function getWebSocketAccountRole(account) {
     if (!account) return 'player';
     if (String(account.id) === OWNER_ACCOUNT_ID) return 'owner';
@@ -2755,6 +2836,8 @@ socketServer.on('connection', (client, request) => {
             return;
         } else if (message.type === 'battle-hit') {
             applyBattleHit(client, message);
+        } else if (message.type === 'battle-ability-hit') {
+            applyBattleAbilityHit(client, message);
         } else if (message.type === 'create-room') {
             leaveQueue(client);
             leaveRoom(client);

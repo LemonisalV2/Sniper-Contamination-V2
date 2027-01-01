@@ -1832,6 +1832,104 @@ var GameServer = class extends DurableObject {
     });
     await this.save();
   }
+  async handleBattleAbilityHit(socket, message) {
+    const result = this.getRoomForSocket(socket);
+    if (!result) return;
+    const { room, playerId } = result;
+    if (room.mode !== "battle" || room.startedAt === null || room.battleEnded || room.battleRoundOver) {
+      return;
+    }
+    const shooter = room.players[playerId];
+    if (!shooter || !shooter.alive || shooter.hp <= 0) return;
+
+    const aspectRatio = Number.isFinite(message.aspectRatio)
+      ? Math.max(0.1, Math.min(10, message.aspectRatio))
+      : 1;
+    const scaleX = Math.max(1, aspectRatio);
+    const scaleY = Math.max(1, 1 / aspectRatio);
+    let centerX = shooter.x;
+    let centerY = shooter.y;
+    let radius;
+    if (message.ability === "melee" && Number.isFinite(message.reach)) {
+      radius = Math.max(0.01, Math.min(0.4, message.reach));
+    } else if (message.ability === "explosion"
+      && Number.isFinite(message.x) && message.x >= 0 && message.x <= 1
+      && Number.isFinite(message.y) && message.y >= 0 && message.y <= 1
+      && Number.isFinite(message.radius)) {
+      centerX = message.x;
+      centerY = message.y;
+      radius = Math.max(0.01, Math.min(0.6, message.radius));
+      const throwDistance = Math.hypot(
+        (centerX - shooter.x) * scaleX,
+        (centerY - shooter.y) * scaleY
+      );
+      if (throwDistance > 2.5) return;
+    } else {
+      return;
+    }
+
+    const damage = Number.isFinite(message.damage)
+      ? Math.max(0, Math.min(25, message.damage))
+      : 0;
+    if (damage <= 0) return;
+    const targets = Object.values(room.players).filter((target) => {
+      if (!target || target.id === shooter.id || !target.connected
+          || target.alive === false || target.hp <= 0
+        || (room.requiredPlayers > 2 && target.teamId === shooter.teamId)) {
+        return false;
+      }
+      const distance = Math.hypot(
+        (target.x - centerX) * scaleX,
+        (target.y - centerY) * scaleY
+      );
+      return distance <= radius + 0.035;
+    });
+    if (!targets.length) return;
+
+    room.lastBattleAbilityAt = room.lastBattleAbilityAt || {};
+    const now = Date.now();
+    if (now - (room.lastBattleAbilityAt[playerId] || 0) < 100) return;
+    room.lastBattleAbilityAt[playerId] = now;
+
+    for (const target of targets) {
+      if (target.invincible === true) continue;
+      target.hp = Math.max(0, target.hp - damage);
+      if (target.hp === 0) {
+        target.alive = false;
+        shooter.matchScore += 1;
+        this.broadcastPlayerIds(room.playerIds, {
+          type: "battle-player-eliminated",
+          playerId: target.id,
+          x: target.x,
+          y: target.y,
+          remainingPlayers: Object.values(room.players)
+            .filter((player) => player.hp > 0 && player.connected).length
+        });
+      }
+    }
+
+    const remainingTeams = new Set(
+      Object.values(room.players)
+        .filter((player) => player.hp > 0 && player.connected)
+        .map((player) => player.teamId)
+    );
+    if (remainingTeams.size <= 1) {
+      await this.finishBattleRound(room, remainingTeams.size ? [...remainingTeams][0] : null);
+      return;
+    }
+    this.broadcastPlayerIds(room.playerIds, {
+      type: "battle-state",
+      players: battlePlayersIn(room),
+      round: room.battleRound
+    });
+    for (const target of targets) {
+      this.sendToPlayer(target.id, {
+        type: "battle-hit-confirmed",
+        hp: target.hp
+      });
+    }
+    await this.save();
+  }
   async handleOxygenEvent(socket, message) {
     const result = this.getRoomForSocket(socket);
     if (!result) return;
@@ -2345,6 +2443,9 @@ var GameServer = class extends DurableObject {
         break;
       case "battle-hit":
         await this.handleBattleHit(socket, data);
+        break;
+      case "battle-ability-hit":
+        await this.handleBattleAbilityHit(socket, data);
         break;
       case "oxygen-event":
         await this.handleOxygenEvent(socket, data);
