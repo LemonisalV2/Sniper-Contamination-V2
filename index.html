@@ -5683,6 +5683,35 @@
             color: #00ff66;
             text-shadow: 0 0 8px rgba(0, 255, 102, .55)
         }
+
+        #gameContainer.darkTheme #btnUnlockAllWeapons {
+            border: 1px solid #ffe066 !important;
+            background: linear-gradient(145deg, rgba(64, 48, 0, .92), rgba(18, 14, 0, .98)) !important;
+            color: #fff3bd !important;
+            box-shadow: 0 0 16px rgba(255, 224, 102, .42), inset 0 0 14px rgba(255, 224, 102, .14) !important;
+        }
+
+        #gameContainer:not(.darkTheme) #btnUnlockAllWeapons {
+            border: 1px solid #d9a900 !important;
+            background: #ffe600 !important;
+            color: #302000 !important;
+            box-shadow: none !important;
+            text-shadow: none !important;
+        }
+
+        #gameContainer.darkTheme #btnUnlockAllWeapons.unlockAllEnabled {
+            border-color: #aab4c0 !important;
+            background: linear-gradient(145deg, rgba(47, 56, 66, .94), rgba(16, 21, 27, .98)) !important;
+            color: #e6edf3 !important;
+            box-shadow: 0 0 15px rgba(170, 180, 192, .4), inset 0 0 14px rgba(170, 180, 192, .12) !important;
+        }
+
+        #gameContainer:not(.darkTheme) #btnUnlockAllWeapons.unlockAllEnabled {
+            border-color: #87919c !important;
+            background: #aab4c0 !important;
+            color: #202830 !important;
+            box-shadow: none !important;
+        }
     </style>
     <style>
         /* ELEMENTAL TRANSITIONS — each randomized style has its own elemental identity */
@@ -6610,6 +6639,9 @@
 
                 <div id="accountSignedIn" class="hidden">
                     <div id="accountWelcome" class="menuActionStatus"></div>
+                    <button id="btnUnlockAllWeapons" class="btn btnNeonYellow hidden" type="button">
+                        <span class="buttonLabel">Unlock All</span>
+                    </button>
                     <button id="btnOpenAdminConsole" class="btn btnNeonGreen hidden" type="button" data-icon="shield">
                         <span class="buttonLabel">Admin Console</span>
                     </button>
@@ -9324,6 +9356,7 @@
             const btnAccountLogin = document.getElementById('btnAccountLogin');
             const btnAccountRegister = document.getElementById('btnAccountRegister');
             const btnAccountLogout = document.getElementById('btnAccountLogout');
+            const btnUnlockAllWeapons = document.getElementById('btnUnlockAllWeapons');
             const btnAccountBack = document.getElementById('btnAccountBack');
             const messagesOverlay = document.getElementById('messagesOverlay');
             const messagesStatus = document.getElementById('messagesStatus');
@@ -9413,7 +9446,7 @@
                 'Could not load friends.', 'Could not update the friend request.',
                 'Signed in as {name}', 'Friend request sent to {name}.',
                 'You are now friends with {name}.', 'Friend request from {name} declined.',
-                'Original: ', 'You'
+                'Original: ', 'You', 'Unlock All', 'Disable Unlock All'
             ];
             const ACCOUNT_UI_TRANSLATIONS = {
                 zh: [
@@ -9432,7 +9465,7 @@
                     '正在使用已保存的账户资料。服务重新连接后才能更新账户。', '账户服务发生错误。', '无法发送此消息。',
                     '无法加载此对话。', '无法发送好友请求。', '无法加载好友列表。', '无法更新好友请求。',
                     '已登录：{name}', '好友请求已发送给 {name}。', '你现在已和 {name} 成为好友。',
-                    '已拒绝 {name} 的好友请求。', '原文：', '你'
+                    '已拒绝 {name} 的好友请求。', '原文：', '你', '解锁全部', '关闭全部解锁'
                 ],
                 es: [
                     'Cuenta', 'Mensajes', 'CUENTA DEL JUGADOR', 'Inicia sesión o crea una cuenta.', 'Inicia sesión en tu cuenta.',
@@ -9461,7 +9494,8 @@
                     'No se pudo cargar esta conversación.', 'No se pudo enviar la solicitud de amistad.',
                     'No se pudieron cargar los amigos.', 'No se pudo actualizar la solicitud de amistad.',
                     'Sesión iniciada como {name}', 'Solicitud de amistad enviada a {name}.',
-                    'Ahora eres amigo de {name}.', 'Solicitud de amistad de {name} rechazada.', 'Original: ', 'Tú'
+                    'Ahora eres amigo de {name}.', 'Solicitud de amistad de {name} rechazada.', 'Original: ', 'Tú',
+                    'Desbloquear todo', 'Desactivar desbloqueo total'
                 ],
                 it: [
                     'Account', 'Messaggi', 'ACCOUNT GIOCATORE', 'Accedi o crea un account.', 'Accedi al tuo account.',
@@ -9491,7 +9525,8 @@
                     'Impossibile caricare questa conversazione.', 'Impossibile inviare la richiesta di amicizia.',
                     'Impossibile caricare gli amici.', 'Impossibile aggiornare la richiesta di amicizia.',
                     'Accesso come {name}', 'Richiesta di amicizia inviata a {name}.', 'Ora sei amico di {name}.',
-                    'Richiesta di amicizia di {name} rifiutata.', 'Originale: ', 'Tu'
+                    'Richiesta di amicizia di {name} rifiutata.', 'Originale: ', 'Tu',
+                    'Sblocca tutto', 'Disattiva sblocco totale'
                 ],
                 fr: [
                     'Compte', 'Messages', 'COMPTE JOUEUR', 'Connectez-vous ou créez un compte.', 'Connectez-vous à votre compte.',
@@ -9521,7 +9556,8 @@
                     'Impossible de charger cette conversation.', 'Impossible d’envoyer la demande d’ami.',
                     'Impossible de charger les amis.', 'Impossible de mettre à jour la demande d’ami.',
                     'Connecté en tant que {name}', 'Demande d’ami envoyée à {name}.', 'Vous êtes maintenant ami avec {name}.',
-                    'Demande d’ami de {name} refusée.', 'Original : ', 'Vous'
+                    'Demande d’ami de {name} refusée.', 'Original : ', 'Vous',
+                    'Tout débloquer', 'Désactiver le déverrouillage total'
                 ],
                 ru: [
                     'Аккаунт', 'Сообщения', 'АККАУНТ ИГРОКА', 'Войдите или создайте аккаунт.', 'Войдите в аккаунт.',
@@ -9552,7 +9588,7 @@
                     'Не удалось загрузить список друзей.', 'Не удалось обновить запрос в друзья.',
                     'Вы вошли как {name}', 'Запрос в друзья отправлен пользователю {name}.',
                     'Теперь вы друзья с пользователем {name}.', 'Запрос в друзья от пользователя {name} отклонён.',
-                    'Оригинал: ', 'Вы'
+                    'Оригинал: ', 'Вы', 'Разблокировать всё', 'Отключить полную разблокировку'
                 ],
                 ja: [
                     'アカウント', 'メッセージ', 'プレイヤーアカウント', 'ログインまたはアカウントを作成してください。',
@@ -9581,7 +9617,7 @@
                     '友達を読み込めませんでした。', '友達リクエストを更新できませんでした。',
                     '{name} としてログイン中', '{name} に友達リクエストを送信しました。',
                     '{name} と友達になりました。', '{name} からの友達リクエストを拒否しました。',
-                    '原文：', 'あなた'
+                    '原文：', 'あなた', 'すべて解除', 'すべての解除を無効化'
                 ],
                 de: [
                     'Konto', 'Nachrichten', 'SPIELERKONTO', 'Melde dich an oder erstelle ein Konto.',
@@ -9613,7 +9649,7 @@
                     'Freunde konnten nicht geladen werden.', 'Freundschaftsanfrage konnte nicht aktualisiert werden.',
                     'Angemeldet als {name}', 'Freundschaftsanfrage an {name} gesendet.',
                     'Du bist jetzt mit {name} befreundet.', 'Freundschaftsanfrage von {name} abgelehnt.',
-                    'Original: ', 'Du'
+                    'Original: ', 'Du', 'Alles freischalten', 'Alles-Freischaltung deaktivieren'
                 ],
                 pt: [
                     'Conta', 'Mensagens', 'CONTA DO JOGADOR', 'Entre ou crie uma conta.', 'Entre na sua conta.',
@@ -9644,7 +9680,7 @@
                     'Não foi possível carregar os amigos.', 'Não foi possível atualizar a solicitação de amizade.',
                     'Conectado como {name}', 'Solicitação de amizade enviada para {name}.',
                     'Agora você é amigo de {name}.', 'Solicitação de amizade de {name} recusada.',
-                    'Original: ', 'Você'
+                    'Original: ', 'Você', 'Desbloquear tudo', 'Desativar desbloqueio total'
                 ],
                 ko: [
                     '계정', '메시지', '플레이어 계정', '로그인하거나 계정을 만드세요.', '계정에 로그인하세요.',
@@ -9670,7 +9706,8 @@
                     '친구 요청을 보내지 못했습니다.', '친구 목록을 불러오지 못했습니다.',
                     '친구 요청을 업데이트하지 못했습니다.', '{name}(으)로 로그인됨',
                     '{name}님에게 친구 요청을 보냈습니다.', '{name}님과 이제 친구입니다.',
-                    '{name}님의 친구 요청을 거절했습니다.', '원문: ', '나'
+                    '{name}님의 친구 요청을 거절했습니다.', '원문: ', '나',
+                    '모두 잠금 해제', '모두 잠금 해제 비활성화'
                 ]
             };
             const ACCOUNT_UI_TRANSLATION_MAPS = {};
@@ -9739,6 +9776,8 @@
                 setText(document.querySelector('label[for="accountPassword"]'), 'PASSWORD');
                 setText(btnAccountLogin.querySelector('.buttonLabel'), 'Login');
                 setText(btnAccountRegister.querySelector('.buttonLabel'), 'Create account');
+                const unlockAllLabel = btnUnlockAllWeapons.querySelector('.buttonLabel');
+                setText(unlockAllLabel, unlockAllLabel.dataset.uiSource || 'Unlock All');
                 setText(document.querySelector('#btnOpenAdminConsole .buttonLabel'), 'Admin Console');
                 setText(btnAccountLogout.querySelector('.buttonLabel'), 'Logout');
                 setText(btnAccountBack.querySelector('.buttonLabel'), 'Back');
@@ -15261,6 +15300,35 @@
                         || onlineIdentityRole === 'admin'));
             }
 
+            function hasVerifiedUnlockAllAccess() {
+                return Boolean(currentAccount
+                    && String(currentAccount.id) === verifiedAdminAccountId
+                    && ['owner', 'admin'].includes(verifiedAdminRole));
+            }
+
+            function updateAccountUnlockAllButton() {
+                const authorized = hasVerifiedUnlockAllAccess();
+                const armory = window.SCV2_ARMORY;
+                const available = typeof armory?.isUnlockAllEnabled === 'function'
+                    && typeof armory?.setUnlockAllEnabled === 'function';
+                btnUnlockAllWeapons.classList.toggle('hidden', !authorized || !available);
+                btnUnlockAllWeapons.disabled = !authorized || !available;
+                if (!authorized || !available) return;
+
+                try {
+                    const label = btnUnlockAllWeapons.querySelector('.buttonLabel');
+                    const enabled = armory.isUnlockAllEnabled();
+                    btnUnlockAllWeapons.classList.toggle('unlockAllEnabled', enabled);
+                    label.dataset.uiSource = enabled ? 'Disable Unlock All' : 'Unlock All';
+                    label.textContent = label.dataset.uiSource;
+                } catch (error) {
+                    btnUnlockAllWeapons.classList.add('hidden');
+                    btnUnlockAllWeapons.classList.remove('unlockAllEnabled');
+                    console.error('Could not read unlock-all ownership state.', error);
+                    setAccountStatus(error.message || 'Could not read unlock-all ownership state.');
+                }
+            }
+
             function isBattleAdminSession() {
                 return (isOnlineAdminSession() || isAiBotsAdminSession())
                     && onlineMatchType === 'battle';
@@ -16028,6 +16096,7 @@
                 btnOpenMessages.classList.toggle('hidden', !currentAccount);
                 const isOwner = String(currentAccount?.id || '') === OWNER_ACCOUNT_ID;
                 btnOpenAdminConsole.classList.toggle('hidden', !isOwner);
+                updateAccountUnlockAllButton();
                 updateSoloAdminVisibility();
 
                 if (currentAccount) {
@@ -16143,6 +16212,7 @@
             }
 
             function openAccountOverlay() {
+                updateAccountUnlockAllButton();
                 applyAccountLanguage(language);
                 accountOverlay.classList.remove('hidden');
                 accountOverlay.setAttribute('aria-hidden', 'false');
@@ -16548,6 +16618,7 @@
             function handleAccountSessionFailure(error) {
                 verifiedAdminAccountId = '';
                 verifiedAdminRole = 'player';
+                updateAccountUnlockAllButton();
                 updateSoloAdminVisibility();
                 if (error.status === 401) {
                     clearCachedAccountProfile();
@@ -16574,6 +16645,8 @@
                 updateAccountDisplay(data.account);
                 verifiedAdminAccountId = String(data.account.id);
                 verifiedAdminRole = data.role;
+                updateAccountUnlockAllButton();
+                applyAccountLanguage(language);
                 updateSoloAdminVisibility();
                 queueAdminAccessNotifications(data.adminAccessNotifications);
             }
@@ -16606,6 +16679,8 @@
                     }
                     verifiedAdminAccountId = accountId;
                     verifiedAdminRole = data.role;
+                    updateAccountUnlockAllButton();
+                    renderAccountLanguage(language);
                     updateSoloAdminVisibility();
                     queueAdminAccessNotifications(data.adminAccessNotifications);
                 } catch (error) {
@@ -16613,6 +16688,7 @@
                     else {
                         verifiedAdminAccountId = '';
                         verifiedAdminRole = 'player';
+                        updateAccountUnlockAllButton();
                         updateSoloAdminVisibility();
                         console.warn('Could not check for admin access notifications.', error);
                     }
@@ -16740,6 +16816,31 @@
             });
 
             btnCloseMessages.addEventListener('click', closeMessages);
+
+            btnUnlockAllWeapons.addEventListener('click', () => {
+                if (!hasVerifiedUnlockAllAccess()) {
+                    updateAccountUnlockAllButton();
+                    return;
+                }
+                const armory = window.SCV2_ARMORY;
+                if (typeof armory?.isUnlockAllEnabled !== 'function'
+                    || typeof armory?.setUnlockAllEnabled !== 'function') {
+                    updateAccountUnlockAllButton();
+                    return;
+                }
+
+                btnUnlockAllWeapons.disabled = true;
+                try {
+                    armory.setUnlockAllEnabled(!armory.isUnlockAllEnabled());
+                    updateAccountUnlockAllButton();
+                    applyAccountLanguage(language);
+                } catch (error) {
+                    updateAccountUnlockAllButton();
+                    setAccountStatus(error.message || 'Could not update unlock-all ownership.');
+                } finally {
+                    updateAccountUnlockAllButton();
+                }
+            });
 
             btnOpenAdminConsole.addEventListener('click', async () => {
                 adminConsoleOverlay.classList.remove('hidden');
@@ -20102,6 +20203,36 @@
                 return hitCount;
             }
 
+            function applyAiBattleUtilityAt(x, y, radius, utilityMode, effectColor) {
+                if (!aiBotsMode || onlineMatchType !== 'battle') return 0;
+                const stunDuration = utilityMode === 'stasis' ? 3.5
+                    : utilityMode === 'foam' ? 2.5
+                        : utilityMode === 'shock' ? 1.1
+                            : 1.8;
+                let hitCount = 0;
+                for (const bot of aiBots) {
+                    if (!bot.alive || bot.hp <= 0 || bot.teamId === 0) continue;
+                    const botX = bot.x * canvas.width;
+                    const botY = bot.y * canvas.height;
+                    if (Math.hypot(botX - x, botY - y) > radius + player.radius * 0.35) continue;
+                    bot.stunTimer = Math.max(Number(bot.stunTimer) || 0, stunDuration);
+                    bot.sprinting = false;
+                    spawnExplosionEffect(botX, botY, effectColor || '#55efff', 12);
+                    shockwaves.push({
+                        x: botX,
+                        y: botY,
+                        radius: 5,
+                        startRadius: 5,
+                        maxRadius: player.radius * 2.5,
+                        life: 0.3,
+                        maxLife: 0.3,
+                        color: effectColor || '#55efff'
+                    });
+                    hitCount++;
+                }
+                return hitCount;
+            }
+
             function applyTeamMeleeAt(x, y, radius, damage, effectColor) {
                 if (onlineMode && !isTeamWorldAuthority()) return;
                 const actualDamage = Number.isFinite(damage) && damage > 0 ? Math.min(25, damage) : 1;
@@ -20334,9 +20465,13 @@
                         }
                     }
                 }
-                if (onlineMatchType === 'battle' && abilityDamage > 0) {
+                if (onlineMatchType === 'battle') {
+                    const battleDamage = abilityDamage > 0 ? abilityDamage : 1;
                     if (aiBotsMode) {
-                        applyAiBattleAbilityAt(x, y, explosionRadius, abilityDamage, utilityColor);
+                        applyAiBattleAbilityAt(x, y, explosionRadius, battleDamage, utilityColor);
+                        if (abilityDamage <= 0) {
+                            applyAiBattleUtilityAt(x, y, explosionRadius, utilityMode, utilityColor);
+                        }
                     } else if (onlineMode) {
                         const minDimension = Math.max(1, Math.min(canvas.width, canvas.height));
                         sendOnlineMessage({
@@ -20345,7 +20480,7 @@
                             x: Math.max(0, Math.min(1, x / canvas.width)),
                             y: Math.max(0, Math.min(1, y / canvas.height)),
                             radius: explosionRadius / minDimension,
-                            damage: abilityDamage,
+                            damage: battleDamage,
                             aspectRatio: canvas.width / Math.max(1, canvas.height)
                         });
                     }
@@ -20591,6 +20726,15 @@
                 for (const bot of aiBots) {
                     if (!bot.alive || bot.hp <= 0) continue;
                     updateAiBotWeaponAmmo(bot, dt);
+                    bot.stunTimer = Math.max(0, (Number(bot.stunTimer) || 0) - dt);
+                    if (bot.stunTimer > 0) {
+                        bot.velocityX = 0;
+                        bot.velocityY = 0;
+                        bot.previousX = bot.x;
+                        bot.previousY = bot.y;
+                        bot.shotCooldown = Math.max(0, bot.shotCooldown - dt);
+                        continue;
+                    }
 
                     const targets = getAiBotTargets(bot);
                     if (targets.length === 0) continue;
@@ -25602,6 +25746,7 @@
 
             const ORB_BALANCE_KEY = "scv2EnergyOrbBalance";
             const ORB_OWNED_KEY = "scv2OwnedWeapons";
+            const UNLOCK_ALL_BACKUP_KEY = "scv2UnlockAllOwnedWeaponsBackupV1";
             const ORB_WORDS = { en: "ORBS", es: "ÓRBITAS", fr: "ORBES", de: "ORBS", it: "SFERE", pt: "ORBS", ru: "ОРБЫ", ja: "オーブ", ko: "오브", zh: "能量球", ar: "كرات", hi: "ऑर्ब्स", nl: "ORBS", sv: "KLOT", pl: "ORBÓW", tr: "ORB" };
             const ORB_UI = { en: { shop: "SHOP", balance: "ENERGY ORBS", buy: "BUY WEAPON", owned: "OWNED · PERMANENT", equip: "EQUIP TO SLOT", need: "NOT ENOUGH ORBS", collected: "ENERGY ORBS COLLECTED" }, es: { shop: "TIENDA", balance: "ORbes DE ENERGÍA", buy: "COMPRAR ARMA", owned: "ADQUIRIDA · PERMANENTE", equip: "EQUIPAR", need: "NO HAY SUFICIENTES ORBES", collected: "ORBES DE ENERGÍA RECOGIDOS" }, fr: { shop: "BOUTIQUE", balance: "ORBES D’ÉNERGIE", buy: "ACHETER", owned: "POSSÉDÉ · PERMANENT", equip: "ÉQUIPER", need: "ORBES INSUFFISANTS", collected: "ORBES D’ÉNERGIE RÉCOLTÉS" }, de: { shop: "SHOP", balance: "ENERGIE-ORBS", buy: "WAFFE KAUFEN", owned: "FREIGESCHALTET · DAUERHAFT", equip: "AUSRÜSTEN", need: "NICHT GENUG ORBS", collected: "ENERGIE-ORBS GESAMMELT" }, it: { shop: "NEGOZIO", balance: "SFERE ENERGETICHE", buy: "ACQUISTA", owned: "SBLOCCATA · PERMANENTE", equip: "EQUIPAGGIA", need: "SFERE INSUFFICIENTI", collected: "SFERE ENERGETICHE RACCOLTE" }, pt: { shop: "LOJA", balance: "ORBS DE ENERGIA", buy: "COMPRAR ARMA", owned: "DESBLOQUEADA · PERMANENTE", equip: "EQUIPAR", need: "ORBES INSUFICIENTES", collected: "ORBES DE ENERGIA COLETADOS" }, ru: { shop: "МАГАЗИН", balance: "ЭНЕРГОСФЕРЫ", buy: "КУПИТЬ", owned: "ОТКРЫТО · НАВСЕГДА", equip: "ЭКИПИРОВАТЬ", need: "НЕДОСТАТОЧНО СФЕР", collected: "СОБРАНО ЭНЕРГОСФЕР" }, ja: { shop: "ショップ", balance: "エネルギーオーブ", buy: "購入", owned: "永久アンロック済み", equip: "装備する", need: "オーブが足りません", collected: "エネルギーオーブ獲得" }, ko: { shop: "상점", balance: "에너지 오브", buy: "무기 구매", owned: "영구 해금됨", equip: "장착", need: "오브가 부족합니다", collected: "에너지 오브 획득" }, zh: { shop: "商店", balance: "能量球", buy: "购买武器", owned: "已永久解锁", equip: "装备", need: "能量球不足", collected: "已收集能量球" } };
             const getOrbUi = () => ORB_UI[window.__scCurrentLanguage] || ORB_UI.en;
@@ -25633,6 +25778,95 @@
             };
             function readStore(key, fallback) { try { return JSON.parse(localStorage.getItem(key)) ?? fallback } catch (_) { return fallback } }
             function saveStore(key, value) { try { localStorage.setItem(key, JSON.stringify(value)) } catch (_) { } }
+
+            function readUnlockAllBackup() {
+                const saved = localStorage.getItem(UNLOCK_ALL_BACKUP_KEY);
+                if (saved === null) return null;
+                let snapshot;
+                try {
+                    snapshot = JSON.parse(saved);
+                } catch {
+                    throw new Error('The saved weapon ownership backup is invalid.');
+                }
+                if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) {
+                    throw new Error('The saved weapon ownership backup is invalid.');
+                }
+                return snapshot;
+            }
+
+            function persistUnlockAllValue(key, value) {
+                try {
+                    localStorage.setItem(key, JSON.stringify(value));
+                } catch (error) {
+                    throw new Error(`Could not save weapon ownership: ${error.message || 'browser storage is unavailable.'}`);
+                }
+            }
+
+            function setUnlockAllEnabled(enabled) {
+                const snapshot = readUnlockAllBackup();
+                if (enabled) {
+                    let createdSnapshot = false;
+                    if (!snapshot) {
+                        persistUnlockAllValue(UNLOCK_ALL_BACKUP_KEY, { ...state.owned });
+                        createdSnapshot = true;
+                    }
+
+                    const unlocked = { ...state.owned };
+                    for (const weapon of catalog) unlocked[weapon.id] = true;
+                    try {
+                        persistUnlockAllValue(ORB_OWNED_KEY, unlocked);
+                    } catch (error) {
+                        if (createdSnapshot) {
+                            try {
+                                localStorage.removeItem(UNLOCK_ALL_BACKUP_KEY);
+                            } catch (cleanupError) {
+                                console.error('Could not remove the incomplete unlock-all backup.', cleanupError);
+                            }
+                        }
+                        throw error;
+                    }
+                    state.owned = unlocked;
+                } else {
+                    if (!snapshot) return false;
+
+                    const previousEquipped = { ...state.equipped };
+                    const restored = { ...snapshot };
+                    const restoredEquipped = { ...state.equipped };
+                    for (const division of divisions) {
+                        const starter = catalog.find(item => item.division === division.id && item.index === 1);
+                        if (starter) restored[starter.id] = true;
+                        const equipped = catalog.find(item =>
+                            item.id === restoredEquipped[division.id] && item.division === division.id);
+                        if (!equipped || !restored[equipped.id]) {
+                            if (starter) restoredEquipped[division.id] = starter.id;
+                        }
+                    }
+
+                    persistUnlockAllValue(ORB_OWNED_KEY, restored);
+                    if (JSON.stringify(restoredEquipped) !== JSON.stringify(state.equipped)) {
+                        persistUnlockAllValue('scArmoryEquipped', restoredEquipped);
+                    }
+                    state.owned = restored;
+                    state.equipped = restoredEquipped;
+                    renderCategories();
+                    renderGrid();
+                    renderDetail();
+                    for (const division of divisions) {
+                        if (restoredEquipped[division.id] !== previousEquipped[division.id]) {
+                            window.dispatchEvent(new CustomEvent('scv2-loadout-changed', {
+                                detail: { division: division.id, weaponId: restoredEquipped[division.id] }
+                            }));
+                        }
+                    }
+                    localStorage.removeItem(UNLOCK_ALL_BACKUP_KEY);
+                    return false;
+                }
+
+                renderCategories();
+                renderGrid();
+                renderDetail();
+                return true;
+            }
 
             function currentWeapon(divisionId) {
                 const id = state.equipped[divisionId];
@@ -25869,6 +26103,8 @@
                 addEnergyOrbs,
                 spendEnergyOrbs,
                 isOwned(id) { return !!state.owned[id] },
+                isUnlockAllEnabled() { return localStorage.getItem(UNLOCK_ALL_BACKUP_KEY) !== null },
+                setUnlockAllEnabled,
                 playWeaponSound,
                 getSlotNames() { return divisions.map(d => ({ id: d.id, name: d.name, icon: d.icon })) }
             };
