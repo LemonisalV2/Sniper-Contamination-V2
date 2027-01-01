@@ -17679,6 +17679,14 @@
                     goBackOnlineMenu();
                     return;
                 }
+                if (e.key === 'Escape' && !aiBotsOverlay.classList.contains('hidden')) {
+                    if (!aiBotsSizeStep.classList.contains('hidden')) {
+                        btnAiBotsSizeBack.click();
+                    } else {
+                        btnAiBotsBack.click();
+                    }
+                    return;
+                }
                 if (e.key === 'Escape' && !playModeOverlay.classList.contains('hidden')) {
                     btnCancelPlayMode.click();
                     return;
