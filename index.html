@@ -10061,6 +10061,13 @@
             const meleeCooldownLine = document.getElementById('meleeCooldownLine');
             const explodeCooldownLine = document.getElementById('explodeCooldownLine');
             const empCooldownLine = document.getElementById('empCooldownLine');
+            const abilitySlotLines = [
+                shootSlotLine,
+                auxCooldownLine,
+                meleeCooldownLine,
+                empCooldownLine,
+                explodeCooldownLine
+            ];
             const phaseCooldownLine = document.getElementById('phaseCooldownLine');
             const empButton = document.getElementById('empButton');
             const empButtonLabel = empButton.querySelector('.mobileButtonLabel');
@@ -13593,6 +13600,43 @@
                 );
             }
 
+            let webRegionalPings = null;
+            let webRegionalPingsMeasuredAt = 0;
+            let webRegionalPingsPromise = null;
+            function getWebRegionalPings() {
+                if (webRegionalPings && Date.now() - webRegionalPingsMeasuredAt < 300000) {
+                    return Promise.resolve(webRegionalPings);
+                }
+                if (!webRegionalPingsPromise) {
+                    webRegionalPingsPromise = measureRegionalLatency()
+                        .then(pings => {
+                            const closestRegion = Object.entries(pings)
+                                .filter(([, latency]) => Number.isFinite(latency))
+                                .sort((a, b) => a[1] - b[1])[0];
+                            if (closestRegion) {
+                                webRegionalPings = pings;
+                                webRegionalPingsMeasuredAt = Date.now();
+                                console.info(
+                                    `[Regional latency] Closest web region: ${closestRegion[0]} (${closestRegion[1]} ms)`
+                                );
+                            }
+                            return pings;
+                        })
+                        .finally(() => {
+                            webRegionalPingsPromise = null;
+                        });
+                }
+                return webRegionalPingsPromise;
+            }
+
+            if (
+                !window.electronAPI &&
+                !isLocalDevelopment &&
+                (window.location.protocol === 'http:' || window.location.protocol === 'https:')
+            ) {
+                void getWebRegionalPings();
+            }
+
             function syncOnlineElapsed(elapsed, startedAt) {
                 if (!Number.isFinite(elapsed)) return;
                 const startedAtChanged = Number.isFinite(startedAt)
@@ -14530,7 +14574,9 @@
                             let regionalPings = {};
 
                             if (action === 'queue') {
-                                regionalPings = await measureRegionalLatency();
+                                regionalPings = window.electronAPI
+                                    ? await measureRegionalLatency()
+                                    : await getWebRegionalPings();
 
                                 if (
                                     onlineSocket !== socket ||
@@ -18385,8 +18431,9 @@
                     } else if (justPressed(ZR)) {
                         activateSelectedAbility();
                     }
-                    if (justPressed(BTN_L)) selectAbility((selectedAbility + 4) % 5);
-                    if (justPressed(BTN_R)) selectAbility((selectedAbility + 1) % 5);
+                    const abilityCount = getSelectableAbilityCount();
+                    if (justPressed(BTN_L)) selectAbility((selectedAbility + abilityCount - 1) % abilityCount);
+                    if (justPressed(BTN_R)) selectAbility((selectedAbility + 1) % abilityCount);
                 }
 
                 if (isMultiplayerSession() && paused) {
@@ -19557,6 +19604,15 @@
                 };
             }
 
+            function worldToScreen(worldX, worldY) {
+                if (precisionZoom <= 1.001) return { x: worldX, y: worldY };
+                const anchor = getPrecisionZoomAnchor();
+                return {
+                    x: anchor.x + (worldX - anchor.x) * precisionZoom,
+                    y: anchor.y + (worldY - anchor.y) * precisionZoom
+                };
+            }
+
             function updatePrecisionCamera() {
                 const targetZoom = precisionAimHeld && (selectedAbility === 0 || selectedAbility === 1) ? 1.10 : 1;
                 precisionZoom += (targetZoom - precisionZoom) * 0.22;
@@ -19875,8 +19931,8 @@
             function updateAbilityUI() {
                 if (!explodeCooldownDisplay) return;
                 const battleMode = onlineMatchType === 'battle';
-                [explodeButton, auxButton, meleeButton, empButton].forEach(button => button.classList.toggle('hidden', battleMode));
-                if (battleMode) selectedAbility = 0;
+                [explodeButton, meleeButton, empButton].forEach(button => button.classList.toggle('hidden', battleMode));
+                if (selectedAbility >= getSelectableAbilityCount()) selectedAbility = 0;
                 explodeCooldownDisplay.style.display = mobileMode ? 'none' : '';
                 explodeCooldownDisplay.style.bottom = oxygenLoss && !mobileMode ? '58px' : '32px';
                 const active = (division) => window.SCV2_ARMORY?.getEquippedWeapon?.(division);
@@ -19904,8 +19960,13 @@
                 meleeCooldownLine.textContent = `3 · ${melee?.shortName || 'MELEE'} · ${meleeCooldown > 0 ? `${getLocalizedNumber(meleeCooldown, { maximumFractionDigits: 1, minimumFractionDigits: 1 })}s` : ready}`;
                 empCooldownLine.textContent = `4 · ${purifier?.shortName || 'PURIFIER'} · ${empCooldown > 0 ? `${getLocalizedNumber(empCooldown, { maximumFractionDigits: 1, minimumFractionDigits: 1 })}s` : ready}`;
                 explodeCooldownLine.textContent = `5 · ${containment?.shortName || 'CONTAINMENT'} · ${explodeCooldown > 0 ? `${getLocalizedNumber(explodeCooldown, { maximumFractionDigits: 1, minimumFractionDigits: 1 })}s` : ready}`;
-                [shootSlotLine, auxCooldownLine, meleeCooldownLine, empCooldownLine, explodeCooldownLine]
-                    .forEach((line, index) => line.classList.toggle('selected', selectedAbility === index));
+                abilitySlotLines.forEach((line, index) => {
+                    const selectable = index < getSelectableAbilityCount();
+                    line.classList.toggle('selected', selectedAbility === index);
+                    line.setAttribute('aria-pressed', String(selectedAbility === index));
+                    line.setAttribute('aria-disabled', String(!selectable));
+                    line.tabIndex = selectable ? 0 : -1;
+                });
                 [[auxButton, auxiliaryShotCooldown, auxiliary?.cooldown || 1], [meleeButton, meleeCooldown, melee?.cooldown || 1], [empButton, empCooldown, purifier?.cooldown || 1], [explodeButton, explodeCooldown, containment?.cooldown || 1]]
                     .forEach(([button, cooldown, max]) => {
                         const progress = Math.max(0, Math.min(1, 1 - cooldown / Math.max(.1, max)));
@@ -19959,12 +20020,27 @@
                 abilityScreenFx.classList.toggle('phase-active', phaseShiftTimer > 0);
             }
 
+            function getSelectableAbilityCount() {
+                return onlineMatchType === 'battle' ? 2 : 5;
+            }
+
             function selectAbility(index) {
-                if (!Number.isInteger(index) || index < 0 || index > 4) return;
-                if (onlineMatchType === 'battle' && index !== 0) return;
+                if (!Number.isInteger(index) || index < 0 || index >= getSelectableAbilityCount()) return;
                 selectedAbility = index;
                 updateAbilityUI();
             }
+
+            abilitySlotLines.forEach((line, index) => {
+                line.setAttribute('role', 'button');
+                line.setAttribute('tabindex', '0');
+                line.addEventListener('click', () => selectAbility(index));
+                line.addEventListener('keydown', event => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        selectAbility(index);
+                    }
+                });
+            });
 
             function triggerMeleeAttack() {
                 if (!running || paused || dead || touchDeathActive || battleEliminated || battleCountdownLocked || meleeCooldown > 0) return;
@@ -20296,8 +20372,9 @@
                             ? '#ff9f1a'
                             : '#ff0033';
                 staminaBar.classList.toggle('visible', sprinting || stamina < maxStamina);
-                staminaBar.style.left = player.x + 'px';
-                staminaBar.style.top = (player.y - player.radius - 10) + 'px';
+                const staminaPosition = worldToScreen(player.x, player.y - player.radius - 10);
+                staminaBar.style.left = staminaPosition.x + 'px';
+                staminaBar.style.top = staminaPosition.y + 'px';
                 sprintButton.classList.toggle('active', mobileSprintToggleEnabled && joystickMoving);
                 sprintButton.classList.toggle('enabled', mobileSprintToggleEnabled);
                 sprintButton.classList.toggle('disabled', !mobileSprintToggleEnabled);
@@ -24521,6 +24598,7 @@
             display: flex !important;
             align-items: center;
             gap: 5px !important;
+            cursor: pointer;
             min-width: 0;
             min-height: 31px;
             padding: 5px 7px !important;
@@ -24533,6 +24611,7 @@
             white-space: normal !important;
             overflow: hidden;
             text-overflow: ellipsis;
+            pointer-events: auto;
             text-shadow: none !important
         }
 
@@ -24546,6 +24625,17 @@
             background: linear-gradient(135deg, rgba(0, 255, 102, .09), rgba(0, 255, 102, .02));
             color: #91ffb5 !important;
             box-shadow: inset 0 0 0 1px rgba(0, 255, 102, .04), 0 0 8px rgba(0, 255, 102, .05)
+        }
+
+        .scFiveSlotHud .abilityCooldownLine[aria-disabled="true"] {
+            cursor: not-allowed;
+            opacity: .38;
+            pointer-events: none
+        }
+
+        .scFiveSlotHud .abilityCooldownLine:focus-visible {
+            outline: 2px solid #91ffb5;
+            outline-offset: 2px
         }
 
         .scWeaponCode {
