@@ -2292,6 +2292,18 @@ function battleShotCanHitTarget(shot, targetX, targetY, radius) {
     const scaledTargetX = targetX * scaleX;
     const scaledTargetY = targetY * scaleY;
     const radiusSquared = radius * radius;
+    if (['SCW-1-004', 'SCW-1-008'].includes(shot.weaponId)
+        && Number.isFinite(shot.range) && shot.range > 0) {
+        const speed = Math.hypot(vx, vy);
+        if (speed <= 0) return false;
+        const offsetX = scaledTargetX - x;
+        const offsetY = scaledTargetY - y;
+        const alongShot = (offsetX * vx + offsetY * vy) / speed;
+        const distanceFromShot = Math.abs(offsetX * vy - offsetY * vx) / speed;
+        return alongShot >= -radius
+            && alongShot <= shot.range + radius
+            && distanceFromShot <= radius;
+    }
     let remaining = 2.5;
     let bounces = 0;
 
@@ -3078,6 +3090,16 @@ socketServer.on('connection', (client, request) => {
             if (message.kind === 'shot' && message.weaponProfile === 'flare') {
                 forwarded.weaponProfile = 'flare';
             }
+            const instantWeaponProfile = message.weaponId === 'SCW-1-004' ? 'crossbow'
+                : message.weaponId === 'SCW-1-008' ? 'sniper'
+                    : '';
+            if (room.mode === 'battle' && message.kind === 'shot' && instantWeaponProfile) {
+                forwarded.weaponId = message.weaponId;
+                forwarded.weaponProfile = instantWeaponProfile;
+                forwarded.range = Number.isFinite(message.range)
+                    ? Math.max(0, Math.min(6.5, message.range))
+                    : 0;
+            }
             if (room.mode === 'battle' && message.kind === 'shot' && forwarded.shotId) {
                 room.battleShots.set(forwarded.shotId, {
                     client,
@@ -3087,6 +3109,7 @@ socketServer.on('connection', (client, request) => {
                     vy: message.vy,
                     aspectRatio: message.aspectRatio,
                     weaponId: typeof message.weaponId === 'string' ? message.weaponId : '',
+                    range: Number.isFinite(message.range) ? Math.max(0, Math.min(6.5, message.range)) : 0,
                     aimAssistTargetId,
                     createdAt: Date.now()
                 });
