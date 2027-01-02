@@ -20011,8 +20011,8 @@
                         ? 35
                         : equippedWeapon?.profile === 'sniper'
                             ? 50
-                        : tuning.damage * (Number(shotOptions.damageScale) || 1)
-                        * (tuning.ability === 'piercing' ? 1 + tuning.abilityPower * 0.12 : 1),
+                            : tuning.damage * (Number(shotOptions.damageScale) || 1)
+                            * (tuning.ability === 'piercing' ? 1 + tuning.abilityPower * 0.12 : 1),
                     weaponProfile: equippedWeapon?.profile || '',
                     instantaneous: instantWeapon,
                     instantRange: instantWeapon ? Math.max(1, Number(equippedWeapon.range) || 1750) : 0,
