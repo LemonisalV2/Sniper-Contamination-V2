@@ -39,6 +39,25 @@ const BATTLE_WEAPON_PROFILES = new Set([
     'sniper', 'wildcat', 'daggers', 'flare', 'handgun', 'revolver', 'shorty',
     'slingshot', 'spray', 'uzi'
 ]);
+const BATTLE_WEAPON_BASE_DAMAGE = {
+    assault: 2.1,
+    bow: 7.5,
+    burst: 1.65,
+    crossbow: 35,
+    gunblade: 4.2,
+    rocket: 9,
+    shotgun: 0.58,
+    sniper: 50,
+    wildcat: 1.45,
+    daggers: 2.8,
+    flare: 3.5,
+    handgun: 3.4,
+    revolver: 6.2,
+    shorty: 0.72,
+    slingshot: 2.35,
+    spray: 1.1,
+    uzi: 1.25
+};
 const PLAYER_STATE_BROADCAST_INTERVAL_MS = 1000 / 60;
 const BATTLE_ROUND_BREAK_MS = 6000;
 const TEAM_SNIPER_TYPES = ['green', 'red', 'orange', 'purpleTriangle', 'blue', 'yellowStar'];
@@ -2372,6 +2391,17 @@ function battleShotCanHitGuidedTarget(shot, targetX, targetY, radius, now = Date
     return speed > 0 && distance <= speed * elapsed + radius;
 }
 
+function getBattleWeaponDamage(weaponId, weaponProfile, damage) {
+    if (weaponId === 'SCW-1-004' || weaponProfile === 'crossbow') return 35;
+    if (weaponId === 'SCW-1-008' || weaponProfile === 'sniper') return BATTLE_MAX_WEAPON_DAMAGE;
+    const resolvedDamage = Number.isFinite(damage) && damage > 0
+        ? damage
+        : BATTLE_WEAPON_BASE_DAMAGE[weaponProfile];
+    return Number.isFinite(resolvedDamage)
+        ? Math.max(0, Math.min(BATTLE_MAX_CLIENT_WEAPON_DAMAGE, resolvedDamage))
+        : BATTLE_HIT_DAMAGE;
+}
+
 function applyBattleHit(client, message) {
     const room = client.room;
     const shooter = room && room.players.get(client);
@@ -2402,13 +2432,7 @@ function applyBattleHit(client, message) {
         send(targetClient, { type: 'battle-hit-confirmed', hp: targetPlayer.hp });
         return;
     }
-    const damage = shot.weaponId === 'SCW-1-004'
-        ? 35
-        : shot.weaponId === 'SCW-1-008'
-            ? BATTLE_MAX_WEAPON_DAMAGE
-            : Number.isFinite(shot.damage)
-                ? Math.max(0, Math.min(BATTLE_MAX_CLIENT_WEAPON_DAMAGE, shot.damage))
-                : BATTLE_HIT_DAMAGE;
+    const damage = getBattleWeaponDamage(shot.weaponId, shot.weaponProfile, shot.damage);
     targetPlayer.hp = Math.max(0, targetPlayer.hp - damage);
     if (targetPlayer.hp === 0) {
         targetPlayer.alive = false;
@@ -3084,13 +3108,11 @@ socketServer.on('connection', (client, request) => {
             const projectileWeaponProfile = BATTLE_WEAPON_PROFILES.has(message.weaponProfile)
                 ? message.weaponProfile
                 : '';
-            const projectileDamage = projectileWeaponId === 'SCW-1-004'
-                ? 35
-                : projectileWeaponId === 'SCW-1-008'
-                    ? BATTLE_MAX_WEAPON_DAMAGE
-                    : Number.isFinite(message.damage)
-                        ? Math.max(0, Math.min(BATTLE_MAX_CLIENT_WEAPON_DAMAGE, message.damage))
-                        : BATTLE_HIT_DAMAGE;
+            const projectileDamage = getBattleWeaponDamage(
+                projectileWeaponId,
+                projectileWeaponProfile,
+                message.damage
+            );
             const forwarded = {
                 type: 'player-projectile',
                 shooterId: room.players.get(client).id,
@@ -3157,6 +3179,7 @@ socketServer.on('connection', (client, request) => {
                     vy: message.vy,
                     aspectRatio: message.aspectRatio,
                     weaponId: projectileWeaponId,
+                    weaponProfile: projectileWeaponProfile,
                     damage: projectileDamage,
                     range: Number.isFinite(message.range) ? Math.max(0, Math.min(6.5, message.range)) : 0,
                     aimAssistTargetId,

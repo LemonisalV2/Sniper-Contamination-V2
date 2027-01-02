@@ -20,6 +20,25 @@ const PLAYER_WEAPON_PROFILES = new Set([
   "sniper", "wildcat", "daggers", "flare", "handgun", "revolver", "shorty",
   "slingshot", "spray", "uzi"
 ]);
+const PLAYER_WEAPON_BASE_DAMAGE = {
+  assault: 2.1,
+  bow: 7.5,
+  burst: 1.65,
+  crossbow: 35,
+  gunblade: 4.2,
+  rocket: 9,
+  shotgun: 0.58,
+  sniper: 50,
+  wildcat: 1.45,
+  daggers: 2.8,
+  flare: 3.5,
+  handgun: 3.4,
+  revolver: 6.2,
+  shorty: 0.72,
+  slingshot: 2.35,
+  spray: 1.1,
+  uzi: 1.25
+};
 const PROJECTILE_UTILITY_MODES = new Set(["blast", "pulse", "stasis", "foam", "shock"]);
 const BOT_WEAPON_PROFILES = [
   { id: "SCW-1-001", division: "extermination", name: "Assault Rifle", damage: 2.1, cooldown: 0.14, speed: 1.08, radius: 3.5, magazineSize: 30, reloadDuration: 1.45, ability: "rapid-cycle" },
@@ -49,6 +68,16 @@ function createBotWeaponAmmo(loadout) {
       : capacity * 3;
     return [division, { ammo: capacity, reserve, reloadUntil: 0 }];
   }));
+}
+function getBattleWeaponDamage(weaponId, weaponProfile, damage) {
+  if (weaponId === "SCW-1-004" || weaponProfile === "crossbow") return 35;
+  if (weaponId === "SCW-1-008" || weaponProfile === "sniper") return BATTLE_MAX_WEAPON_DAMAGE;
+  const resolvedDamage = Number.isFinite(damage) && damage > 0
+    ? damage
+    : PLAYER_WEAPON_BASE_DAMAGE[weaponProfile];
+  return Number.isFinite(resolvedDamage)
+    ? Math.max(0, Math.min(BATTLE_MAX_CLIENT_WEAPON_DAMAGE, resolvedDamage))
+    : BATTLE_HIT_DAMAGE;
 }
 function resetBotWeaponAmmo(botAi) {
   botAi.loadout ??= createBotLoadout();
@@ -1511,13 +1540,10 @@ var GameServer = class extends DurableObject {
     const weaponId = typeof message.weaponId === "string" && /^SCW-[1-5]-\d{3}$/.test(message.weaponId)
       ? message.weaponId
       : "";
-    const damage = weaponId === "SCW-1-004"
-      ? 35
-      : weaponId === "SCW-1-008"
-        ? BATTLE_MAX_WEAPON_DAMAGE
-        : Number.isFinite(message.damage)
-          ? Math.max(0, Math.min(BATTLE_MAX_CLIENT_WEAPON_DAMAGE, message.damage))
-          : BATTLE_HIT_DAMAGE;
+    const weaponProfile = PLAYER_WEAPON_PROFILES.has(message.weaponProfile)
+      ? message.weaponProfile
+      : "";
+    const damage = getBattleWeaponDamage(weaponId, weaponProfile, message.damage);
     const radius = Number.isFinite(message.radius)
       ? Math.max(0.001, Math.min(0.1, message.radius))
       : 0.005;
@@ -1530,9 +1556,7 @@ var GameServer = class extends DurableObject {
       forwarded.radius = radius;
       forwarded.color = color;
       forwarded.weaponId = weaponId;
-      forwarded.weaponProfile = PLAYER_WEAPON_PROFILES.has(message.weaponProfile)
-        ? message.weaponProfile
-        : "";
+      forwarded.weaponProfile = weaponProfile;
       forwarded.weaponAbility = PLAYER_WEAPON_ABILITIES.has(message.weaponAbility)
         ? message.weaponAbility
         : "standard";
@@ -1572,6 +1596,7 @@ var GameServer = class extends DurableObject {
           vx: message.vx,
           vy: message.vy,
           weaponId,
+          weaponProfile,
           damage,
           range: Number.isFinite(message.range) ? Math.max(0, Math.min(6.5, message.range)) : 0,
           aspectRatio: message.aspectRatio,
@@ -1841,13 +1866,7 @@ var GameServer = class extends DurableObject {
       await this.save();
       return;
     }
-    const damage = shot.weaponId === "SCW-1-004"
-      ? 35
-      : shot.weaponId === "SCW-1-008"
-        ? BATTLE_MAX_WEAPON_DAMAGE
-        : Number.isFinite(shot.damage)
-          ? Math.max(0, Math.min(BATTLE_MAX_CLIENT_WEAPON_DAMAGE, shot.damage))
-          : BATTLE_HIT_DAMAGE;
+    const damage = getBattleWeaponDamage(shot.weaponId, shot.weaponProfile, shot.damage);
     target.hp = Math.max(0, target.hp - damage);
     if (target.hp === 0) {
       target.alive = false;
