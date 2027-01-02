@@ -6,6 +6,8 @@ import { DurableObject } from "cloudflare:workers";
 var MAX_PLAYERS = 10;
 var BATTLE_MAX_ROUND_WINS = 5;
 var BATTLE_HIT_DAMAGE = 1;
+var BATTLE_MAX_WEAPON_DAMAGE = 50;
+var BATTLE_MAX_CLIENT_WEAPON_DAMAGE = 25;
 var BATTLE_HIT_COOLDOWN_MS = 50;
 var GAME_UPDATE_INTERVAL_MS = 1e3;
 var BOT_UPDATE_INTERVAL_MS = 60;
@@ -13,12 +15,17 @@ var ROOM_CODE_CHARACTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 var TEAM_SNIPER_TYPES = ["green", "red", "orange", "purpleTriangle", "blue", "yellowStar"];
 var TEAM_PROJECTILE_TYPES = ["green", "red", "orange", "purple", "blue", "yellowStar"];
 const PLAYER_WEAPON_ABILITIES = new Set(["rapid-cycle", "piercing", "wide-sweep", "disruptor", "blast-radius"]);
+const PLAYER_WEAPON_PROFILES = new Set([
+  "assault", "bow", "burst", "crossbow", "gunblade", "rocket", "shotgun",
+  "sniper", "wildcat", "daggers", "flare", "handgun", "revolver", "shorty",
+  "slingshot", "spray", "uzi"
+]);
 const PROJECTILE_UTILITY_MODES = new Set(["blast", "pulse", "stasis", "foam", "shock"]);
 const BOT_WEAPON_PROFILES = [
   { id: "SCW-1-001", division: "extermination", name: "Assault Rifle", damage: 2.1, cooldown: 0.14, speed: 1.08, radius: 3.5, magazineSize: 30, reloadDuration: 1.45, ability: "rapid-cycle" },
   { id: "SCW-1-002", division: "extermination", name: "Bow", damage: 7.5, cooldown: 0.68, speed: 1.04, radius: 4, magazineSize: 1, reloadDuration: 1.1, ability: "piercing" },
-  { id: "SCW-1-004", division: "extermination", name: "Crossbow", damage: 12, cooldown: 0.92, speed: 1.2, radius: 4.5, magazineSize: 1, reloadDuration: 1.3, ability: "piercing" },
-  { id: "SCW-1-008", division: "extermination", name: "Sniper", damage: 13, cooldown: 1.18, speed: 1.46, radius: 4.5, magazineSize: 5, reloadDuration: 1.7, ability: "piercing" },
+  { id: "SCW-1-004", division: "extermination", name: "Crossbow", damage: 35, cooldown: 0.92, speed: 1.2, radius: 4.5, magazineSize: 1, reserveSize: 19, reloadDuration: 1.3, ability: "piercing" },
+  { id: "SCW-1-008", division: "extermination", name: "Sniper", damage: 50, cooldown: 0.6, speed: 1.46, radius: 4.5, magazineSize: 5, reserveSize: 10, reloadDuration: 1.7, ability: "piercing" },
   { id: "SCW-1-009", division: "extermination", name: "Wildcat", damage: 1.45, cooldown: 0.095, speed: 1.02, radius: 2.8, magazineSize: 30, reloadDuration: 1.45, ability: "rapid-cycle" },
   { id: "SCW-2-003", division: "auxiliary", name: "Handgun", damage: 3.4, cooldown: 0.32, speed: 1.12, radius: 3.5, magazineSize: 15, reloadDuration: 1.2, ability: "piercing" },
   { id: "SCW-2-004", division: "auxiliary", name: "Revolver", damage: 6.2, cooldown: 0.58, speed: 1.24, radius: 4.2, magazineSize: 6, reloadDuration: 1.45, ability: "piercing" },
@@ -37,7 +44,10 @@ function createBotLoadout() {
 function createBotWeaponAmmo(loadout) {
   return Object.fromEntries(Object.entries(loadout).map(([division, weapon]) => {
     const capacity = Math.max(1, Math.floor(weapon.magazineSize));
-    return [division, { ammo: capacity, reserve: capacity * 3, reloadUntil: 0 }];
+    const reserve = Number.isFinite(weapon.reserveSize)
+      ? Math.max(0, Math.floor(weapon.reserveSize))
+      : capacity * 3;
+    return [division, { ammo: capacity, reserve, reloadUntil: 0 }];
   }));
 }
 function resetBotWeaponAmmo(botAi) {
@@ -393,6 +403,18 @@ function battleShotCanHitTarget(shot, targetX, targetY, radius) {
   const scaledTargetX = targetX * scaleX;
   const scaledTargetY = targetY * scaleY;
   const radiusSquared = radius * radius;
+  if (["SCW-1-004", "SCW-1-008"].includes(shot.weaponId)
+    && Number.isFinite(shot.range) && shot.range > 0) {
+    const speed = Math.hypot(vx, vy);
+    if (speed <= 0) return false;
+    const offsetX = scaledTargetX - x;
+    const offsetY = scaledTargetY - y;
+    const alongShot = (offsetX * vx + offsetY * vy) / speed;
+    const distanceFromShot = Math.abs(offsetX * vy - offsetY * vx) / speed;
+    return alongShot >= -radius
+      && alongShot <= shot.range + radius
+      && distanceFromShot <= radius;
+  }
   let remaining = 2.5;
   let bounces = 0;
   while (remaining > 0) {
@@ -1486,9 +1508,16 @@ var GameServer = class extends DurableObject {
       vx: message.vx,
       vy: message.vy
     };
-    const damage = Number.isFinite(message.damage)
-      ? Math.max(0, Math.min(25, message.damage))
-      : BATTLE_HIT_DAMAGE;
+    const weaponId = typeof message.weaponId === "string" && /^SCW-[1-5]-\d{3}$/.test(message.weaponId)
+      ? message.weaponId
+      : "";
+    const damage = weaponId === "SCW-1-004"
+      ? 35
+      : weaponId === "SCW-1-008"
+        ? BATTLE_MAX_WEAPON_DAMAGE
+        : Number.isFinite(message.damage)
+          ? Math.max(0, Math.min(BATTLE_MAX_CLIENT_WEAPON_DAMAGE, message.damage))
+          : BATTLE_HIT_DAMAGE;
     const radius = Number.isFinite(message.radius)
       ? Math.max(0.001, Math.min(0.1, message.radius))
       : 0.005;
@@ -1500,9 +1529,9 @@ var GameServer = class extends DurableObject {
       forwarded.damage = damage;
       forwarded.radius = radius;
       forwarded.color = color;
-      forwarded.weaponId = typeof message.weaponId === "string"
-        && /^SCW-[1-5]-\d{3}$/.test(message.weaponId)
-        ? message.weaponId
+      forwarded.weaponId = weaponId;
+      forwarded.weaponProfile = PLAYER_WEAPON_PROFILES.has(message.weaponProfile)
+        ? message.weaponProfile
         : "";
       forwarded.weaponAbility = PLAYER_WEAPON_ABILITIES.has(message.weaponAbility)
         ? message.weaponAbility
@@ -1516,6 +1545,12 @@ var GameServer = class extends DurableObject {
       forwarded.knock = Number.isFinite(message.knock)
         ? Math.max(0, Math.min(1200, message.knock))
         : 180;
+      if (weaponId === "SCW-1-004" || weaponId === "SCW-1-008") {
+        forwarded.weaponProfile = weaponId === "SCW-1-004" ? "crossbow" : "sniper";
+        forwarded.range = Number.isFinite(message.range)
+          ? Math.max(0, Math.min(6.5, message.range))
+          : 0;
+      }
     }
     if (room.mode === "team" && aimAssistTargetId) {
       forwarded.aimAssistTargetId = aimAssistTargetId;
@@ -1536,7 +1571,9 @@ var GameServer = class extends DurableObject {
           y: message.y,
           vx: message.vx,
           vy: message.vy,
+          weaponId,
           damage,
+          range: Number.isFinite(message.range) ? Math.max(0, Math.min(6.5, message.range)) : 0,
           aspectRatio: message.aspectRatio,
           aimAssistTargetId,
           createdAt: now
@@ -1766,8 +1803,12 @@ var GameServer = class extends DurableObject {
       return;
     }
     const now = Date.now();
-    const lastHitAt = room.lastBattleHitAt[playerId] || 0;
-    if (now - lastHitAt < BATTLE_HIT_COOLDOWN_MS) {
+    const lastHit = room.lastBattleHitAt[playerId];
+    const lastHitAt = typeof lastHit === "number" ? lastHit : lastHit?.at || 0;
+    const sameVolley = lastHit
+      && typeof lastHit === "object"
+      && Math.abs(shot.createdAt - lastHit.shotCreatedAt) <= 30;
+    if (now - lastHitAt < BATTLE_HIT_COOLDOWN_MS && !sameVolley) {
       return;
     }
     const radius = Math.max(
@@ -1786,7 +1827,7 @@ var GameServer = class extends DurableObject {
       return;
     }
     room.resolvedBattleShots.push(message.shotId);
-    room.lastBattleHitAt[playerId] = now;
+    room.lastBattleHitAt[playerId] = { at: now, shotCreatedAt: shot.createdAt };
     if (target.invincible === true) {
       this.broadcastPlayerIds(room.playerIds, {
         type: "battle-state",
@@ -1800,7 +1841,14 @@ var GameServer = class extends DurableObject {
       await this.save();
       return;
     }
-    target.hp = Math.max(0, target.hp - (Number.isFinite(shot.damage) ? shot.damage : BATTLE_HIT_DAMAGE));
+    const damage = shot.weaponId === "SCW-1-004"
+      ? 35
+      : shot.weaponId === "SCW-1-008"
+        ? BATTLE_MAX_WEAPON_DAMAGE
+        : Number.isFinite(shot.damage)
+          ? Math.max(0, Math.min(BATTLE_MAX_CLIENT_WEAPON_DAMAGE, shot.damage))
+          : BATTLE_HIT_DAMAGE;
+    target.hp = Math.max(0, target.hp - damage);
     if (target.hp === 0) {
       target.alive = false;
       shooter.matchScore += 1;
@@ -2893,8 +2941,10 @@ var GameServer = class extends DurableObject {
           const shotSpeed = 1000 * speed / minDimension;
           const velocity = targetVelocities.get(target.id) || { x: 0, y: 0 };
           const aimTarget = predictBotIntercept(bot, target, velocity, shotSpeed);
-          const aimAngle = Math.atan2(aimTarget.y - bot.y, aimTarget.x - bot.x)
-            + (Math.random() - 0.5) * 0.025;
+          const noScopeSpread = weapon.id === "SCW-1-008"
+            ? (Math.random() * 2 - 1) * (25 * Math.PI / 180)
+            : (Math.random() - 0.5) * 0.025;
+          const aimAngle = Math.atan2(aimTarget.y - bot.y, aimTarget.x - bot.x) + noScopeSpread;
           const shotId = `BOT-${crypto.randomUUID()}`;
           const directionX = Math.cos(aimAngle);
           const directionY = Math.sin(aimAngle);
@@ -2928,6 +2978,9 @@ var GameServer = class extends DurableObject {
             damage: weapon.damage,
             radius: weapon.radius / minDimension,
             weaponId: weapon.id,
+            weaponProfile: weapon.id === "SCW-1-004"
+              ? "crossbow"
+              : weapon.id === "SCW-1-008" ? "sniper" : "",
             weaponAbility: weapon.ability,
             abilityPower: 1,
             pierceRemaining: weapon.ability === "piercing" ? 1 : 0,

@@ -31,7 +31,14 @@ const LOCAL_SERVER_BUILD_ID = createHash('sha256')
 const MAX_PLAYERS = 10;
 const BATTLE_MAX_ROUND_WINS = 5;
 const BATTLE_HIT_DAMAGE = 1;
+const BATTLE_MAX_WEAPON_DAMAGE = 50;
+const BATTLE_MAX_CLIENT_WEAPON_DAMAGE = 25;
 const BATTLE_HIT_COOLDOWN_MS = 50;
+const BATTLE_WEAPON_PROFILES = new Set([
+    'assault', 'bow', 'burst', 'crossbow', 'gunblade', 'rocket', 'shotgun',
+    'sniper', 'wildcat', 'daggers', 'flare', 'handgun', 'revolver', 'shorty',
+    'slingshot', 'spray', 'uzi'
+]);
 const PLAYER_STATE_BROADCAST_INTERVAL_MS = 1000 / 60;
 const BATTLE_ROUND_BREAK_MS = 6000;
 const TEAM_SNIPER_TYPES = ['green', 'red', 'orange', 'purpleTriangle', 'blue', 'yellowStar'];
@@ -2377,10 +2384,11 @@ function applyBattleHit(client, message) {
         || (room.requiredPlayers > 2 && shooter.teamId === target[1].teamId)) return;
     const shot = room.battleShots.get(message.shotId);
     if (shot.client !== client) return;
-    const lastHitAt = room.lastBattleHitAt.get(client) || 0;
-    if (Date.now() - lastHitAt < BATTLE_HIT_COOLDOWN_MS) return;
-
     const [targetClient, targetPlayer] = target;
+    const lastHit = room.lastBattleHitAt.get(client);
+    const sameVolley = lastHit
+        && Math.abs(shot.createdAt - lastHit.shotCreatedAt) <= 30;
+    if (lastHit && Date.now() - lastHit.at < BATTLE_HIT_COOLDOWN_MS && !sameVolley) return;
     const radius = Math.max(0.012, Math.min(0.05, Number(message.hitRadius) || 0.03));
     const directHit = battleShotCanHitTarget(shot, targetPlayer.x, targetPlayer.y, radius);
     const guidedHit = shot.aimAssistTargetId === targetPlayer.id
@@ -2388,13 +2396,19 @@ function applyBattleHit(client, message) {
     if (!directHit && !guidedHit) return;
 
     room.resolvedBattleShots.add(message.shotId);
-    room.lastBattleHitAt.set(client, Date.now());
+    room.lastBattleHitAt.set(client, { at: Date.now(), shotCreatedAt: shot.createdAt });
     if (targetPlayer.invincible === true) {
         broadcast(room, { type: 'battle-state', players: battlePlayersIn(room), round: room.battleRound });
         send(targetClient, { type: 'battle-hit-confirmed', hp: targetPlayer.hp });
         return;
     }
-    const damage = shot.weaponId === 'SCW-1-004' ? 35 : BATTLE_HIT_DAMAGE;
+    const damage = shot.weaponId === 'SCW-1-004'
+        ? 35
+        : shot.weaponId === 'SCW-1-008'
+            ? BATTLE_MAX_WEAPON_DAMAGE
+            : Number.isFinite(shot.damage)
+                ? Math.max(0, Math.min(BATTLE_MAX_CLIENT_WEAPON_DAMAGE, shot.damage))
+                : BATTLE_HIT_DAMAGE;
     targetPlayer.hp = Math.max(0, targetPlayer.hp - damage);
     if (targetPlayer.hp === 0) {
         targetPlayer.alive = false;
@@ -3063,6 +3077,20 @@ socketServer.on('connection', (client, request) => {
             const polarity = message.polarity === 'positive' || message.polarity === 'negative'
                 ? message.polarity
                 : 'neutral';
+            const projectileWeaponId = typeof message.weaponId === 'string'
+                && /^SCW-\d+-\d{3}$/i.test(message.weaponId)
+                ? message.weaponId
+                : '';
+            const projectileWeaponProfile = BATTLE_WEAPON_PROFILES.has(message.weaponProfile)
+                ? message.weaponProfile
+                : '';
+            const projectileDamage = projectileWeaponId === 'SCW-1-004'
+                ? 35
+                : projectileWeaponId === 'SCW-1-008'
+                    ? BATTLE_MAX_WEAPON_DAMAGE
+                    : Number.isFinite(message.damage)
+                        ? Math.max(0, Math.min(BATTLE_MAX_CLIENT_WEAPON_DAMAGE, message.damage))
+                        : BATTLE_HIT_DAMAGE;
             const forwarded = {
                 type: 'player-projectile',
                 shooterId: room.players.get(client).id,
@@ -3075,7 +3103,31 @@ socketServer.on('connection', (client, request) => {
                 vx: message.vx,
                 vy: message.vy
             };
-            if (message.kind === 'shot') forwarded.polarity = polarity;
+            if (message.kind === 'shot') {
+                forwarded.polarity = polarity;
+                forwarded.weaponId = projectileWeaponId;
+                forwarded.weaponProfile = projectileWeaponProfile;
+                forwarded.damage = projectileDamage;
+                forwarded.radius = Number.isFinite(message.radius)
+                    ? Math.max(0, Math.min(0.05, message.radius))
+                    : 0.005;
+                forwarded.knock = Number.isFinite(message.knock)
+                    ? Math.max(0, Math.min(1200, message.knock))
+                    : 180;
+                forwarded.weaponAbility = [
+                    'rapid-cycle', 'piercing', 'wide-sweep', 'disruptor', 'blast-radius'
+                ].includes(message.weaponAbility) ? message.weaponAbility : 'standard';
+                forwarded.abilityPower = Number.isFinite(message.abilityPower)
+                    ? Math.max(0, Math.min(5, message.abilityPower))
+                    : 1;
+                forwarded.pierceRemaining = Number.isFinite(message.pierceRemaining)
+                    ? Math.max(0, Math.min(5, Math.floor(message.pierceRemaining)))
+                    : 0;
+                forwarded.color = typeof message.color === 'string'
+                    && /^#[0-9a-f]{6}$/i.test(message.color)
+                    ? message.color
+                    : '#ffffff';
+            }
             if (room.mode === 'battle' && message.kind === 'shot') {
                 forwarded.aspectRatio = message.aspectRatio;
                 if (aimAssistTargetId) forwarded.aimAssistTargetId = aimAssistTargetId;
@@ -3087,14 +3139,10 @@ socketServer.on('connection', (client, request) => {
                 forwarded.weaponId = typeof message.weaponId === 'string' ? message.weaponId : '';
                 forwarded.isMolotov = message.isMolotov === true;
             }
-            if (message.kind === 'shot' && message.weaponProfile === 'flare') {
-                forwarded.weaponProfile = 'flare';
-            }
-            const instantWeaponProfile = message.weaponId === 'SCW-1-004' ? 'crossbow'
-                : message.weaponId === 'SCW-1-008' ? 'sniper'
+            const instantWeaponProfile = projectileWeaponId === 'SCW-1-004' ? 'crossbow'
+                : projectileWeaponId === 'SCW-1-008' ? 'sniper'
                     : '';
-            if (room.mode === 'battle' && message.kind === 'shot' && instantWeaponProfile) {
-                forwarded.weaponId = message.weaponId;
+            if (message.kind === 'shot' && instantWeaponProfile) {
                 forwarded.weaponProfile = instantWeaponProfile;
                 forwarded.range = Number.isFinite(message.range)
                     ? Math.max(0, Math.min(6.5, message.range))
@@ -3108,7 +3156,8 @@ socketServer.on('connection', (client, request) => {
                     vx: message.vx,
                     vy: message.vy,
                     aspectRatio: message.aspectRatio,
-                    weaponId: typeof message.weaponId === 'string' ? message.weaponId : '',
+                    weaponId: projectileWeaponId,
+                    damage: projectileDamage,
                     range: Number.isFinite(message.range) ? Math.max(0, Math.min(6.5, message.range)) : 0,
                     aimAssistTargetId,
                     createdAt: Date.now()

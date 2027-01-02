@@ -10446,6 +10446,7 @@
             const TEAM_SNIPER_SYNC_INTERVAL_MS = 150;
             const TEAM_SNIPER_INTERPOLATION_MS = 180;
             const MAX_TEAM_SNIPERS = 512;
+            const SNIPER_HITBOX_SCALE = 0.9;
             const SNIPER_SHAPE_CONFIG = {
                 green: { radius: 14, shape: 'circle' },
                 red: { radius: 14, shape: 'circle' },
@@ -10633,6 +10634,7 @@
                 }, 950);
             }
             const bullets = [];
+            const instantBulletVisuals = [];
             const battleFireZones = [];
             let greenSpawnTimer = 0;
             let redSpawnTimer = 0;
@@ -10776,9 +10778,68 @@
                 shockwaves
             };
 
+            const SAVED_RUN_WEAPON_SLOTS = [
+                'extermination',
+                'auxiliary',
+                'close-combat',
+                'countermeasures',
+                'heavy-ordnance'
+            ];
+            let savedRunWeaponLoadout = null;
+            let savedRunWeaponsByDivision = null;
+
+            function isValidSavedRunWeaponLoadout(loadout) {
+                return loadout && typeof loadout === 'object' && !Array.isArray(loadout)
+                    && Object.keys(loadout).length === SAVED_RUN_WEAPON_SLOTS.length
+                    && SAVED_RUN_WEAPON_SLOTS.every(division =>
+                        typeof loadout[division] === 'string' && loadout[division].length > 0
+                    );
+            }
+
+            function setSavedRunWeaponLoadout(loadout) {
+                savedRunWeaponLoadout = null;
+                savedRunWeaponsByDivision = null;
+                if (!loadout) return true;
+                if (!isValidSavedRunWeaponLoadout(loadout)) {
+                    console.error('The saved run contains an invalid weapon loadout.');
+                    return false;
+                }
+
+                const catalog = window.SCV2_ARMORY?.getCatalog?.() || [];
+                const weaponsByDivision = {};
+                for (const division of SAVED_RUN_WEAPON_SLOTS) {
+                    const weapon = catalog.find(item =>
+                        item.id === loadout[division] && item.division === division);
+                    if (!weapon) {
+                        console.error(`The saved run weapon "${loadout[division]}" is unavailable.`);
+                        return false;
+                    }
+                    weaponsByDivision[division] = weapon;
+                }
+                savedRunWeaponLoadout = Object.fromEntries(SAVED_RUN_WEAPON_SLOTS.map(division =>
+                    [division, loadout[division]]));
+                savedRunWeaponsByDivision = weaponsByDivision;
+                return true;
+            }
+
+            function getCurrentRunWeapon(divisionId) {
+                return savedRunWeaponsByDivision?.[divisionId]
+                    || window.SCV2_ARMORY?.getEquippedWeapon?.(divisionId)
+                    || null;
+            }
+
+            function getCurrentRunWeaponLoadout() {
+                if (savedRunWeaponLoadout) return { ...savedRunWeaponLoadout };
+                const equipped = window.SCV2_ARMORY?.getEquipped?.();
+                if (!equipped || typeof equipped !== 'object') return null;
+                const loadout = Object.fromEntries(SAVED_RUN_WEAPON_SLOTS.map(division =>
+                    [division, equipped[division]]));
+                return isValidSavedRunWeaponLoadout(loadout) ? loadout : null;
+            }
+
             function isValidSavedRun(savedRun) {
                 return savedRun
-                    && (savedRun.version === 1 || savedRun.version === 2 || savedRun.version === 3 || savedRun.version === 4)
+                    && [1, 2, 3, 4, 5].includes(savedRun.version)
                     && savedRun.player
                     && Object.keys(player).every(key => typeof savedRun.player[key] === typeof player[key]
                         && (typeof player[key] !== 'number' || Number.isFinite(savedRun.player[key])))
@@ -10824,7 +10885,9 @@
                     && savedRun.canvasWidth > 0
                     && savedRun.canvasHeight > 0
                     && typeof savedRun.mobileMode === 'boolean'
-                    && typeof savedRun.inputMethod === 'string';
+                    && typeof savedRun.inputMethod === 'string'
+                    && (savedRun.version < 5 || savedRun.weapons === null
+                        || isValidSavedRunWeaponLoadout(savedRun.weapons));
             }
 
             function getSavedRun() {
@@ -10851,6 +10914,10 @@
                         if (savedRun.version === 3) {
                             savedRun.entities.sniperRewardBurstOrbs = [];
                             savedRun.version = 4;
+                        }
+                        if (savedRun.version === 4) {
+                            savedRun.weapons = null;
+                            savedRun.version = 5;
                         }
                         savedRun.entities.sniperRewardOrbs = savedRun.entities.sniperRewardOrbs.map(orb => ({
                             ...orb,
@@ -10881,9 +10948,10 @@
 
             function captureGameState() {
                 return {
-                    version: 4,
+                    version: 5,
                     canvasWidth: canvas.width,
                     canvasHeight: canvas.height,
+                    weapons: getCurrentRunWeaponLoadout(),
                     player: { ...player },
                     entities: Object.fromEntries(Object.entries(SAVED_ENTITY_ARRAYS).map(([key, items]) => [
                         key,
@@ -12673,6 +12741,48 @@
                 };
             }
 
+            function isAiBotsBattleTeamAlive(teamId) {
+                return (teamId === 0 && !battleEliminated && onlineBattleHealth > 0)
+                    || aiBots.some(bot => bot.teamId === teamId && bot.alive && bot.hp > 0);
+            }
+
+            function eliminateAiBotsBattlePlayer() {
+                if (!aiBotsMode || onlineMatchType !== 'battle' || battleEliminated) return;
+                battleEliminated = true;
+                onlineBattleHealth = 0;
+                player.visible = false;
+                player.vx = 0;
+                player.vy = 0;
+                player.knockVx = 0;
+                player.knockVy = 0;
+                mouseLeftDown = false;
+                mobileShootHeld = false;
+                mobileSprintHeld = false;
+                sprintHeld = false;
+                sprintToggleActive = false;
+                controllerSprintHeld = false;
+                updateBattleHealthUI();
+
+                if (!isAiBotsBattleTeamAlive(0)) {
+                    finishAiBotsRound(1);
+                    return;
+                }
+
+                spawnExplosionEffect(player.x, player.y, '#ff334f', 56);
+                spawnSniperFragments(player.x, player.y, player.radius * 1.2, '#ff334f', '#00aaff');
+                shockwaves.push({
+                    x: player.x, y: player.y, radius: 8, startRadius: 8,
+                    maxRadius: player.radius * 8, life: 0.7, maxLife: 0.7,
+                    color: '#ff334f', lineWidth: 4
+                });
+                if (onlineRequiredPlayers > 2) {
+                    battleEliminatedTitle.textContent = getOnlineText('battleEliminated');
+                    battleEliminatedWaiting.textContent = getOnlineText('battleEliminatedWaiting');
+                    battleEliminatedNotice.classList.remove('hidden');
+                }
+                updateMatchHud();
+            }
+
             function finishAiBotsRound(winnerTeamId) {
                 if (!aiBotsMode || onlineMatchType !== 'battle' || battleRoundPaused) return;
                 const safeWinner = winnerTeamId === 1 ? 1 : 0;
@@ -12720,11 +12830,13 @@
                 player.visible = true;
                 onlineBattleHealth = 100;
                 battleEliminated = false;
+                battleEliminatedNotice.classList.add('hidden');
                 battleRoundPaused = false;
                 battleCountdownLocked = true;
                 battleRoundResetApplied = true;
                 onlineBattleRound += 1;
                 bullets.length = 0;
+                instantBulletVisuals.length = 0;
                 battleFireZones.length = 0;
                 playerShotCooldown = 0;
                 auxiliaryShotCooldown = 0;
@@ -12757,12 +12869,13 @@
                 updateMatchHud();
                 updateBattleHealthUI();
                 scheduleBattleRoundCountdown();
-                if (!running || paused || dead) {
-                    paused = false;
+                if (!running || dead) {
                     dead = false;
                     running = true;
-                    lastTime = performance.now();
-                    requestGameFrame();
+                    if (!paused) {
+                        lastTime = performance.now();
+                        requestGameFrame();
+                    }
                 }
             }
 
@@ -12799,6 +12912,7 @@
                 battleRoundCountdown.classList.remove('hidden');
                 battleRoundCountdown.setAttribute('aria-hidden', 'false');
                 battleRoundCountdownInterval = setInterval(() => {
+                    if (aiBotsMode && paused) return;
                     countdown -= 1;
                     if (countdown <= 0) {
                         clearBattleRoundCountdown();
@@ -12806,11 +12920,11 @@
                         battleEliminated = false;
                         player.visible = true;
                         if (!running || paused || dead) {
-                            paused = false;
+                            if (!aiBotsMode) paused = false;
                             dead = false;
                             running = true;
                             lastTime = performance.now();
-                            requestGameFrame();
+                            if (!paused) requestGameFrame();
                         }
                         return;
                     }
@@ -17214,6 +17328,7 @@
                 sniperOrbRewardPopups.length = 0;
                 clearDeathOrbDrops();
                 bullets.length = 0;
+                instantBulletVisuals.length = 0;
                 battleFireZones.length = 0;
                 debrisPieces.length = 0;
                 shockwaves.length = 0;
@@ -17313,11 +17428,12 @@
                 for (const weapon of [bot.loadout?.extermination, bot.loadout?.auxiliary]) {
                     const capacity = Math.floor(Number(weapon?.magazineSize));
                     if (!weapon?.id || !Number.isFinite(capacity) || capacity < 1) continue;
+                    const reserveCapacity = getWeaponReserveCapacity(weapon, capacity);
                     bot.weaponAmmoById[weapon.id] = {
                         ammo: capacity,
                         capacity,
-                        reserve: capacity * 3,
-                        reserveCapacity: capacity * 3,
+                        reserve: reserveCapacity,
+                        reserveCapacity,
                         reloadRemaining: 0
                     };
                 }
@@ -17385,6 +17501,10 @@
             }
 
             function startGame(savedRun = null, aiMatch = null) {
+                if (!setSavedRunWeaponLoadout(savedRun?.weapons || null)) {
+                    window.alert('Unable to restore the saved run because one or more saved weapons are unavailable.');
+                    return;
+                }
                 stopLobbyMusic();
                 void startGameMusic();
                 resetGameState();
@@ -18025,7 +18145,7 @@
                     if (selectedAbility === 0 || selectedAbility === 1) precisionAimHeld = true;
                     return;
                 }
-                if (e.button !== 0 || (e.buttons & 2) === 0) return;
+                if (e.button !== 0 || mouseLeftDown) return;
                 const point = getCanvasPointFromEvent(e);
                 mouseX = point.x;
                 mouseY = point.y;
@@ -19641,7 +19761,7 @@
             }
 
             function getWeaponTuning(divisionId) {
-                const weapon = window.SCV2_ARMORY?.getEquippedWeapon?.(divisionId) || null;
+                const weapon = getCurrentRunWeapon(divisionId);
                 const handling = Math.max(1, Math.min(100, Number(weapon?.handling) || 60));
                 const stability = Math.max(1, Math.min(100, Number(weapon?.stability) || 60));
                 const fallbackCooldown = Math.max(0.07, Math.min(1.8, 0.72 - handling * 0.0062));
@@ -19660,13 +19780,20 @@
                 const weapon = getWeaponTuning(divisionId).weapon;
                 const capacity = Math.floor(Number(weapon?.magazineSize));
                 if (!weapon?.id || !Number.isFinite(capacity) || capacity < 1) return null;
-                const reserveCapacity = capacity * 3;
+                const reserveCapacity = getWeaponReserveCapacity(weapon, capacity);
                 let state = rangedWeaponAmmo.get(weapon.id);
                 if (!state || state.capacity !== capacity || state.reserveCapacity !== reserveCapacity) {
                     state = { ammo: capacity, capacity, reserve: reserveCapacity, reserveCapacity, reloadRemaining: 0 };
                     rangedWeaponAmmo.set(weapon.id, state);
                 }
                 return state;
+            }
+
+            function getWeaponReserveCapacity(weapon, magazineSize) {
+                const totalAmmo = Math.floor(Number(weapon?.totalAmmo));
+                return Number.isFinite(totalAmmo) && totalAmmo >= magazineSize
+                    ? totalAmmo - magazineSize
+                    : magazineSize * 3;
             }
 
             function collectSniperCrystalRewards(orb) {
@@ -19692,7 +19819,7 @@
                 if (!weapon || !ammo || ammo.reloadRemaining > 0 || ammo.ammo >= ammo.capacity || ammo.reserve <= 0) return false;
                 ammo.reloadRemaining = Math.max(0.5, Number(weapon.reloadDuration) || 1.25);
                 if (window.SCV2_ARMORY?.playWeaponSound) {
-                    void window.SCV2_ARMORY.playWeaponSound(divisionId, 'reload');
+                    void window.SCV2_ARMORY.playWeaponSound(divisionId, 'reload', weapon);
                 }
                 updateAbilityUI();
                 return true;
@@ -19753,7 +19880,13 @@
             }
 
             function updatePrecisionCamera() {
-                const targetZoom = precisionAimHeld && (selectedAbility === 0 || selectedAbility === 1) ? 1.4 : 1;
+                const hasAimSelection = selectedAbility === 0 || selectedAbility === 1;
+                const aimingWeaponProfile = precisionAimHeld && hasAimSelection
+                    ? getWeaponTuning(selectedAbility === 1 ? 'auxiliary' : 'extermination').weapon?.profile
+                    : '';
+                const targetZoom = isScopedWeaponAimActive()
+                    ? 2.2
+                    : precisionAimHeld && hasAimSelection && aimingWeaponProfile !== 'sniper' ? 1.4 : 1;
                 precisionZoom += (targetZoom - precisionZoom) * 0.22;
                 if (!precisionAimHeld && Math.abs(precisionZoom - 1) < 0.002) {
                     precisionZoom = 1;
@@ -19764,6 +19897,54 @@
                     aimX = worldAim.x;
                     aimY = worldAim.y;
                 }
+            }
+
+            function isScopedWeaponAimActive() {
+                if (!precisionAimHeld || (selectedAbility !== 0 && selectedAbility !== 1)) return false;
+                const divisionId = selectedAbility === 1 ? 'auxiliary' : 'extermination';
+                const profile = getWeaponTuning(divisionId).weapon?.profile;
+                return profile === 'crossbow' || profile === 'sniper';
+            }
+
+            function drawSniperScopeOverlay() {
+                if (!isScopedWeaponAimActive() || !running || paused || dead || mobileMode) return;
+                const screenAim = worldToScreen(aimX, aimY);
+                const radius = Math.max(1, Math.min(230, Math.min(canvas.width, canvas.height) * 0.46));
+                ctx.save();
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
+                ctx.beginPath();
+                ctx.rect(0, 0, canvas.width, canvas.height);
+                ctx.arc(screenAim.x, screenAim.y, radius, 0, Math.PI * 2);
+                ctx.fill('evenodd');
+
+                ctx.beginPath();
+                ctx.arc(screenAim.x, screenAim.y, radius, 0, Math.PI * 2);
+                ctx.lineWidth = 5;
+                ctx.strokeStyle = 'rgba(0, 0, 0, 0.9)';
+                ctx.stroke();
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = 'rgba(225, 235, 235, 0.9)';
+                ctx.stroke();
+
+                const reticleExtent = radius - 12;
+                const reticleGap = 7;
+                ctx.beginPath();
+                ctx.moveTo(screenAim.x - reticleExtent, screenAim.y);
+                ctx.lineTo(screenAim.x - reticleGap, screenAim.y);
+                ctx.moveTo(screenAim.x + reticleGap, screenAim.y);
+                ctx.lineTo(screenAim.x + reticleExtent, screenAim.y);
+                ctx.moveTo(screenAim.x, screenAim.y - reticleExtent);
+                ctx.lineTo(screenAim.x, screenAim.y - reticleGap);
+                ctx.moveTo(screenAim.x, screenAim.y + reticleGap);
+                ctx.lineTo(screenAim.x, screenAim.y + reticleExtent);
+                ctx.lineWidth = 1.25;
+                ctx.strokeStyle = 'rgba(230, 238, 238, 0.88)';
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.arc(screenAim.x, screenAim.y, 3, 0, Math.PI * 2);
+                ctx.fillStyle = '#ff4b4b';
+                ctx.fill();
+                ctx.restore();
             }
 
             function fireWhitePlayerBullet(targetX, targetY, divisionId = 'extermination', shotOptions = {}) {
@@ -19828,6 +20009,8 @@
                     color: isShotgun ? (equippedWeapon?.effectColor || '#ffbd62') : isAuxiliary ? '#00ff66' : PLAYER_BULLET_POLARITY_COLORS[polarity],
                     damage: equippedWeapon?.profile === 'crossbow'
                         ? 35
+                        : equippedWeapon?.profile === 'sniper'
+                            ? 50
                         : tuning.damage * (Number(shotOptions.damageScale) || 1)
                         * (tuning.ability === 'piercing' ? 1 + tuning.abilityPower * 0.12 : 1),
                     weaponProfile: equippedWeapon?.profile || '',
@@ -19853,7 +20036,9 @@
                 bullets.push(bullet);
                 broadcastOnlineProjectile('shot', bullet);
                 if (!shotOptions.silentSound) {
-                    if (window.SCV2_ARMORY?.playWeaponSound) void window.SCV2_ARMORY.playWeaponSound(divisionId, 'fire');
+                    if (window.SCV2_ARMORY?.playWeaponSound) {
+                        void window.SCV2_ARMORY.playWeaponSound(divisionId, 'fire', equippedWeapon);
+                    }
                     else playPewSound(isAuxiliary);
                 }
             }
@@ -19873,12 +20058,19 @@
                     return false;
                 }
                 if (ammo) ammo.ammo -= ammoCost;
+                if (ammo && ammo.ammo === 0 && ammo.reserve > 0
+                    && ['crossbow', 'sniper'].includes(weapon.profile)) {
+                    startWeaponReload(divisionId);
+                }
                 const shotCount = pelletCount > 1 ? pelletCount : burstCount;
                 const reach = Math.max(260, Number(weapon.range) || 1100);
                 const baseAngle = Math.atan2(aimY - player.y, aimX - player.x);
                 for (let i = 0; i < shotCount; i++) {
                     const spreadPosition = shotCount === 1 ? 0 : (i / (shotCount - 1)) - 0.5;
-                    const angleOffset = spreadPosition * spread;
+                    const noScopeSpread = weapon.profile === 'sniper' && !isScopedWeaponAimActive()
+                        ? (Math.random() * 2 - 1) * (25 * Math.PI / 180)
+                        : 0;
+                    const angleOffset = spreadPosition * spread + noScopeSpread;
                     fireWhitePlayerBullet(
                         player.x + Math.cos(baseAngle) * reach,
                         player.y + Math.sin(baseAngle) * reach,
@@ -19886,7 +20078,15 @@
                         { angleOffset, silentSound: true, disableAimAssist: pelletCount > 1 }
                     );
                 }
-                if (window.SCV2_ARMORY?.playWeaponSound) void window.SCV2_ARMORY.playWeaponSound(divisionId, 'fire');
+                if (precisionAimHeld && ['crossbow', 'sniper'].includes(weapon.profile)) {
+                    precisionAimHeld = false;
+                    precisionZoom = 1;
+                    aimX = mouseX;
+                    aimY = mouseY;
+                }
+                if (window.SCV2_ARMORY?.playWeaponSound) {
+                    void window.SCV2_ARMORY.playWeaponSound(divisionId, 'fire', weapon);
+                }
                 else playPewSound(divisionId === 'auxiliary');
                 updateAbilityUI();
                 return true;
@@ -20083,7 +20283,7 @@
                 if (selectedAbility >= getSelectableAbilityCount()) selectedAbility = 0;
                 explodeCooldownDisplay.style.display = '';
                 explodeCooldownDisplay.style.bottom = oxygenLoss ? '58px' : '32px';
-                const active = (division) => window.SCV2_ARMORY?.getEquippedWeapon?.(division);
+                const active = division => getCurrentRunWeapon(division);
                 const primary = active('extermination');
                 const auxiliary = active('auxiliary');
                 const melee = active('close-combat');
@@ -20192,7 +20392,7 @@
 
             function triggerMeleeAttack() {
                 if (!running || paused || dead || touchDeathActive || battleEliminated || battleCountdownLocked || meleeCooldown > 0) return;
-                const meleeWeapon = window.SCV2_ARMORY?.getEquippedWeapon?.('close-combat') || null;
+                const meleeWeapon = getCurrentRunWeapon('close-combat');
                 const meleeTuning = getWeaponTuning('close-combat');
                 const radius = Math.max(34, Math.min(118, Number(meleeWeapon?.reach) || 54));
                 meleeCooldown = meleeTuning.cooldown;
@@ -20237,7 +20437,9 @@
                 }
                 spawnExplosionEffect(player.x, player.y, effectColor, Math.max(8, Math.round((Number(meleeWeapon?.impact) || 42) / 4)));
                 shockwaves.push({ x: player.x, y: player.y, radius: 8, startRadius: 8, maxRadius: radius, life: .22, maxLife: .22, color: effectColor, lineWidth: 3 });
-                if (window.SCV2_ARMORY?.playWeaponSound) void window.SCV2_ARMORY.playWeaponSound('close-combat', 'fire');
+                if (window.SCV2_ARMORY?.playWeaponSound) {
+                    void window.SCV2_ARMORY.playWeaponSound('close-combat', 'fire', meleeWeapon);
+                }
                 else playHitSound();
                 updateAbilityUI();
             }
@@ -20339,7 +20541,9 @@
                 const radius = Math.max(60, Math.min(360, Number(weapon?.blastRadius) || 220));
                 const color = weapon?.effectColor || '#55efff';
                 empCooldown = tuning.cooldown;
-                if (window.SCV2_ARMORY?.playWeaponSound) void window.SCV2_ARMORY.playWeaponSound('countermeasures', 'fire');
+                if (window.SCV2_ARMORY?.playWeaponSound) {
+                    void window.SCV2_ARMORY.playWeaponSound('countermeasures', 'fire', weapon);
+                }
 
                 const targetX = Math.max(0, Math.min(canvas.width, aimX));
                 const targetY = Math.max(0, Math.min(canvas.height, aimY));
@@ -20459,7 +20663,9 @@
                 activeUtilityMode = heavyWeapon?.utilityMode || 'blast';
                 activeUtilityColor = heavyWeapon?.effectColor || '#ff9f1a';
                 explodeCooldown = heavyTuning.cooldown;
-                if (window.SCV2_ARMORY?.playWeaponSound) void window.SCV2_ARMORY.playWeaponSound('heavy-ordnance', 'fire');
+                if (window.SCV2_ARMORY?.playWeaponSound) {
+                    void window.SCV2_ARMORY.playWeaponSound('heavy-ordnance', 'fire', heavyWeapon);
+                }
                 if (mobileMode) {
                     const grenade = {
                         x: player.x,
@@ -20560,7 +20766,7 @@
                     return null;
                 }
                 const ownerId = bullet.shooterId || (onlineMode ? onlinePlayerId : 'ai-player');
-                return createBattleFireZone(x, y, 'flare', ownerId);
+                return createBattleFireZone(x, y, 'molotov', ownerId);
             }
 
             function updateBattleFireZones(dt) {
@@ -20662,9 +20868,7 @@
                                     if (target.hp > 0) return;
                                     target.alive = false;
                                     spawnExplosionEffect(target.x * canvas.width, target.y * canvas.height, '#ff7a1a', 30);
-                                    if (!aiBots.some(candidate =>
-                                        candidate.teamId === target.teamId && candidate.alive && candidate.hp > 0
-                                    )) {
+                                    if (!isAiBotsBattleTeamAlive(target.teamId)) {
                                         finishAiBotsRound(target.teamId === 0 ? 1 : 0);
                                     }
                                     updateMatchHud();
@@ -20682,7 +20886,7 @@
                                     if (ownerInvincible) return;
                                     onlineBattleHealth = Math.max(0, onlineBattleHealth - 5);
                                     updateBattleHealthUI();
-                                    if (onlineBattleHealth <= 0 && !battleEliminated) finishAiBotsRound(1);
+                                    if (onlineBattleHealth <= 0) eliminateAiBotsBattlePlayer();
                                 },
                                 !battleEliminated && onlineBattleHealth > 0
                             );
@@ -20835,11 +21039,10 @@
             }
 
             function predictAiBotAim(bot, target, targetVelocityX, targetVelocityY, projectileSpeed = 1000) {
-                const minDimension = Math.min(canvas.width, canvas.height);
-                const offsetX = (target.x - bot.x) * minDimension;
-                const offsetY = (target.y - bot.y) * minDimension;
-                const velocityX = targetVelocityX * minDimension;
-                const velocityY = targetVelocityY * minDimension;
+                const offsetX = (target.x - bot.x) * canvas.width;
+                const offsetY = (target.y - bot.y) * canvas.height;
+                const velocityX = targetVelocityX * canvas.width;
+                const velocityY = targetVelocityY * canvas.height;
                 const a = velocityX * velocityX + velocityY * velocityY - projectileSpeed * projectileSpeed;
                 const b = 2 * (offsetX * velocityX + offsetY * velocityY);
                 const c = offsetX * offsetX + offsetY * offsetY;
@@ -20951,8 +21154,8 @@
                     1000 * projectileSpeed
                 );
                 const baseAngle = Math.atan2(
-                    aimTarget.y - bot.y,
-                    aimTarget.x - bot.x
+                    (aimTarget.y - bot.y) * canvas.height,
+                    (aimTarget.x - bot.x) * canvas.width
                 );
                 const spread = Math.max(0.04, Math.min(0.9, Number(weapon.spread) || 0.12));
                 const ability = weapon.ability || 'standard';
@@ -20961,13 +21164,18 @@
                 const baseDamage = Math.max(0, Number(weapon.damage) || 1);
                 const damage = weapon.profile === 'crossbow'
                     ? 35
-                    : baseDamage * (ability === 'piercing' ? 1 + abilityPower * 0.12 : 1);
+                    : weapon.profile === 'sniper'
+                        ? 50
+                        : baseDamage * (ability === 'piercing' ? 1 + abilityPower * 0.12 : 1);
                 const radius = Math.max(2, Number(weapon.projectileSize) || 4)
                     + (ability === 'wide-sweep' ? 1 + abilityPower * 0.35 : 0);
                 const shotCount = pelletCount > 1 ? pelletCount : burstCount;
                 for (let index = 0; index < shotCount; index++) {
                     const spreadPosition = shotCount === 1 ? 0 : (index / (shotCount - 1)) - 0.5;
-                    const angle = baseAngle + spreadPosition * spread + (Math.random() - 0.5) * 0.025;
+                    const noScopeSpread = weapon.profile === 'sniper'
+                        ? (Math.random() * 2 - 1) * (25 * Math.PI / 180)
+                        : (Math.random() - 0.5) * 0.025;
+                    const angle = baseAngle + spreadPosition * spread + noScopeSpread;
                     bullets.push({
                         x: bot.x * canvas.width,
                         y: bot.y * canvas.height,
@@ -20987,6 +21195,10 @@
                         weaponDivision: division,
                         weaponId: weapon.id,
                         weaponProfile: weapon.profile || '',
+                        instantaneous: ['crossbow', 'sniper'].includes(weapon.profile),
+                        instantRange: ['crossbow', 'sniper'].includes(weapon.profile)
+                            ? Math.max(1, Number(weapon.range) || 1750)
+                            : 0,
                         isFlare: weapon.profile === 'flare',
                         maxTravelDistance: weapon.profile === 'flare'
                             ? Math.max(250, Number(weapon.range) || 900)
@@ -21039,18 +21251,19 @@
 
                     const targetIsPlayer = aiBotsMatchType === 'battle'
                         && target.id === 'ai-player';
-                    const targetIsSniper = aiBotsMatchType === 'team'
-                        && Number.isFinite(target.x)
-                        && Number.isFinite(target.y)
-                        && target.x > 1;
+                    const targetIsSniper = aiBotsMatchType === 'team';
                     const targetX = targetIsSniper ? target.x / canvas.width : target.x;
                     const targetY = targetIsSniper ? target.y / canvas.height : target.y;
                     const targetVelocityX = targetIsPlayer
                         ? playerVelocityX
-                        : target.velocityX || 0;
+                        : targetIsSniper
+                            ? (target.velocityX || 0) / canvas.width
+                            : target.velocityX || 0;
                     const targetVelocityY = targetIsPlayer
                         ? playerVelocityY
-                        : target.velocityY || 0;
+                        : targetIsSniper
+                            ? (target.velocityY || 0) / canvas.height
+                            : target.velocityY || 0;
 
                     if (bot.sprinting && (timestamp >= bot.sprintEndsAt || bot.sprintStamina <= 0)) {
                         bot.sprinting = false;
@@ -21894,6 +22107,35 @@
                 }
             }
 
+            function drawWeaponProjectileGlyph(bullet, glowFactor) {
+                if (!['bow', 'crossbow', 'sniper'].includes(bullet.weaponProfile)) return false;
+                const size = Math.max(2.2, Math.min(4.5, Number(bullet.radius) || 4));
+                ctx.save();
+                ctx.rotate(Math.atan2(bullet.vy, bullet.vx));
+                ctx.fillStyle = bullet.color || '#ffffff';
+                ctx.shadowColor = ctx.fillStyle;
+                ctx.shadowBlur = (bullet.remotePlayerShot ? 20 : 10) * glowFactor;
+                ctx.lineJoin = 'round';
+                ctx.beginPath();
+                if (bullet.weaponProfile === 'sniper') {
+                    ctx.moveTo(size * 1.35, 0);
+                    ctx.lineTo(-size, -size * 0.82);
+                    ctx.lineTo(-size, size * 0.82);
+                } else {
+                    ctx.moveTo(-size * 1.35, -size * 0.24);
+                    ctx.lineTo(size * 0.48, -size * 0.24);
+                    ctx.lineTo(size * 0.48, -size * 0.72);
+                    ctx.lineTo(size * 1.45, 0);
+                    ctx.lineTo(size * 0.48, size * 0.72);
+                    ctx.lineTo(size * 0.48, size * 0.24);
+                    ctx.lineTo(-size * 1.35, size * 0.24);
+                }
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+                return true;
+            }
+
             function drawBullets() {
                 const glowFactor = getGlowMultiplier();
                 for (const b of bullets) {
@@ -21907,6 +22149,10 @@
                         ctx.fillRect(-7, -5, 14, 10);
                         ctx.fillStyle = '#fff1b8';
                         ctx.fillRect(1, -3, 4, 6);
+                        ctx.restore();
+                        continue;
+                    }
+                    if (drawWeaponProjectileGlyph(b, glowFactor)) {
                         ctx.restore();
                         continue;
                     }
@@ -21929,6 +22175,21 @@
                         }
                         ctx.stroke();
                     }
+                    ctx.restore();
+                }
+                const now = performance.now();
+                for (let i = instantBulletVisuals.length - 1; i >= 0; i--) {
+                    const visual = instantBulletVisuals[i];
+                    if (bullets.includes(visual.bullet)) continue;
+                    const remaining = visual.expiresAt - now;
+                    if (remaining <= 0) {
+                        instantBulletVisuals.splice(i, 1);
+                        continue;
+                    }
+                    ctx.save();
+                    ctx.globalAlpha = Math.min(1, remaining / 45);
+                    ctx.translate(visual.x, visual.y);
+                    drawWeaponProjectileGlyph(visual.bullet, glowFactor);
                     ctx.restore();
                 }
             }
@@ -22074,7 +22335,7 @@
             window.addEventListener('resize', drawCrosshairPreview);
 
             function drawAimCrosshair() {
-                if (!running || paused || dead || mobileMode) return;
+                if (!running || paused || dead || mobileMode || isScopedWeaponAimActive()) return;
                 renderCrosshair(ctx, aimX, aimY, 1, 12 * getGlowMultiplier());
             }
 
@@ -22173,6 +22434,38 @@
                     ctx.fillStyle = '#ffffff';
                     ctx.fillText(number.text, number.x, number.y);
                     ctx.restore();
+                }
+            }
+
+            function addDamageNumber(target, x, y, damage, color) {
+                if (!target || !Number.isFinite(x) || !Number.isFinite(y)
+                    || !Number.isFinite(damage) || damage <= 0) return;
+                const roundedDamage = Math.round(damage * 100) / 100;
+                const previous = damageNumbers.find(number =>
+                    number.target === target && elapsedGameTime - number.lastHitTime < 0.75
+                );
+                const targetY = Math.max(22, y - (Number(target.radius) || player.radius) - 8);
+                if (previous) {
+                    previous.totalDamage = Math.round((previous.totalDamage + roundedDamage) * 100) / 100;
+                    previous.text = `-${previous.totalDamage}`;
+                    previous.lastHitTime = elapsedGameTime;
+                    previous.life = previous.maxLife;
+                    previous.x = x;
+                    previous.y = targetY;
+                } else if (damageNumbers.length < MAX_DAMAGE_NUMBERS) {
+                    damageNumbers.push({
+                        target,
+                        x,
+                        y: targetY,
+                        vx: (Math.random() - 0.5) * 8,
+                        vy: -52,
+                        text: `-${roundedDamage}`,
+                        totalDamage: roundedDamage,
+                        lastHitTime: elapsedGameTime,
+                        color: color || '#00ff66',
+                        life: 0.75,
+                        maxLife: 0.75
+                    });
                 }
             }
 
@@ -22624,23 +22917,39 @@
                             bullets.splice(i, 1);
                             continue;
                         }
-                        const speed = Math.hypot(b.vx, b.vy) || 1;
-                        const directionX = b.vx / speed;
-                        const directionY = b.vy / speed;
-                        const edgeDistanceX = directionX > 0
-                            ? (canvas.width - b.x) / directionX
-                            : directionX < 0 ? -b.x / directionX : Infinity;
-                        const edgeDistanceY = directionY > 0
-                            ? (canvas.height - b.y) / directionY
-                            : directionY < 0 ? -b.y / directionY : Infinity;
-                        const distanceToEdge = Math.max(0, Math.min(edgeDistanceX, edgeDistanceY));
-                        const travelDistance = Math.min(
-                            Math.max(1, Number(b.instantRange) || Math.max(canvas.width, canvas.height)),
-                            distanceToEdge
-                        );
-                        b.x += directionX * travelDistance;
-                        b.y += directionY * travelDistance;
-                        b.instantaneousResolved = true;
+                        if (!Number.isFinite(b.instantEndX) || !Number.isFinite(b.instantEndY)) {
+                            const speed = Math.hypot(b.vx, b.vy) || 1;
+                            const directionX = b.vx / speed;
+                            const directionY = b.vy / speed;
+                            const edgeDistanceX = directionX > 0
+                                ? (canvas.width - b.x) / directionX
+                                : directionX < 0 ? -b.x / directionX : Infinity;
+                            const edgeDistanceY = directionY > 0
+                                ? (canvas.height - b.y) / directionY
+                                : directionY < 0 ? -b.y / directionY : Infinity;
+                            const distanceToEdge = Math.max(0, Math.min(edgeDistanceX, edgeDistanceY));
+                            const travelDistance = Math.min(
+                                Math.max(1, Number(b.instantRange) || Math.max(canvas.width, canvas.height)),
+                                distanceToEdge
+                            );
+                            b.instantStartX = b.x;
+                            b.instantStartY = b.y;
+                            b.instantEndX = b.x + directionX * travelDistance;
+                            b.instantEndY = b.y + directionY * travelDistance;
+                            b.instantTravelFrames = 0;
+                        }
+                        b.instantTravelFrames = Math.min(5, (Number(b.instantTravelFrames) || 0) + 1);
+                        const progress = b.instantTravelFrames / 5;
+                        b.x = b.instantStartX + (b.instantEndX - b.instantStartX) * progress;
+                        b.y = b.instantStartY + (b.instantEndY - b.instantStartY) * progress;
+                        b.instantaneousResolved = b.instantTravelFrames >= 5;
+                        if (!b.instantVisual) {
+                            b.instantVisual = { bullet: b, x: b.x, y: b.y, expiresAt: 0 };
+                            instantBulletVisuals.push(b.instantVisual);
+                        }
+                        b.instantVisual.x = b.x;
+                        b.instantVisual.y = b.y;
+                        b.instantVisual.expiresAt = performance.now() + 45;
                     } else {
                         b.x += b.vx * dt;
                         b.y += b.vy * dt;
@@ -22659,27 +22968,86 @@
                     if (b.playerShot) {
                         if (onlineMatchType === 'battle') {
                             if (aiBotsMode && b.isLocalBotShot) {
-                                if (segmentIntersectsCircle(
-                                    previousX,
-                                    previousY,
-                                    b.x,
-                                    b.y,
-                                    player.x,
-                                    player.y,
-                                    player.radius + b.radius
-                                )) {
+                                const shooter = aiBots.find(bot => bot.id === b.shooterId);
+                                const targets = [];
+                                if (shooter && shooter.teamId !== 0 && !battleEliminated
+                                    && onlineBattleHealth > 0
+                                    && segmentIntersectsCircle(
+                                        previousX, previousY, b.x, b.y,
+                                        player.x, player.y, player.radius + b.radius
+                                    )) {
+                                    targets.push({
+                                        player: true,
+                                        distanceSquared: dist2(previousX, previousY, player.x, player.y)
+                                    });
+                                }
+                                if (shooter) {
+                                    for (const target of aiBots) {
+                                        if (target.id === shooter.id || target.teamId === shooter.teamId
+                                            || !target.alive || target.hp <= 0) continue;
+                                        const targetX = target.x * canvas.width;
+                                        const targetY = target.y * canvas.height;
+                                        if (segmentIntersectsCircle(
+                                            previousX, previousY, b.x, b.y,
+                                            targetX, targetY, player.radius + b.radius
+                                        )) {
+                                            targets.push({
+                                                bot: target,
+                                                distanceSquared: dist2(previousX, previousY, targetX, targetY)
+                                            });
+                                        }
+                                    }
+                                }
+                                targets.sort((a, b) => a.distanceSquared - b.distanceSquared);
+                                const hitTarget = targets[0];
+                                if (hitTarget?.player) {
                                     createFireZoneFromFlare(b);
                                     if (!ownerInvincible) {
-                                        onlineBattleHealth = Math.max(0, onlineBattleHealth - getProjectileDamage(b));
+                                        const damage = getProjectileDamage(b);
+                                        addDamageNumber(player, player.x, player.y, damage, b.color);
+                                        onlineBattleHealth = Math.max(0, onlineBattleHealth - damage);
                                     }
                                     updateBattleHealthUI();
                                     bullets.splice(i, 1);
-                                    if (onlineBattleHealth <= 0 && !battleEliminated) {
-                                        finishAiBotsRound(1);
+                                    if (onlineBattleHealth <= 0) eliminateAiBotsBattlePlayer();
+                                } else if (hitTarget?.bot) {
+                                    const target = hitTarget.bot;
+                                    createFireZoneFromFlare(b);
+                                    const damage = getProjectileDamage(b);
+                                    addDamageNumber(
+                                        target, target.x * canvas.width, target.y * canvas.height,
+                                        damage, b.color
+                                    );
+                                    target.hp = Math.max(0, target.hp - damage);
+                                    updateMatchHud();
+                                    bullets.splice(i, 1);
+                                    if (target.hp <= 0) {
+                                        target.alive = false;
+                                        spawnExplosionEffect(
+                                            target.x * canvas.width,
+                                            target.y * canvas.height,
+                                            '#ff9f1a',
+                                            42
+                                        );
+                                        shockwaves.push({
+                                            x: target.x * canvas.width,
+                                            y: target.y * canvas.height,
+                                            radius: 12,
+                                            startRadius: 12,
+                                            maxRadius: player.radius * 5,
+                                            life: .55,
+                                            maxLife: .55,
+                                            color: '#ff9f1a'
+                                        });
+                                        if (!isAiBotsBattleTeamAlive(target.teamId)) {
+                                            finishAiBotsRound(shooter.teamId);
+                                        }
                                     }
                                 } else if (b.isFlare && b.maxTravelDistance > 0
                                     && b.travelledDistance >= b.maxTravelDistance) {
                                     createFireZoneFromFlare(b);
+                                    bullets.splice(i, 1);
+                                } else if (b.instantaneousResolved && bullets[i] === b) {
                                     bullets.splice(i, 1);
                                 }
                                 continue;
@@ -22706,6 +23074,18 @@
                                         player.radius * 1.35 + b.radius
                                     );
                                 });
+                                if (hitPlayer) {
+                                    const targetPosition = hitPlayer.id === onlinePlayerId
+                                        ? { x: player.x, y: player.y }
+                                        : getInterpolatedRemotePosition(hitPlayer, performance.now());
+                                    addDamageNumber(
+                                        hitPlayer,
+                                        targetPosition.x * (hitPlayer.id === onlinePlayerId ? 1 : canvas.width),
+                                        targetPosition.y * (hitPlayer.id === onlinePlayerId ? 1 : canvas.height),
+                                        getProjectileDamage(b),
+                                        b.color
+                                    );
+                                }
                                 if (hitPlayer || b.instantaneousResolved) bullets.splice(i, 1);
                                 continue;
                             }
@@ -22729,7 +23109,12 @@
                                     const bot = aiBots.find(candidate => candidate.id === hitPlayer.id);
                                     if (bot) {
                                         createFireZoneFromFlare(b);
-                                        bot.hp = Math.max(0, bot.hp - getProjectileDamage(b));
+                                        const damage = getProjectileDamage(b);
+                                        addDamageNumber(
+                                            bot, bot.x * canvas.width, bot.y * canvas.height,
+                                            damage, b.color
+                                        );
+                                        bot.hp = Math.max(0, bot.hp - damage);
                                         if (bot.hp <= 0) {
                                             bot.alive = false;
                                             spawnExplosionEffect(
@@ -22762,6 +23147,13 @@
                                     continue;
                                 }
                                 createFireZoneFromFlare(b);
+                                addDamageNumber(
+                                    hitPlayer,
+                                    hitPlayer.x * canvas.width,
+                                    hitPlayer.y * canvas.height,
+                                    getProjectileDamage(b),
+                                    b.color
+                                );
                                 if (b.shotId && !b.isBotShot) {
                                     sendOnlineMessage({
                                         type: 'battle-hit',
@@ -22794,9 +23186,11 @@
                                         b.y,
                                         enemy.x,
                                         enemy.y,
-                                        b.radius + enemy.radius
+                                        b.radius + enemy.radius * SNIPER_HITBOX_SCALE
                                     )) continue;
 
+                                    const damage = getProjectileDamage(b);
+                                    addDamageNumber(enemy, enemy.x, enemy.y, damage, b.color || enemy.color || '#00ff66');
                                     const dx = enemy.x - b.x;
                                     const dy = enemy.y - b.y;
                                     const len = Math.hypot(dx, dy) || 1;
@@ -22805,7 +23199,7 @@
                                     enemy.knockTime = 0;
                                     enemy.vx = enemy.knockImpulseX;
                                     enemy.vy = enemy.knockImpulseY;
-                                    enemy.hp = Math.max(0, enemy.hp - (Number.isFinite(b.damage) && b.damage > 0 ? b.damage : 1));
+                                    enemy.hp = Math.max(0, enemy.hp - damage);
                                     if (enemy.hp <= 0) {
                                         spawnSniperRewardOrb(enemy);
                                         spawnSniperFragments(enemy.x, enemy.y, enemy.radius, enemy.color || '#00ff66');
@@ -22838,8 +23232,10 @@
                                     b.y,
                                     enemy.x,
                                     enemy.y,
-                                    b.radius + enemy.radius
+                                    b.radius + enemy.radius * SNIPER_HITBOX_SCALE
                                 )) {
+                                    const damage = getProjectileDamage(b);
+                                    addDamageNumber(enemy, enemy.x, enemy.y, damage, color);
                                     if (onlineMatchType !== 'team' || isTeamWorldAuthority()) {
                                         const dx = enemy.x - b.x;
                                         const dy = enemy.y - b.y;
@@ -22852,7 +23248,6 @@
                                         enemy.knockTime = 0;
                                         enemy.vx = pushX;
                                         enemy.vy = pushY;
-                                        const damage = getProjectileDamage(b);
                                         enemy.hp = Math.max(0, (Number.isFinite(enemy.hp) ? enemy.hp : 1) - damage);
                                         if (b.weaponAbility === 'disruptor') {
                                             enemy.stunTimer = Math.max(Number(enemy.stunTimer) || 0, 0.35 + (Number(b.abilityPower) || 1) * 0.12);
@@ -22872,31 +23267,6 @@
                                                 }
                                             }
                                             shockwaves.push({ x: enemy.x, y: enemy.y, radius: 5, startRadius: 5, maxRadius: splashRadius, life: .2, maxLife: .2, color: '#00ff66', lineWidth: 2 });
-                                        }
-                                        const previousDamageNumber = damageNumbers.find(number =>
-                                            number.target === enemy && elapsedGameTime - number.lastHitTime < 0.75
-                                        );
-                                        if (previousDamageNumber) {
-                                            previousDamageNumber.totalDamage += damage;
-                                            previousDamageNumber.text = `-${previousDamageNumber.totalDamage}`;
-                                            previousDamageNumber.lastHitTime = elapsedGameTime;
-                                            previousDamageNumber.life = previousDamageNumber.maxLife;
-                                            previousDamageNumber.x = enemy.x;
-                                            previousDamageNumber.y = Math.max(22, enemy.y - enemy.radius - 8);
-                                        } else if (damageNumbers.length < MAX_DAMAGE_NUMBERS) {
-                                            damageNumbers.push({
-                                                target: enemy,
-                                                x: enemy.x,
-                                                y: Math.max(22, enemy.y - enemy.radius - 8),
-                                                vx: (Math.random() - 0.5) * 8,
-                                                vy: -52,
-                                                text: `-${damage}`,
-                                                totalDamage: damage,
-                                                lastHitTime: elapsedGameTime,
-                                                color,
-                                                life: 0.75,
-                                                maxLife: 0.75
-                                            });
                                         }
                                         if (enemy.hp <= 0) {
                                             spawnSniperRewardOrb(enemy);
@@ -23073,6 +23443,7 @@
                 drawSniperOrbRewardPopups(dt);
                 drawAimCrosshair();
                 ctx.restore();
+                drawSniperScopeOverlay();
 
                 if (oxygenLoss && !touchDeathActive) {
                     if (mobileMode) {
@@ -25899,14 +26270,14 @@
                 assault: { damage: 2.1, cooldown: 0.14, projectileSpeed: 1.08, projectileSize: 3.5, range: 1250, magazineSize: 30, reloadDuration: 1.45, fireMode: "AUTO", ability: "rapid-cycle" },
                 bow: { damage: 7.5, cooldown: 0.68, projectileSpeed: 1.04, projectileSize: 4, range: 1450, magazineSize: 1, reloadDuration: 1.1, fireMode: "SEMI", ability: "piercing" },
                 burst: { damage: 1.65, cooldown: 0.48, projectileSpeed: 1.12, projectileSize: 3.2, range: 1250, magazineSize: 24, reloadDuration: 1.55, fireMode: "3-ROUND BURST", burstCount: 3, ability: "wide-sweep" },
-                crossbow: { damage: 35, cooldown: 0.92, projectileSpeed: 1.2, projectileSize: 4.5, range: 1750, magazineSize: 20, reloadDuration: 1.3, fireMode: "BOLT", ability: "piercing", abilityPower: 1.8 },
+                crossbow: { damage: 35, cooldown: 0.92, projectileSpeed: 1.2, projectileSize: 4.5, range: 1750, magazineSize: 1, totalAmmo: 20, reloadDuration: 1.3, fireMode: "BOLT", ability: "piercing", abilityPower: 1.8 },
                 gunblade: { damage: 4.2, cooldown: 0.42, projectileSpeed: 1.02, projectileSize: 4, range: 900, magazineSize: 12, reloadDuration: 1.35, fireMode: "HYBRID", ability: "disruptor" },
                 rocket: { damage: 9, cooldown: 0.92, projectileSpeed: 0.78, projectileSize: 7, range: 1100, magazineSize: 4, reloadDuration: 1.8, fireMode: "ROCKET", ability: "blast-radius", abilityPower: 2.4 },
                 shotgun: { damage: 0.58, cooldown: 0.62, projectileSpeed: 0.82, projectileSize: 3.2, range: 540, magazineSize: 8, reloadDuration: 1.6, fireMode: "SCATTER", pellets: 9, spread: 0.42, ability: "wide-sweep" },
-                sniper: { damage: 13, cooldown: 1.18, projectileSpeed: 1.46, projectileSize: 4.5, range: 1900, magazineSize: 5, reloadDuration: 1.7, fireMode: "PRECISION", ability: "piercing", abilityPower: 2.2 },
+                sniper: { damage: 50, cooldown: 0.6, projectileSpeed: 1.46, projectileSize: 4.5, range: 1900, magazineSize: 5, totalAmmo: 15, reloadDuration: 1.7, fireMode: "PRECISION", ability: "piercing", abilityPower: 2.2 },
                 wildcat: { damage: 1.45, cooldown: 0.095, projectileSpeed: 1.02, projectileSize: 2.8, range: 1150, magazineSize: 30, reloadDuration: 1.45, fireMode: "AUTO", ability: "rapid-cycle" },
                 daggers: { damage: 2.8, cooldown: 0.34, projectileSpeed: 1.38, projectileSize: 3, range: 900, magazineSize: 12, reloadDuration: 1.2, fireMode: "DUAL THROW", burstCount: 2, ability: "piercing" },
-                flare: { damage: 3.5, cooldown: 0.62, projectileSpeed: 0.92, projectileSize: 4.5, range: 900, magazineSize: 6, reloadDuration: 1.35, fireMode: "FLARE", ability: "disruptor" },
+                flare: { damage: 3.5, cooldown: 0.62, projectileSpeed: 0.92, projectileSize: 4.5, range: 900, magazineSize: 6, reloadDuration: 1.35, fireMode: "FLARE", ability: "standard" },
                 handgun: { damage: 3.4, cooldown: 0.32, projectileSpeed: 1.12, projectileSize: 3.5, range: 1050, magazineSize: 15, reloadDuration: 1.2, fireMode: "SEMI", ability: "piercing" },
                 revolver: { damage: 6.2, cooldown: 0.58, projectileSpeed: 1.24, projectileSize: 4.2, range: 1300, magazineSize: 6, reloadDuration: 1.45, fireMode: "HEAVY SEMI", ability: "piercing" },
                 shorty: { damage: 0.72, cooldown: 0.72, projectileSpeed: 0.8, projectileSize: 3.1, range: 430, magazineSize: 4, reloadDuration: 1.55, fireMode: "SCATTER", pellets: 6, spread: 0.56, ability: "wide-sweep" },
